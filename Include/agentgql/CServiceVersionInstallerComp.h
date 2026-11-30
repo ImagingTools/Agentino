@@ -9,8 +9,10 @@
 #include <QtCore/QMutex>
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
+#include <QtCore/QProcess>
 #include <QtCore/QSet>
 #include <QtCore/QStringList>
+#include <QtCore/QTimer>
 #include <QtCore/QUrl>
 #include <QtNetwork/QNetworkReply>
 
@@ -41,28 +43,36 @@ namespace agentgql
 	page of the server, UpdateServiceVersion of Services.sdl, see CServiceControllerComp).
 
 	The server sends the URLs of the archives (*.zip) of the folder of the version. The installer then:
-	1. downloads the archives over HTTP (GET with the header "clientid" of the agent: the server gives
-	   them to the approved agents only) into the folder of the executable of the service (the path of
-	   the service, IServiceInfo::GetServicePath), one after another; an archive is written as
+	1. creates a temporary folder of the update ("agentino-update-XXXXXX" in the temporary folder of the
+	   system) and downloads the archives into it over HTTP (GET with the header "clientid" of the agent:
+	   the server gives them to the approved agents only), one after another; an archive is written as
 	   "<name>.part" until it is complete;
 	2. stops the service and waits until its process has ended;
-	3. unpacks the archives there: into a temporary folder first, whose files then replace the files of the
-	   service (a file kept open, e.g. a plugin loaded by the agent, is renamed to "<name>.old" first);
-	   an archive holding a single folder is unpacked from inside that folder;
+	3. for every archive: unpacks it in the temporary folder ("archive-<n>"), finds the install script in
+	   it - Install.bat on Windows, Install.sh on the other systems, the one nearest to the root of the
+	   archive - and runs it with the folder of the executable of the service (the path of the service,
+	   IServiceInfo::GetServicePath) as its argument:
+	       cmd.exe /d /s /c ""<folder of the script>\Install.bat" "<folder of the service>""
+	       /bin/sh "<folder of the script>/Install.sh" "<folder of the service>"
+	   The working folder of the script is the folder of the service. The script copies the content of
+	   the archive (the files next to it and below, except itself) into the folder of the service and
+	   removes its own folder; the exit code 0 means success. The output of the script goes to the log;
 	4. starts the service;
-	5. removes the archives and sets the version of the service (IServiceInfo::GetServiceVersion), so the
-	   server counts the installation of the version.
+	5. removes the temporary folder (what the scripts have left of it) and sets the version of the service
+	   (IServiceInfo::GetServiceVersion), so the server counts the installation of the version.
+	Examples of the scripts: Docs/ServiceUpdateScripts.
 	The result is reported to the log of the agent and to the server (ReportServiceVersionInstallation of
 	Updates.sdl, sent over the WebSocket client of the agent with the ID of the installation the server sent):
-	the page of the server shows the progress of the installation with it. A failed update removes the
-	downloaded files and starts the service again if it was running.
+	the page of the server shows the progress of the installation with it. A failed update (no script in
+	an archive, the script failed or did not end within InstallScriptTimeout) removes the temporary folder
+	and starts the service again if it was running; the files the script has copied so far stay.
 
 	A URL without a host (path only) is resolved against the HTTP address of the server the agent is
 	connected to (ServerConnection); a URL whose host is a loopback or unspecified address (the server
 	knows itself as "localhost", for example) gets the host of that address as well.
 
 	The updates run on the thread of this component (the main thread), one after another; the downloads
-	are asynchronous.
+	and the install scripts are asynchronous.
 */
 class CServiceVersionInstallerComp:
 			public QObject,
@@ -83,6 +93,7 @@ public:
 		I_ASSIGN(m_fileCompressionCompPtr, "FileCompression", "Unpacks the archives of the versions (zip)", true, "FileCompression");
 		I_ASSIGN(m_stopTimeoutAttrPtr, "StopTimeout", "Time in seconds to wait for a service to stop", false, 60);
 		I_ASSIGN(m_downloadTimeoutAttrPtr, "DownloadTimeout", "Time in seconds a download may receive no data before it fails", false, 60);
+		I_ASSIGN(m_installScriptTimeoutAttrPtr, "InstallScriptTimeout", "Time in seconds the install script of an archive (Install.bat / Install.sh) may run before it is stopped and the update fails", false, 600);
 	I_END_COMPONENT;
 
 	// reimplemented (IServiceVersionInstaller)
@@ -105,8 +116,6 @@ private:
 	{
 		QUrl url;
 		QString fileName;
-		// The archive in the folder of the service
-		QString filePath;
 	};
 
 	/**
@@ -120,14 +129,16 @@ private:
 		// ID of the installation on the server (the result is reported with it)
 		QByteArray installationId;
 		QList<Archive> archives;
-		// Folder of the executable of the service
+		// Folder of the executable of the service: the argument of the install scripts
 		QString serviceFolder;
-		// File name of the executable of the service
-		QString executableName;
-		// The archives downloaded so far (in the folder of the service)
+		// Temporary folder of the update: the archives are downloaded and unpacked in it
+		QString workFolder;
+		// The archives downloaded so far (in the temporary folder)
 		QStringList archivePaths;
 		// The archive being downloaded (index in archives)
 		int downloadIndex = 0;
+		// The archive being installed (index in archivePaths)
+		int installIndex = 0;
 		// The service was running before the update
 		bool wasRunning = false;
 		// Time in seconds to wait for the service to stop
@@ -161,14 +172,30 @@ private:
 	void StopService();
 
 	/**
-		Wait for the service to stop, then unpack the archives and start the service.
+		Wait for the service to stop, then install the archives.
 	*/
 	void CheckServiceStopped();
 
 	/**
-		Unpack the archives, start the service and remove the archives.
+		Unpack the next archive in the temporary folder and run its install script; when all archives are
+		installed, start the service (CompleteInstallation).
 	*/
-	void ExecuteInstallation();
+	void InstallNextArchive();
+
+	/**
+		Collect the output of the running install script.
+	*/
+	void OnInstallScriptOutput();
+
+	/**
+		End the install script of the archive: check its exit code and install the next archive.
+	*/
+	void OnInstallScriptFinished(int exitCode, QProcess::ExitStatus exitStatus);
+
+	/**
+		Start the service, remove the temporary folder and set the version of the service.
+	*/
+	void CompleteInstallation();
 
 	/**
 		End the current update with an error: the downloaded files are removed, the service is started
@@ -197,21 +224,14 @@ private:
 	void AbortDownload();
 
 	/**
-		Unpack the archive into the folder of the service.
-		\param executableName	file name of the executable of the service: an archive holding a single folder
-								with it is unpacked from inside that folder.
+		Start the install script with the folder of the service as its argument (see the class description).
 	*/
-	bool UnpackArchive(const QString& archivePath, const QString& serviceFolder, const QString& executableName, QString& errorMessage) const;
+	bool StartInstallScript(const QString& scriptPath, QString& errorMessage);
 
 	/**
-		Replace the files of the target folder by the files of the source folder (recursively).
+		Stop the running install script.
 	*/
-	bool ReplaceFiles(const QString& sourceFolder, const QString& targetFolder, QStringList& failedFiles) const;
-
-	/**
-		Replace the file: a file that cannot be removed (kept open) is renamed to "<name>.old" first.
-	*/
-	bool ReplaceFile(const QString& sourceFilePath, const QString& targetFilePath) const;
+	void AbortInstallScript();
 
 	/**
 		Set the version of the service in the service collection.
@@ -219,9 +239,9 @@ private:
 	bool SetServiceVersion(const QByteArray& serviceId, const QString& version) const;
 
 	/**
-		Remove the downloaded archives of the current update.
+		Remove the temporary folder of the current update.
 	*/
-	void RemoveArchives();
+	void RemoveWorkFolder();
 
 	bool IsServiceStopped(const QByteArray& serviceId) const;
 
@@ -235,6 +255,22 @@ private:
 	*/
 	static bool IsLocalHost(const QString& host);
 
+	/**
+		Get the name of the install script of the system: "Install.bat" on Windows, "Install.sh" otherwise.
+	*/
+	static QString GetInstallScriptName();
+
+	/**
+		Find the install script in the unpacked archive: the one nearest to the root of the folder (the case
+		of the name is ignored). Empty if there is none.
+	*/
+	static QString FindInstallScript(const QString& folder);
+
+	/**
+		Get the last lines of the output of a script, for the log.
+	*/
+	static QString GetOutputTail(const QByteArray& output, int maxLineCount);
+
 private:
 	I_REF(iprm::ITextParam, m_clientIdCompPtr);
 	I_REF(imtclientgql::IGqlClient, m_gqlClientCompPtr);
@@ -244,6 +280,7 @@ private:
 	I_REF(imtfile::IFileCompression, m_fileCompressionCompPtr);
 	I_ATTR(int, m_stopTimeoutAttrPtr);
 	I_ATTR(int, m_downloadTimeoutAttrPtr);
+	I_ATTR(int, m_installScriptTimeoutAttrPtr);
 
 	// The updates waiting for their turn and the running one (touched on the thread of the component only)
 	QList<Update> m_pendingUpdates;
@@ -255,6 +292,12 @@ private:
 	QPointer<QNetworkReply> m_downloadReplyPtr;
 	QFile m_downloadFile;
 	QString m_downloadError;
+
+	// The running install script (on the thread of the component)
+	QPointer<QProcess> m_scriptProcessPtr;
+	QString m_scriptPath;
+	QByteArray m_scriptOutput;
+	QTimer* m_scriptTimerPtr = nullptr;
 
 	// The services being updated or waiting for it (StartServiceVersionUpdate is called on the GQL worker threads)
 	mutable QMutex m_servicesMutex;
