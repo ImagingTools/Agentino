@@ -184,14 +184,23 @@ The main window consists of:
     `http://<server>:<HTTP port>/Agentino/ServiceVersions/<version ID>/<file name>`
     (to approved agents only); each agent updates every service of the
     version's type it runs: it downloads the archives by these URLs over
-    HTTP into the folder of the service executable (**Path** on the
-    *Information* tab of the service; if the server knows itself as
-    `localhost`, the agent takes the server address from its own connection
-    settings), stops the service, unpacks the archive there (an
-    archive holding a single folder with the executable is unpacked from
-    inside that folder; a file in use, e.g. a plugin loaded by the agent,
-    is renamed to `<name>.old` first), starts the service, removes the
-    archive and sets the service version to the installed one. A
+    HTTP into a temporary folder (`agentino-update-XXXXXX` in the temporary
+    folder of the system; if the server knows itself as `localhost`, the
+    agent takes the server address from its own connection settings), stops
+    the service, unpacks every archive there, finds its install script —
+    `Install.bat` on Windows, `Install.sh` on Linux (the one nearest to the
+    root of the archive) — and runs it with the folder of the service
+    executable (**Path** on the *Information* tab of the service) as its
+    argument. The script copies the content of its folder (except the
+    install scripts) into the folder of the service and removes its
+    temporary folder; the exit code 0 means success, the output of the
+    script goes to the log of the agent. Then the agent starts the service,
+    removes what is left of the temporary folder and sets the service
+    version to the installed one. An archive without a script, a script
+    with a non-zero exit code or one that has not ended within 10 minutes
+    (attribute `InstallScriptTimeout`) fails the update. Example scripts
+    are in `Docs/ServiceUpdateScripts` (they rename a file in use, e.g. a
+    plugin loaded by the agent, to `<name>.old`). A
     warning lists each agent the installation did not start on (another
     operating system family, no service of the type, agent not approved).
     The progress on the other agents is shown in a popup in the bottom

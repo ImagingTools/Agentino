@@ -9,7 +9,9 @@
 #include <QtCore/QFileInfo>
 #include <QtCore/QMetaObject>
 #include <QtCore/QMutexLocker>
-#include <QtCore/QTimer>
+#include <QtCore/QProcessEnvironment>
+#include <QtCore/QRegularExpression>
+#include <QtCore/QTemporaryDir>
 #include <QtNetwork/QHostAddress>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
@@ -35,20 +37,26 @@ namespace agentgql
 {
 
 
-// Temporary folder inside the folder of the service the archives are unpacked into.
-static const QString s_unpackFolderName = QStringLiteral(".agentino-update");
+// Temporary folder of an update, in the temporary folder of the system (XXXXXX: a unique part).
+static const QString s_workFolderTemplate = QStringLiteral("agentino-update-XXXXXX");
+
+// Folder an archive is unpacked into, in the temporary folder of the update ("archive-1", "archive-2" ...).
+static const QString s_unpackFolderPrefix = QStringLiteral("archive-");
 
 // Suffix of a file being downloaded.
 static const QString s_partialFileSuffix = QStringLiteral(".part");
-
-// Suffix of a replaced file that could not be removed (kept open).
-static const QString s_oldFileSuffix = QStringLiteral(".old");
 
 // Suffix of the archives of a version.
 static const QString s_archiveSuffix = QStringLiteral(".zip");
 
 // Interval of the checks whether a stopped service has ended.
 static const int s_stopCheckInterval = 500;
+
+// Output of an install script kept for the log (the last bytes).
+static const int s_maxScriptOutputSize = 256 * 1024;
+
+// Lines of the output of an install script shown in the error of a failed update.
+static const int s_scriptErrorLineCount = 20;
 
 
 // reimplemented (IServiceVersionInstaller)
@@ -90,7 +98,7 @@ bool CServiceVersionInstallerComp::StartServiceVersionUpdate(
 		return false;
 	}
 
-	// The archives are downloaded into the folder of the executable of the service ("Path" of the service).
+	// The install scripts copy the archives into the folder of the executable of the service ("Path" of the service).
 	const QString servicePath = QString::fromUtf8(serviceInfoPtr->GetServicePath());
 	if (servicePath.isEmpty()){
 		errorMessage = QStringLiteral("The service '%1' has no path").arg(serviceInfoPtr->GetServiceName());
@@ -112,9 +120,7 @@ bool CServiceVersionInstallerComp::StartServiceVersionUpdate(
 	update.version = version.trimmed();
 	update.installationId = installationId;
 	update.serviceFolder = QDir::cleanPath(serviceFileInfo.absolutePath());
-	update.executableName = serviceFileInfo.fileName();
 
-	const QDir serviceDir(update.serviceFolder);
 	QSet<QString> fileNames;
 	QStringList urlTexts;
 	for (const QString& urlText : archiveUrls){
@@ -137,7 +143,6 @@ bool CServiceVersionInstallerComp::StartServiceVersionUpdate(
 
 		fileNames.insert(fileNameKey);
 
-		archive.filePath = serviceDir.filePath(archive.fileName);
 		update.archives << archive;
 
 		urlTexts << archive.url.toDisplayString();
@@ -188,8 +193,13 @@ bool CServiceVersionInstallerComp::StartServiceVersionUpdate(
 
 void CServiceVersionInstallerComp::OnComponentDestroyed()
 {
-	// An unfinished download leaves no file behind.
+	// An unfinished update leaves no file behind.
 	AbortDownload();
+	AbortInstallScript();
+
+	if (m_isUpdateRunning){
+		RemoveWorkFolder();
+	}
 
 	BaseClass::OnComponentDestroyed();
 }
@@ -206,6 +216,18 @@ void CServiceVersionInstallerComp::StartNextUpdate()
 	m_isUpdateRunning = true;
 	m_currentUpdate = m_pendingUpdates.takeFirst();
 	m_currentUpdate.downloadIndex = 0;
+	m_currentUpdate.installIndex = 0;
+
+	// The temporary folder of the update: the archives are downloaded and unpacked in it.
+	QTemporaryDir workDir(QDir(QDir::tempPath()).filePath(s_workFolderTemplate));
+	if (!workDir.isValid()){
+		FailUpdate(QStringLiteral("Unable to create a temporary folder in '%1': %2").arg(QDir::toNativeSeparators(QDir::tempPath()), workDir.errorString()), false);
+
+		return;
+	}
+
+	workDir.setAutoRemove(false);
+	m_currentUpdate.workFolder = QDir::cleanPath(workDir.path());
 
 	QTimer::singleShot(0, this, [this](){ DownloadNextArchive(); });
 }
@@ -213,7 +235,7 @@ void CServiceVersionInstallerComp::StartNextUpdate()
 
 void CServiceVersionInstallerComp::DownloadNextArchive()
 {
-	// 1. Download the archives into the folder of the executable of the service, one after another.
+	// 1. Download the archives into the temporary folder, one after another.
 	if (m_currentUpdate.downloadIndex >= m_currentUpdate.archives.count()){
 		StopService();
 
@@ -223,7 +245,7 @@ void CServiceVersionInstallerComp::DownloadNextArchive()
 	const Archive& archive = m_currentUpdate.archives[m_currentUpdate.downloadIndex];
 
 	// The archive is written under another name until it is complete.
-	const QString partialFilePath = archive.filePath + s_partialFileSuffix;
+	const QString partialFilePath = QDir(m_currentUpdate.workFolder).filePath(archive.fileName) + s_partialFileSuffix;
 	QFile::remove(partialFilePath);
 
 	m_downloadError.clear();
@@ -324,6 +346,7 @@ void CServiceVersionInstallerComp::OnDownloadFinished()
 	const qint64 receivedSize = QFileInfo(partialFilePath).size();
 
 	const Archive archive = m_currentUpdate.archives.value(m_currentUpdate.downloadIndex);
+	const QString archivePath = QDir(m_currentUpdate.workFolder).filePath(archive.fileName);
 
 	QString errorMessage = m_downloadError;
 	if (errorMessage.isEmpty() && replyPtr->error() != QNetworkReply::NoError){
@@ -353,30 +376,21 @@ void CServiceVersionInstallerComp::OnDownloadFinished()
 		return;
 	}
 
-	// An archive of the same name left from a former update is replaced.
-	if (QFileInfo::exists(archive.filePath) && !QFile::remove(archive.filePath)){
-		QFile::remove(partialFilePath);
-
-		FailUpdate(QStringLiteral("Unable to replace the file '%1'").arg(QDir::toNativeSeparators(archive.filePath)), false);
-
-		return;
-	}
-
-	if (!QFile::rename(partialFilePath, archive.filePath)){
+	if (!QFile::rename(partialFilePath, archivePath)){
 		QFile::remove(partialFilePath);
 
 		FailUpdate(QStringLiteral("Unable to rename the file '%1' to '%2'")
-					.arg(QDir::toNativeSeparators(partialFilePath), QDir::toNativeSeparators(archive.filePath)), false);
+					.arg(QDir::toNativeSeparators(partialFilePath), QDir::toNativeSeparators(archivePath)), false);
 
 		return;
 	}
 
-	m_currentUpdate.archivePaths << archive.filePath;
+	m_currentUpdate.archivePaths << archivePath;
 
 	SendInfoMessage(
 				0,
 				QStringLiteral("The archive '%1' of the version '%2' was downloaded into '%3' (%4 bytes)")
-							.arg(archive.url.toDisplayString(), m_currentUpdate.version, QDir::toNativeSeparators(archive.filePath))
+							.arg(archive.url.toDisplayString(), m_currentUpdate.version, QDir::toNativeSeparators(archivePath))
 							.arg(receivedSize),
 				"CServiceVersionInstallerComp");
 
@@ -409,7 +423,9 @@ void CServiceVersionInstallerComp::StopService()
 void CServiceVersionInstallerComp::CheckServiceStopped()
 {
 	if (IsServiceStopped(m_currentUpdate.serviceId)){
-		ExecuteInstallation();
+		m_currentUpdate.installIndex = 0;
+
+		InstallNextArchive();
 
 		return;
 	}
@@ -424,19 +440,116 @@ void CServiceVersionInstallerComp::CheckServiceStopped()
 }
 
 
-void CServiceVersionInstallerComp::ExecuteInstallation()
+void CServiceVersionInstallerComp::InstallNextArchive()
 {
-	QString errorMessage;
+	if (m_currentUpdate.installIndex >= m_currentUpdate.archivePaths.count()){
+		CompleteInstallation();
 
-	// 3. Unpack the archives into the folder of the service.
-	for (const QString& archivePath : std::as_const(m_currentUpdate.archivePaths)){
-		if (!UnpackArchive(archivePath, m_currentUpdate.serviceFolder, m_currentUpdate.executableName, errorMessage)){
-			FailUpdate(errorMessage, m_currentUpdate.wasRunning);
-
-			return;
-		}
+		return;
 	}
 
+	// 3. Unpack the archive in the temporary folder.
+	const QString archivePath = m_currentUpdate.archivePaths[m_currentUpdate.installIndex];
+	const QString unpackFolder = QDir(m_currentUpdate.workFolder).filePath(s_unpackFolderPrefix + QString::number(m_currentUpdate.installIndex + 1));
+
+	QDir(unpackFolder).removeRecursively();
+	if (!QDir().mkpath(unpackFolder)){
+		FailUpdate(QStringLiteral("Unable to create the folder '%1'").arg(QDir::toNativeSeparators(unpackFolder)), m_currentUpdate.wasRunning);
+
+		return;
+	}
+
+	if (!m_fileCompressionCompPtr->DecompressFolder(archivePath, unpackFolder)){
+		FailUpdate(QStringLiteral("Unable to unpack the archive '%1'").arg(QDir::toNativeSeparators(archivePath)), m_currentUpdate.wasRunning);
+
+		return;
+	}
+
+	// The install script of the archive copies its content into the folder of the service.
+	const QString scriptPath = FindInstallScript(unpackFolder);
+	if (scriptPath.isEmpty()){
+		FailUpdate(QStringLiteral("The archive '%1' has no install script '%2'")
+					.arg(QFileInfo(archivePath).fileName(), GetInstallScriptName()), m_currentUpdate.wasRunning);
+
+		return;
+	}
+
+	SendInfoMessage(
+				0,
+				QStringLiteral("The install script '%1' of the archive '%2' installs the version '%3' into '%4'")
+							.arg(QDir::toNativeSeparators(scriptPath), QFileInfo(archivePath).fileName(), m_currentUpdate.version,
+								 QDir::toNativeSeparators(m_currentUpdate.serviceFolder)),
+				"CServiceVersionInstallerComp");
+
+	QString errorMessage;
+	if (!StartInstallScript(scriptPath, errorMessage)){
+		FailUpdate(errorMessage, m_currentUpdate.wasRunning);
+	}
+}
+
+
+void CServiceVersionInstallerComp::OnInstallScriptOutput()
+{
+	QProcess* processPtr = m_scriptProcessPtr.data();
+	if (processPtr == nullptr){
+		return;
+	}
+
+	m_scriptOutput += processPtr->readAll();
+
+	// The last part of a long output is kept.
+	if (m_scriptOutput.size() > s_maxScriptOutputSize){
+		m_scriptOutput = m_scriptOutput.right(s_maxScriptOutputSize);
+	}
+}
+
+
+void CServiceVersionInstallerComp::OnInstallScriptFinished(int exitCode, QProcess::ExitStatus exitStatus)
+{
+	QProcess* processPtr = m_scriptProcessPtr.data();
+	if (processPtr == nullptr){
+		return;
+	}
+
+	OnInstallScriptOutput();
+
+	m_scriptProcessPtr.clear();
+	processPtr->deleteLater();
+
+	if (m_scriptTimerPtr != nullptr){
+		m_scriptTimerPtr->stop();
+	}
+
+	const QString output = GetOutputTail(m_scriptOutput, s_scriptErrorLineCount);
+	m_scriptOutput.clear();
+
+	if (exitStatus != QProcess::NormalExit || exitCode != 0){
+		const QString reason = (exitStatus != QProcess::NormalExit)
+					? QStringLiteral("the script has crashed")
+					: QStringLiteral("the script has ended with the exit code %1").arg(exitCode);
+
+		FailUpdate(
+					QStringLiteral("The install script '%1' failed: %2%3")
+								.arg(QDir::toNativeSeparators(m_scriptPath), reason, output.isEmpty() ? QString() : QStringLiteral(". Output:\n") + output),
+					m_currentUpdate.wasRunning);
+
+		return;
+	}
+
+	SendInfoMessage(
+				0,
+				QStringLiteral("The install script '%1' has ended%2")
+							.arg(QDir::toNativeSeparators(m_scriptPath), output.isEmpty() ? QString() : QStringLiteral(". Output:\n") + output),
+				"CServiceVersionInstallerComp");
+
+	m_currentUpdate.installIndex++;
+
+	QTimer::singleShot(0, this, [this](){ InstallNextArchive(); });
+}
+
+
+void CServiceVersionInstallerComp::CompleteInstallation()
+{
 	// 4. Start the service.
 	const bool isStarted = m_serviceControllerCompPtr->StartService(m_currentUpdate.serviceId);
 	if (!isStarted){
@@ -447,8 +560,8 @@ void CServiceVersionInstallerComp::ExecuteInstallation()
 					"CServiceVersionInstallerComp");
 	}
 
-	// 5. Remove the archives.
-	RemoveArchives();
+	// 5. Remove the temporary folder (what the install scripts have left of it).
+	RemoveWorkFolder();
 
 	// The version is installed: the server counts the installation by the version of the service.
 	if (!SetServiceVersion(m_currentUpdate.serviceId, m_currentUpdate.version)){
@@ -480,7 +593,8 @@ void CServiceVersionInstallerComp::FailUpdate(const QString& errorMessage, bool 
 				"CServiceVersionInstallerComp");
 
 	AbortDownload();
-	RemoveArchives();
+	AbortInstallScript();
+	RemoveWorkFolder();
 
 	// The service stopped for the update runs again.
 	if (restartService && IsServiceStopped(m_currentUpdate.serviceId)){
@@ -649,101 +763,101 @@ void CServiceVersionInstallerComp::AbortDownload()
 }
 
 
-bool CServiceVersionInstallerComp::UnpackArchive(
-			const QString& archivePath,
-			const QString& serviceFolder,
-			const QString& executableName,
-			QString& errorMessage) const
+bool CServiceVersionInstallerComp::StartInstallScript(const QString& scriptPath, QString& errorMessage)
 {
-	// The archive is unpacked into a temporary folder first: a broken archive leaves the service as it is.
-	const QString unpackFolder = QDir(serviceFolder).filePath(s_unpackFolderName);
+	const QString nativeScriptPath = QDir::toNativeSeparators(scriptPath);
+	const QString nativeServiceFolder = QDir::toNativeSeparators(m_currentUpdate.serviceFolder);
 
-	QDir(unpackFolder).removeRecursively();
-	if (!QDir().mkpath(unpackFolder)){
-		errorMessage = QStringLiteral("Unable to create the folder '%1'").arg(QDir::toNativeSeparators(unpackFolder));
+	QProcess* processPtr = new QProcess(this);
+	processPtr->setProcessChannelMode(QProcess::MergedChannels);
+
+	// Not the folder of the script: the script removes its folder at the end.
+	processPtr->setWorkingDirectory(m_currentUpdate.serviceFolder);
+
+#ifdef Q_OS_WIN
+	QString commandProcessor = QProcessEnvironment::systemEnvironment().value(QStringLiteral("ComSpec"));
+	if (commandProcessor.isEmpty()){
+		commandProcessor = QStringLiteral("cmd.exe");
+	}
+
+	// /s: cmd.exe removes the outer quotes only, the quoted paths (with spaces) stay as they are.
+	processPtr->setProgram(commandProcessor);
+	processPtr->setNativeArguments(QStringLiteral("/d /s /c \"\"%1\" \"%2\"\"").arg(nativeScriptPath, nativeServiceFolder));
+#else
+	// Run by the shell: the archive may not keep the permission to execute the script.
+	processPtr->setProgram(QStringLiteral("/bin/sh"));
+	processPtr->setArguments(QStringList() << nativeScriptPath << nativeServiceFolder);
+#endif
+
+	connect(processPtr, &QProcess::readyRead, this, &CServiceVersionInstallerComp::OnInstallScriptOutput);
+	connect(processPtr, &QProcess::finished, this, &CServiceVersionInstallerComp::OnInstallScriptFinished);
+
+	m_scriptProcessPtr = processPtr;
+	m_scriptPath = scriptPath;
+	m_scriptOutput.clear();
+
+	processPtr->start();
+	if (!processPtr->waitForStarted(30000)){
+		errorMessage = QStringLiteral("Unable to start the install script '%1': %2").arg(nativeScriptPath, processPtr->errorString());
+
+		m_scriptProcessPtr.clear();
+		processPtr->disconnect(this);
+		processPtr->deleteLater();
 
 		return false;
 	}
 
-	if (!m_fileCompressionCompPtr->DecompressFolder(archivePath, unpackFolder)){
-		QDir(unpackFolder).removeRecursively();
+	// The script that does not end in time is stopped: the update fails.
+	if (m_scriptTimerPtr == nullptr){
+		m_scriptTimerPtr = new QTimer(this);
+		m_scriptTimerPtr->setSingleShot(true);
 
-		errorMessage = QStringLiteral("Unable to unpack the archive '%1'").arg(QDir::toNativeSeparators(archivePath));
+		connect(m_scriptTimerPtr, &QTimer::timeout, this, [this](){
+			if (m_scriptProcessPtr.isNull()){
+				return;
+			}
 
-		return false;
+			const QString output = GetOutputTail(m_scriptOutput, s_scriptErrorLineCount);
+
+			AbortInstallScript();
+
+			FailUpdate(
+						QStringLiteral("The install script '%1' did not end within %2 seconds%3")
+									.arg(QDir::toNativeSeparators(m_scriptPath))
+									.arg(m_scriptTimerPtr->interval() / 1000)
+									.arg(output.isEmpty() ? QString() : QStringLiteral(". Output:\n") + output),
+						m_currentUpdate.wasRunning);
+		});
 	}
 
-	// An archive holding a single folder with the executable of the service is unpacked from inside it.
-	QString sourceFolder = unpackFolder;
-	const QFileInfoList entries = QDir(unpackFolder).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
-	if (entries.count() == 1 && entries.first().isDir() && !executableName.isEmpty() &&
-				QFileInfo::exists(QDir(entries.first().absoluteFilePath()).filePath(executableName))){
-		sourceFolder = entries.first().absoluteFilePath();
-	}
-
-	QStringList failedFiles;
-	const bool isReplaced = ReplaceFiles(sourceFolder, serviceFolder, failedFiles);
-
-	QDir(unpackFolder).removeRecursively();
-
-	if (!isReplaced){
-		errorMessage = QStringLiteral("Unable to replace the files of the service: %1").arg(failedFiles.join(QStringLiteral(", ")));
-
-		return false;
-	}
+	const int scriptTimeout = (m_installScriptTimeoutAttrPtr.IsValid() && *m_installScriptTimeoutAttrPtr > 0) ? *m_installScriptTimeoutAttrPtr : 600;
+	m_scriptTimerPtr->start(scriptTimeout * 1000);
 
 	return true;
 }
 
 
-bool CServiceVersionInstallerComp::ReplaceFiles(const QString& sourceFolder, const QString& targetFolder, QStringList& failedFiles) const
+void CServiceVersionInstallerComp::AbortInstallScript()
 {
-	const QDir sourceDir(sourceFolder);
-	const QDir targetDir(targetFolder);
+	if (m_scriptTimerPtr != nullptr){
+		m_scriptTimerPtr->stop();
+	}
 
-	QDirIterator iterator(sourceFolder, QDir::Files | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
-	while (iterator.hasNext()){
-		const QString sourceFilePath = iterator.next();
-		const QString relativePath = sourceDir.relativeFilePath(sourceFilePath);
-		const QString targetFilePath = targetDir.filePath(relativePath);
+	QProcess* processPtr = m_scriptProcessPtr.data();
+	m_scriptProcessPtr.clear();
+	m_scriptOutput.clear();
 
-		if (!QDir().mkpath(QFileInfo(targetFilePath).absolutePath()) || !ReplaceFile(sourceFilePath, targetFilePath)){
-			failedFiles << QDir::toNativeSeparators(relativePath);
+	if (processPtr != nullptr){
+		// No more signals of the script: it is ended here.
+		processPtr->disconnect(this);
+
+		if (processPtr->state() != QProcess::NotRunning){
+			processPtr->kill();
+			processPtr->waitForFinished(5000);
 		}
+
+		processPtr->deleteLater();
 	}
-
-	return failedFiles.isEmpty();
-}
-
-
-bool CServiceVersionInstallerComp::ReplaceFile(const QString& sourceFilePath, const QString& targetFilePath) const
-{
-	if (QFileInfo::exists(targetFilePath)){
-		QFile targetFile(targetFilePath);
-		targetFile.setPermissions(targetFile.permissions() | QFileDevice::WriteOwner | QFileDevice::WriteUser);
-
-		if (!targetFile.remove()){
-			// A file kept open (e.g. a plugin of the service loaded by the agent) can be renamed but not removed.
-			const QString oldFilePath = targetFilePath + s_oldFileSuffix;
-			QFile::remove(oldFilePath);
-
-			if (!QFile::rename(targetFilePath, oldFilePath)){
-				return false;
-			}
-
-			SendWarningMessage(
-						0,
-						QStringLiteral("The file '%1' is in use: it was renamed to '%2'")
-									.arg(QDir::toNativeSeparators(targetFilePath), QDir::toNativeSeparators(oldFilePath)),
-						"CServiceVersionInstallerComp");
-		}
-	}
-
-	if (QFile::rename(sourceFilePath, targetFilePath)){
-		return true;
-	}
-
-	return QFile::copy(sourceFilePath, targetFilePath);
 }
 
 
@@ -770,18 +884,22 @@ bool CServiceVersionInstallerComp::SetServiceVersion(const QByteArray& serviceId
 }
 
 
-void CServiceVersionInstallerComp::RemoveArchives()
+void CServiceVersionInstallerComp::RemoveWorkFolder()
 {
-	for (const QString& archivePath : std::as_const(m_currentUpdate.archivePaths)){
-		if (QFileInfo::exists(archivePath) && !QFile::remove(archivePath)){
-			SendWarningMessage(
-						0,
-						QStringLiteral("Unable to remove the archive '%1'").arg(QDir::toNativeSeparators(archivePath)),
-						"CServiceVersionInstallerComp");
-		}
+	const QString workFolder = m_currentUpdate.workFolder;
+	m_currentUpdate.workFolder.clear();
+	m_currentUpdate.archivePaths.clear();
+
+	if (workFolder.isEmpty() || !QFileInfo(workFolder).isDir()){
+		return;
 	}
 
-	m_currentUpdate.archivePaths.clear();
+	if (!QDir(workFolder).removeRecursively()){
+		SendWarningMessage(
+					0,
+					QStringLiteral("Unable to remove the temporary folder '%1'").arg(QDir::toNativeSeparators(workFolder)),
+					"CServiceVersionInstallerComp");
+	}
 }
 
 
@@ -822,6 +940,51 @@ bool CServiceVersionInstallerComp::IsLocalHost(const QString& host)
 	return address.isLoopback() ||
 				address == QHostAddress(QHostAddress::AnyIPv4) ||
 				address == QHostAddress(QHostAddress::AnyIPv6);
+}
+
+
+QString CServiceVersionInstallerComp::GetInstallScriptName()
+{
+#ifdef Q_OS_WIN
+	return QStringLiteral("Install.bat");
+#else
+	return QStringLiteral("Install.sh");
+#endif
+}
+
+
+QString CServiceVersionInstallerComp::FindInstallScript(const QString& folder)
+{
+	const QDir rootDir(folder);
+
+	QString retVal;
+	int retValDepth = -1;
+
+	// The name filter ignores the case: "install.sh" is found as well.
+	QDirIterator iterator(folder, QStringList() << GetInstallScriptName(), QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+	while (iterator.hasNext()){
+		const QString scriptPath = iterator.next();
+		const int depth = int(rootDir.relativeFilePath(scriptPath).count(QLatin1Char('/')));
+
+		// The script nearest to the root of the archive (e.g. an archive holding a single folder).
+		if (retValDepth < 0 || depth < retValDepth){
+			retVal = scriptPath;
+			retValDepth = depth;
+		}
+	}
+
+	return retVal;
+}
+
+
+QString CServiceVersionInstallerComp::GetOutputTail(const QByteArray& output, int maxLineCount)
+{
+	QStringList lines = QString::fromLocal8Bit(output).split(QRegularExpression(QStringLiteral("\r\n|\r|\n")), Qt::SkipEmptyParts);
+	if (lines.count() > maxLineCount){
+		lines = lines.mid(lines.count() - maxLineCount);
+	}
+
+	return lines.join(QLatin1Char('\n')).trimmed();
 }
 
 
