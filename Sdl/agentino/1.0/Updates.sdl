@@ -148,6 +148,43 @@ type InstallServiceVersionPayload {
 	installations: [ServiceVersionInstallation]
 }
 
+# A service and its version in the information of a version (version.info).
+type ServiceVersionReference {
+	service: String
+	# The minimal compatible version; empty if not given
+	version: String
+}
+
+# The information of a version read from the file "version.info" of its archive (the format: see
+# agentinogql::CVersionInfoFile and Docs/ServiceUpdateScripts/version.info). Only the file is
+# read from the archive, the archive is not unpacked.
+type ServiceVersionManifest {
+	versionId: ID
+	# The archive (*.zip of the folder of the version) and the path of the file in it; empty if no archive
+	# of the version has the file
+	archiveName: String
+	fileName: String
+	version: String
+	# "YYYY-MM-DD" if the date was recognized, otherwise as written in the file
+	releaseDate: String
+	# Compatibility with the data of the former versions: "yes", "no" or empty (not given)
+	dataCompatible: String
+	lastCompatibleVersion: String
+	# The services this service depends on, with their minimal compatible versions
+	dependencies: [ServiceVersionReference]
+	# The services depending on this service
+	dependents: [ServiceVersionReference]
+	# Summary of the changes: one item each
+	changes: [String]
+	# Problems of the file (unknown keys, wrong values) and of the archives that could not be read
+	warnings: [String]
+}
+
+input ServiceVersionManifestInput {
+	# ID of the version (an element of the "ServiceVersions" collection)
+	versionId: ID!
+}
+
 # The state of an installation started by InstallServiceVersion.
 input ServiceVersionInstallationInput {
 	installationId: ID!
@@ -176,6 +213,8 @@ type Query {
 	GetServiceVersionFolder (input: ServiceVersionFolderInput): ServiceVersionFolder!
 	# The state of the installation on every service it was started on (installations: started ones only)
 	GetServiceVersionInstallation (input: ServiceVersionInstallationInput): InstallServiceVersionPayload!
+	# The information of a version from the file version.info of its archive (a row of the versions page is selected)
+	GetServiceVersionManifest (input: ServiceVersionManifestInput): ServiceVersionManifest!
 }
 
 type Mutation {

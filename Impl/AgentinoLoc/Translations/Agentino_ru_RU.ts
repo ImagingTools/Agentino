@@ -1523,8 +1523,8 @@
         <translation>Необходимо выбрать папку версии сервиса</translation>
     </message>
     <message>
-        <source>Select a version to see the agents it is installed on</source>
-        <translation>Выберите версию, чтобы увидеть агентов, на которых она установлена</translation>
+        <source>Unable to read the information of the version</source>
+        <translation>Не удалось прочитать сведения о версии</translation>
     </message>
     <message>
         <source>The version %1 is not installed on %2: %3</source>
@@ -1556,6 +1556,77 @@
     <message>
         <source>Deleting a service version</source>
         <translation>Удаление версии сервиса</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionInfoPanel</name>
+    <message>
+        <source>Agents</source>
+        <translation>Агенты</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Загрузка...</translation>
+    </message>
+    <message>
+        <source>The version is not installed on any agent</source>
+        <translation>Версия не установлена ни на одном агенте</translation>
+    </message>
+    <message>
+        <source>Version information</source>
+        <translation>Сведения о версии</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Версия</translation>
+    </message>
+    <message>
+        <source>Release date</source>
+        <translation>Дата релиза</translation>
+    </message>
+    <message>
+        <source>Data of the previous versions</source>
+        <translation>Данные предыдущих версий</translation>
+    </message>
+    <message>
+        <source>Compatible</source>
+        <translation>Совместима</translation>
+    </message>
+    <message>
+        <source>Not compatible</source>
+        <translation>Не совместима</translation>
+    </message>
+    <message>
+        <source>Last compatible version</source>
+        <translation>Последняя совместимая версия</translation>
+    </message>
+    <message>
+        <source>Depends on</source>
+        <translation>Зависит от</translation>
+    </message>
+    <message>
+        <source>Used by</source>
+        <translation>Используется сервисами</translation>
+    </message>
+    <message>
+        <source>Changes</source>
+        <translation>Изменения</translation>
+    </message>
+    <message>
+        <source>Problems of the file</source>
+        <translation>Ошибки в файле</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Файл</translation>
+    </message>
+    <message>
+        <source>The archive of the version has no file version.info</source>
+        <translation>В архиве версии нет файла version.info</translation>
+    </message>
+    <message>
+        <source>Select a version to see the agents it is installed on</source>
+        <translation>Выберите версию, чтобы увидеть агентов, на которых она установлена</translation>
     </message>
 </context>
 <context>

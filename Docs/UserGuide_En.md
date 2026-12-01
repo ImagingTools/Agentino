@@ -165,8 +165,20 @@ The main window consists of:
     **Number of installations** — the agents of the version's
     family having it installed) with the **Add**, **Remove**, **Install** and
     **Set service folder** commands (**Remove** needs a selected version,
-    **Install** exactly one), and on the right the agents the selected version is
-    installed on. **Set service folder** chooses the folder on the server the
+    **Install** exactly one), and on the right the panel of the version
+    selected by a click on its row: the agents it is installed on (many
+    agents take half of the height of the panel at most, their list
+    scrolls) and below them the information of the version from the file
+    `version.info` of its archive: the version, the release date, the
+    compatibility with the data of the previous versions, the last
+    compatible version, the services it depends on and the services
+    depending on it, the summary of the changes and the problems of the
+    file. The server reads only this file from the archive, without
+    unpacking the archive; of several archives the first one (by name)
+    holding the file counts. The file has the sections `[Version]`,
+    `[Dependencies]`, `[Dependents]` and `[Changes]` with `key = value`
+    lines and `#` comments; an example with a description is
+    `Docs/ServiceUpdateScripts/version.info`. **Set service folder** chooses the folder on the server the
     versions of the service for the selected operating system family are
     kept in; the server remembers it for the service and the family.
     **Add** is available once that folder is set: it opens the choice of a

@@ -3350,8 +3350,8 @@
         <translation>サービスバージョンのフォルダーを選択する必要があります</translation>
     </message>
     <message>
-        <source>Select a version to see the agents it is installed on</source>
-        <translation>バージョンを選択すると、インストールされているエージェントが表示されます</translation>
+        <source>Unable to read the information of the version</source>
+        <translation>バージョン情報を読み取れません</translation>
     </message>
     <message>
         <source>The version %1 is not installed on %2: %3</source>
@@ -3383,6 +3383,77 @@
     <message>
         <source>Deleting a service version</source>
         <translation>サービスバージョンの削除</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionInfoPanel</name>
+    <message>
+        <source>Agents</source>
+        <translation>エージェント</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>読み込み中...</translation>
+    </message>
+    <message>
+        <source>The version is not installed on any agent</source>
+        <translation>このバージョンはどのエージェントにもインストールされていません</translation>
+    </message>
+    <message>
+        <source>Version information</source>
+        <translation>バージョン情報</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>バージョン</translation>
+    </message>
+    <message>
+        <source>Release date</source>
+        <translation>リリース日</translation>
+    </message>
+    <message>
+        <source>Data of the previous versions</source>
+        <translation>以前のバージョンのデータ</translation>
+    </message>
+    <message>
+        <source>Compatible</source>
+        <translation>互換性あり</translation>
+    </message>
+    <message>
+        <source>Not compatible</source>
+        <translation>互換性なし</translation>
+    </message>
+    <message>
+        <source>Last compatible version</source>
+        <translation>最後の互換バージョン</translation>
+    </message>
+    <message>
+        <source>Depends on</source>
+        <translation>依存先</translation>
+    </message>
+    <message>
+        <source>Used by</source>
+        <translation>利用元</translation>
+    </message>
+    <message>
+        <source>Changes</source>
+        <translation>変更点</translation>
+    </message>
+    <message>
+        <source>Problems of the file</source>
+        <translation>ファイルの問題</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>ファイル</translation>
+    </message>
+    <message>
+        <source>The archive of the version has no file version.info</source>
+        <translation>バージョンのアーカイブに version.info ファイルがありません</translation>
+    </message>
+    <message>
+        <source>Select a version to see the agents it is installed on</source>
+        <translation>バージョンを選択すると、インストールされているエージェントが表示されます</translation>
     </message>
 </context>
 <context>

@@ -3386,8 +3386,8 @@
         <translation>Mappen för en tjänstversion måste väljas</translation>
     </message>
     <message>
-        <source>Select a version to see the agents it is installed on</source>
-        <translation>Välj en version för att se agenterna den är installerad på</translation>
+        <source>Unable to read the information of the version</source>
+        <translation>Det går inte att läsa versionsinformationen</translation>
     </message>
     <message>
         <source>The version %1 is not installed on %2: %3</source>
@@ -3419,6 +3419,77 @@
     <message>
         <source>Deleting a service version</source>
         <translation>Ta bort en tjänstversion</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionInfoPanel</name>
+    <message>
+        <source>Agents</source>
+        <translation>Agenter</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Laddar...</translation>
+    </message>
+    <message>
+        <source>The version is not installed on any agent</source>
+        <translation>Versionen är inte installerad på någon agent</translation>
+    </message>
+    <message>
+        <source>Version information</source>
+        <translation>Versionsinformation</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Version</translation>
+    </message>
+    <message>
+        <source>Release date</source>
+        <translation>Lanseringsdatum</translation>
+    </message>
+    <message>
+        <source>Data of the previous versions</source>
+        <translation>Data från tidigare versioner</translation>
+    </message>
+    <message>
+        <source>Compatible</source>
+        <translation>Kompatibel</translation>
+    </message>
+    <message>
+        <source>Not compatible</source>
+        <translation>Inte kompatibel</translation>
+    </message>
+    <message>
+        <source>Last compatible version</source>
+        <translation>Senaste kompatibla version</translation>
+    </message>
+    <message>
+        <source>Depends on</source>
+        <translation>Beror på</translation>
+    </message>
+    <message>
+        <source>Used by</source>
+        <translation>Används av</translation>
+    </message>
+    <message>
+        <source>Changes</source>
+        <translation>Ändringar</translation>
+    </message>
+    <message>
+        <source>Problems of the file</source>
+        <translation>Problem i filen</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Fil</translation>
+    </message>
+    <message>
+        <source>The archive of the version has no file version.info</source>
+        <translation>Versionens arkiv innehåller ingen version.info-fil</translation>
+    </message>
+    <message>
+        <source>Select a version to see the agents it is installed on</source>
+        <translation>Välj en version för att se agenterna den är installerad på</translation>
     </message>
 </context>
 <context>

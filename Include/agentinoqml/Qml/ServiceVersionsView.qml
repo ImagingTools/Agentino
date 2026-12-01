@@ -11,8 +11,9 @@ import agentinoUpdatesSdl 1.0
 // Versions page of a service type, opened in its own tab by a double click on the "Update" page
 // (document type "ServiceVersions" of the "Update" document service, see UpdatePage.qml).
 // The table lists the versions uploaded to the server (collection "ServiceVersions",
-// CServiceVersionCollectionControllerComp); the panel on the right lists the agents the selected
-// version is installed on.
+// CServiceVersionCollectionControllerComp); the panel on the right (ServiceVersionInfoPanel) lists the
+// agents the selected version is installed on and, below them, the information of the version read from
+// the file version.info of its archive (GetServiceVersionManifest, the archive is not unpacked).
 // Versions differ by the operating system family selected on the "Update" page: the page lists the
 // versions of that family only (all of them for "All" / "Unknown", with "Add" unavailable).
 // "Set service folder" chooses the folder on the server the versions of the service for the family are
@@ -91,13 +92,105 @@ ViewBase {
 		setServiceFolderRequestSender.send()
 	}
 
+	// A row selected by a click: the panel on the right shows the agents the version is installed on (the meta
+	// info of the version) and the information of the version from the file version.info of its archive.
 	function updateMetaInfo(){
 		let ids = versionsCollectionView.getSelectedIds()
 
-		versionsMetaInfo.contentVisible = ids.length === 1
-		if (ids.length === 1 && versionsCollectionView.dataController){
-			versionsMetaInfo.startLoading()
+		versionInfoPanel.contentVisible = ids.length === 1
+		if (ids.length !== 1){
+			manifestRequestSender.requestedVersionId = ""
+			versionInfoPanel.manifest = null
+			versionInfoPanel.manifestLoading = false
+
+			return
+		}
+
+		if (versionsCollectionView.dataController){
+			versionInfoPanel.agentsLoading = true
 			versionsCollectionView.dataController.getObjectMetaInfo(ids[0])
+		}
+
+		serviceVersionsView.loadVersionManifest(String(ids[0]))
+	}
+
+	// The names of the agents from the meta info of the version (parameter "Agents": a JSON array).
+	function setAgentsFromMetaInfo(metaInfoData){
+		let names = []
+		let params = metaInfoData ? metaInfoData.m_infoParams : null
+		let count = params && params.count !== undefined ? params.count : 0
+		for (let i = 0; i < count; ++i){
+			let param = params.get(i).item
+			if (!param || String(param.m_id) !== "Agents"){
+				continue
+			}
+
+			try {
+				let parsed = JSON.parse(String(param.m_data))
+				if (Array.isArray(parsed)){
+					for (let j = 0; j < parsed.length; ++j){
+						names.push(String(parsed[j]))
+					}
+				}
+			}
+			catch (error){
+				console.warn("Unable to read the agents of the version:", error.message)
+			}
+		}
+
+		versionInfoPanel.agentNames = names
+		versionInfoPanel.agentsLoading = false
+	}
+
+	property ServiceVersionManifestInput manifestInput: ServiceVersionManifestInput {}
+
+	function loadVersionManifest(versionId){
+		versionInfoPanel.manifest = null
+		versionInfoPanel.manifestError = ""
+		versionInfoPanel.manifestLoading = true
+
+		manifestRequestSender.requestedVersionId = versionId
+		serviceVersionsView.manifestInput.m_versionId = versionId
+		manifestRequestSender.send(serviceVersionsView.manifestInput)
+	}
+
+	// The SDL object of the answer as a plain object for the panel (ServiceVersionInfoPanel.manifest).
+	function createManifest(manifestObject){
+		let toReferences = function(model){
+			let references = []
+			let count = model && model.count !== undefined ? model.count : 0
+			for (let i = 0; i < count; ++i){
+				let item = model.get(i).item
+				if (item && item.m_service){
+					references.push({"service": String(item.m_service), "version": item.m_version ? String(item.m_version) : ""})
+				}
+			}
+
+			return references
+		}
+
+		let toStrings = function(list){
+			let result = []
+			if (list){
+				for (let i = 0; i < list.length; ++i){
+					result.push(String(list[i]))
+				}
+			}
+
+			return result
+		}
+
+		return {
+			"archiveName": manifestObject.m_archiveName ? String(manifestObject.m_archiveName) : "",
+			"fileName": manifestObject.m_fileName ? String(manifestObject.m_fileName) : "",
+			"version": manifestObject.m_version ? String(manifestObject.m_version) : "",
+			"releaseDate": manifestObject.m_releaseDate ? String(manifestObject.m_releaseDate) : "",
+			"dataCompatible": manifestObject.m_dataCompatible ? String(manifestObject.m_dataCompatible) : "",
+			"lastCompatibleVersion": manifestObject.m_lastCompatibleVersion ? String(manifestObject.m_lastCompatibleVersion) : "",
+			"dependencies": toReferences(manifestObject.hasDependencies() ? manifestObject.m_dependencies : null),
+			"dependents": toReferences(manifestObject.hasDependents() ? manifestObject.m_dependents : null),
+			"changes": toStrings(manifestObject.m_changes),
+			"warnings": toStrings(manifestObject.m_warnings)
 		}
 	}
 
@@ -660,12 +753,12 @@ ViewBase {
 		target: versionsCollectionView.dataController
 
 		function onObjectMetaInfoReceived(metaInfoData){
-			versionsMetaInfo.elementMetaInfo = metaInfoData
-			versionsMetaInfo.stopLoading()
+			serviceVersionsView.setAgentsFromMetaInfo(metaInfoData)
 		}
 
 		function onObjectMetaInfoReceiveFailed(message){
-			versionsMetaInfo.stopLoading()
+			versionInfoPanel.agentNames = []
+			versionInfoPanel.agentsLoading = false
 		}
 
 		// "Remove" (the standard collection command: RemoveElements, removed by the server controller).
@@ -676,10 +769,47 @@ ViewBase {
 		}
 	}
 
+	// The information of the selected version from the file version.info of its archive.
+	GqlSdlRequestSender {
+		id: manifestRequestSender
+
+		// The version the request is sent for: an answer for another one is dropped.
+		property string requestedVersionId: ""
+
+		// Wire name (same as AgentinoUpdatesSdlCommandIds) - a string literal so JQML
+		// never starts a send with an unresolved singleton property.
+		gqlCommandId: "GetServiceVersionManifest"
+
+		sdlObjectComp: Component {
+			ServiceVersionManifest {
+				id: manifestPayload
+
+				onFinished: {
+					if (String(manifestPayload.m_versionId) !== manifestRequestSender.requestedVersionId){
+						return
+					}
+
+					versionInfoPanel.manifest = serviceVersionsView.createManifest(manifestPayload)
+					versionInfoPanel.manifestLoading = false
+				}
+			}
+		}
+
+		// The error is shown in the panel, not in a popup.
+		function onError(message, type){
+			if (manifestRequestSender.requestedVersionId !== ""){
+				versionInfoPanel.manifestError = message !== "" ? message : qsTr("Unable to read the information of the version")
+				versionInfoPanel.manifestLoading = false
+			}
+
+			manifestRequestSender.finished(-1)
+		}
+	}
+
 	Rectangle {
 		id: metaInfoSeparator
 
-		anchors.right: versionsMetaInfo.left
+		anchors.right: versionInfoPanel.left
 		anchors.top: parent.top
 		anchors.bottom: parent.bottom
 
@@ -688,29 +818,15 @@ ViewBase {
 		opacity: 0.5
 	}
 
-	MetaInfo {
-		id: versionsMetaInfo
-
-		objectName: "ServiceVersionsMetaInfo"
+	ServiceVersionInfoPanel {
+		id: versionInfoPanel
 
 		anchors.right: parent.right
 		anchors.top: parent.top
 		anchors.bottom: parent.bottom
 
-		width: Style.sizeHintXXS
+		width: Style.sizeHintXS
 
 		contentVisible: false
-	}
-
-	BaseText {
-		anchors.fill: versionsMetaInfo
-		anchors.margins: Style.marginM
-
-		visible: !versionsMetaInfo.contentVisible
-
-		text: qsTr("Select a version to see the agents it is installed on")
-		color: Style.textColor
-		font.pixelSize: Style.fontSizeM
-		wrapMode: Text.WordWrap
 	}
 }

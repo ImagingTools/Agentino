@@ -608,6 +608,7 @@
                                             <Value>InstallServiceVersion</Value>
                                             <Value>GetServiceVersionInstallation</Value>
                                             <Value>ReportServiceVersionInstallation</Value>
+                                            <Value>GetServiceVersionManifest</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>

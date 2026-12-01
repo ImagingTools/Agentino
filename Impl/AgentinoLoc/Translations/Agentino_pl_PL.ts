@@ -3350,8 +3350,8 @@
         <translation>Należy wybrać folder wersji usługi</translation>
     </message>
     <message>
-        <source>Select a version to see the agents it is installed on</source>
-        <translation>Wybierz wersję, aby zobaczyć agentów, na których jest zainstalowana</translation>
+        <source>Unable to read the information of the version</source>
+        <translation>Nie można odczytać informacji o wersji</translation>
     </message>
     <message>
         <source>The version %1 is not installed on %2: %3</source>
@@ -3383,6 +3383,77 @@
     <message>
         <source>Deleting a service version</source>
         <translation>Usuwanie wersji usługi</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionInfoPanel</name>
+    <message>
+        <source>Agents</source>
+        <translation>Agenty</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Ładowanie...</translation>
+    </message>
+    <message>
+        <source>The version is not installed on any agent</source>
+        <translation>Wersja nie jest zainstalowana na żadnym agencie</translation>
+    </message>
+    <message>
+        <source>Version information</source>
+        <translation>Informacje o wersji</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Wersja</translation>
+    </message>
+    <message>
+        <source>Release date</source>
+        <translation>Data wydania</translation>
+    </message>
+    <message>
+        <source>Data of the previous versions</source>
+        <translation>Dane poprzednich wersji</translation>
+    </message>
+    <message>
+        <source>Compatible</source>
+        <translation>Zgodna</translation>
+    </message>
+    <message>
+        <source>Not compatible</source>
+        <translation>Niezgodna</translation>
+    </message>
+    <message>
+        <source>Last compatible version</source>
+        <translation>Ostatnia zgodna wersja</translation>
+    </message>
+    <message>
+        <source>Depends on</source>
+        <translation>Zależy od</translation>
+    </message>
+    <message>
+        <source>Used by</source>
+        <translation>Używana przez</translation>
+    </message>
+    <message>
+        <source>Changes</source>
+        <translation>Zmiany</translation>
+    </message>
+    <message>
+        <source>Problems of the file</source>
+        <translation>Problemy w pliku</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Plik</translation>
+    </message>
+    <message>
+        <source>The archive of the version has no file version.info</source>
+        <translation>Archiwum wersji nie zawiera pliku version.info</translation>
+    </message>
+    <message>
+        <source>Select a version to see the agents it is installed on</source>
+        <translation>Wybierz wersję, aby zobaczyć agentów, na których jest zainstalowana</translation>
     </message>
 </context>
 <context>

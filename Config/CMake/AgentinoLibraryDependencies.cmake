@@ -39,6 +39,11 @@ declare_target_dependencies(agentinosdl				LINK_SCOPE PUBLIC	ImtCore::imtbasesdl
 declare_target_dependencies(agentinodata			LINK_SCOPE PUBLIC	agentinosdl ImtCore::imtservice)
 declare_target_dependencies(agentgql				LINK_SCOPE PUBLIC	agentinodata agentinosdl ImtCore::imtguigql Qt${QT_VERSION_MAJOR}::WebSockets)
 declare_target_dependencies(agentinogql				LINK_SCOPE PUBLIC	agentgql agentinodata)
+if(QT_VERSION_MAJOR EQUAL 6)
+	# CVersionInfoFile reads version.info from the archives with QuaZip, which uses QTextCodec (Core5Compat in Qt 6),
+	# as imtzip does (ImtCoreLibraryDependencies.cmake); the packages linking agentinogql (AgentinoGqlPck) get it from here.
+	declare_target_dependencies(agentinogql			LINK_SCOPE PUBLIC	Qt${QT_VERSION_MAJOR}::Core5Compat)
+endif()
 
 # --- QML web-resource libraries ---------------------------------------------
 if(QT_VERSION_MAJOR EQUAL 6)
