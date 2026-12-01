@@ -3350,8 +3350,8 @@
         <translation>必须选择服务版本文件夹</translation>
     </message>
     <message>
-        <source>Select a version to see the agents it is installed on</source>
-        <translation>选择一个版本以查看安装了该版本的代理</translation>
+        <source>Unable to read the information of the version</source>
+        <translation>无法读取版本信息</translation>
     </message>
     <message>
         <source>The version %1 is not installed on %2: %3</source>
@@ -3383,6 +3383,77 @@
     <message>
         <source>Deleting a service version</source>
         <translation>删除服务版本</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionInfoPanel</name>
+    <message>
+        <source>Agents</source>
+        <translation>代理</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>正在加载...</translation>
+    </message>
+    <message>
+        <source>The version is not installed on any agent</source>
+        <translation>该版本未安装在任何代理上</translation>
+    </message>
+    <message>
+        <source>Version information</source>
+        <translation>版本信息</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>版本</translation>
+    </message>
+    <message>
+        <source>Release date</source>
+        <translation>发布日期</translation>
+    </message>
+    <message>
+        <source>Data of the previous versions</source>
+        <translation>先前版本的数据</translation>
+    </message>
+    <message>
+        <source>Compatible</source>
+        <translation>兼容</translation>
+    </message>
+    <message>
+        <source>Not compatible</source>
+        <translation>不兼容</translation>
+    </message>
+    <message>
+        <source>Last compatible version</source>
+        <translation>最后兼容版本</translation>
+    </message>
+    <message>
+        <source>Depends on</source>
+        <translation>依赖于</translation>
+    </message>
+    <message>
+        <source>Used by</source>
+        <translation>被以下服务使用</translation>
+    </message>
+    <message>
+        <source>Changes</source>
+        <translation>更改</translation>
+    </message>
+    <message>
+        <source>Problems of the file</source>
+        <translation>文件问题</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <source>The archive of the version has no file version.info</source>
+        <translation>版本的归档中没有 version.info 文件</translation>
+    </message>
+    <message>
+        <source>Select a version to see the agents it is installed on</source>
+        <translation>选择一个版本以查看安装了该版本的代理</translation>
     </message>
 </context>
 <context>

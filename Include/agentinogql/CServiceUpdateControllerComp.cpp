@@ -17,6 +17,7 @@
 
 // Agentino includes
 #include <agentinodata/IServiceInfo.h>
+#include <agentinogql/CVersionInfoFile.h>
 
 
 namespace agentinogql
@@ -537,6 +538,127 @@ sdl::V1_0::agentino::CInstallServiceVersionPayload CServiceUpdateControllerComp:
 	payload.version = installation.version;
 	payload.installations.Emplace();
 	payload.installations->FromList(installations);
+
+	return payload;
+}
+
+
+sdl::V1_0::agentino::CServiceVersionManifest CServiceUpdateControllerComp::OnGetServiceVersionManifest(
+			const sdl::V1_0::agentino::CGetServiceVersionManifestGqlRequest& getServiceVersionManifestRequest,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::CServiceVersionManifest payload;
+
+	if (!m_serviceVersionCollectionCompPtr.IsValid()){
+		errorMessage = QStringLiteral("Unable to get the information of the service version. Error: Component reference 'ServiceVersionCollection' was not set");
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return payload;
+	}
+
+	const sdl::V1_0::agentino::GetServiceVersionManifestRequestArguments arguments = getServiceVersionManifestRequest.GetRequestedArguments();
+
+	QByteArray versionId;
+	if (arguments.input.has_value() && arguments.input->versionId.has_value()){
+		versionId = *arguments.input->versionId;
+	}
+
+	imtbase::IObjectCollection::DataPtr versionDataPtr;
+	const agentinodata::IServiceVersionInfo* versionInfoPtr = nullptr;
+	if (!versionId.isEmpty() && m_serviceVersionCollectionCompPtr->GetObjectData(versionId, versionDataPtr)){
+		versionInfoPtr = dynamic_cast<const agentinodata::IServiceVersionInfo*>(versionDataPtr.GetPtr());
+	}
+
+	if (versionInfoPtr == nullptr){
+		errorMessage = QStringLiteral("Unable to get the information of the service version. Error: The version '%1' does not exist").arg(QString::fromUtf8(versionId));
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return payload;
+	}
+
+	payload.versionId = versionId;
+
+	QStringList warnings;
+
+	// The archives of the folder of the version, in the order of their names: the first one with the file counts.
+	const QString folderPath = GetCleanPath(versionInfoPtr->GetPath());
+	if (folderPath.isEmpty() || !QFileInfo(folderPath).isDir()){
+		warnings << QStringLiteral("The folder '%1' of the version does not exist").arg(QDir::toNativeSeparators(folderPath));
+	}
+
+	const QFileInfoList entries = folderPath.isEmpty()
+				? QFileInfoList()
+				: QDir(folderPath).entryInfoList(QDir::Files | QDir::Readable | QDir::NoDotAndDotDot, QDir::Name);
+
+	CVersionInfoFile manifest;
+	QString archiveName;
+	QString fileName;
+
+	for (const QFileInfo& entry : entries){
+		if (!IsArchiveFileName(entry.fileName())){
+			continue;
+		}
+
+		QByteArray data;
+		QString entryName;
+		QString readError;
+		const CVersionInfoFile::ReadResult result = CVersionInfoFile::ReadFromArchive(entry.absoluteFilePath(), data, entryName, readError);
+		if (result == CVersionInfoFile::RR_ERROR){
+			warnings << QStringLiteral("%1: %2").arg(entry.fileName(), readError);
+
+			SendWarningMessage(
+						0,
+						QStringLiteral("Unable to read %1 of the archive '%2'. Error: %3")
+									.arg(CVersionInfoFile::GetFileName(), QDir::toNativeSeparators(entry.absoluteFilePath()), readError),
+						"CServiceUpdateControllerComp");
+
+			continue;
+		}
+
+		if (result == CVersionInfoFile::RR_FOUND){
+			manifest.Parse(data);
+			archiveName = entry.fileName();
+			fileName = entryName;
+
+			break;
+		}
+	}
+
+	payload.archiveName = archiveName;
+	payload.fileName = fileName;
+
+	if (!archiveName.isEmpty()){
+		payload.version = manifest.GetVersion();
+		payload.releaseDate = manifest.GetReleaseDate();
+		payload.dataCompatible = manifest.GetDataCompatible();
+		payload.lastCompatibleVersion = manifest.GetLastCompatibleVersion();
+
+		const auto toReferences = [](const QList<CVersionInfoFile::ServiceReference>& references){
+			QList<sdl::V1_0::agentino::CServiceVersionReference> retVal;
+			for (const CVersionInfoFile::ServiceReference& reference : references){
+				sdl::V1_0::agentino::CServiceVersionReference item;
+				item.service = reference.service;
+				item.version = reference.version;
+
+				retVal << item;
+			}
+
+			return retVal;
+		};
+
+		payload.dependencies.Emplace();
+		payload.dependencies->FromList(toReferences(manifest.GetDependencies()));
+		payload.dependents.Emplace();
+		payload.dependents->FromList(toReferences(manifest.GetDependents()));
+		payload.changes.Emplace();
+		payload.changes->FromList(manifest.GetChanges());
+
+		warnings << manifest.GetWarnings();
+	}
+
+	payload.warnings.Emplace();
+	payload.warnings->FromList(warnings);
 
 	return payload;
 }

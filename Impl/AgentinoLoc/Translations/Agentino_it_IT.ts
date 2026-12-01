@@ -3350,8 +3350,8 @@
         <translation>È necessario selezionare la cartella di una versione del servizio</translation>
     </message>
     <message>
-        <source>Select a version to see the agents it is installed on</source>
-        <translation>Selezionare una versione per vedere gli agenti su cui è installata</translation>
+        <source>Unable to read the information of the version</source>
+        <translation>Impossibile leggere le informazioni sulla versione</translation>
     </message>
     <message>
         <source>The version %1 is not installed on %2: %3</source>
@@ -3383,6 +3383,77 @@
     <message>
         <source>Deleting a service version</source>
         <translation>Eliminazione di una versione del servizio</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionInfoPanel</name>
+    <message>
+        <source>Agents</source>
+        <translation>Agenti</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Caricamento...</translation>
+    </message>
+    <message>
+        <source>The version is not installed on any agent</source>
+        <translation>La versione non è installata su alcun agente</translation>
+    </message>
+    <message>
+        <source>Version information</source>
+        <translation>Informazioni sulla versione</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Versione</translation>
+    </message>
+    <message>
+        <source>Release date</source>
+        <translation>Data di rilascio</translation>
+    </message>
+    <message>
+        <source>Data of the previous versions</source>
+        <translation>Dati delle versioni precedenti</translation>
+    </message>
+    <message>
+        <source>Compatible</source>
+        <translation>Compatibile</translation>
+    </message>
+    <message>
+        <source>Not compatible</source>
+        <translation>Non compatibile</translation>
+    </message>
+    <message>
+        <source>Last compatible version</source>
+        <translation>Ultima versione compatibile</translation>
+    </message>
+    <message>
+        <source>Depends on</source>
+        <translation>Dipende da</translation>
+    </message>
+    <message>
+        <source>Used by</source>
+        <translation>Usato da</translation>
+    </message>
+    <message>
+        <source>Changes</source>
+        <translation>Modifiche</translation>
+    </message>
+    <message>
+        <source>Problems of the file</source>
+        <translation>Problemi del file</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>File</translation>
+    </message>
+    <message>
+        <source>The archive of the version has no file version.info</source>
+        <translation>L'archivio della versione non contiene il file version.info</translation>
+    </message>
+    <message>
+        <source>Select a version to see the agents it is installed on</source>
+        <translation>Selezionare una versione per vedere gli agenti su cui è installata</translation>
     </message>
 </context>
 <context>

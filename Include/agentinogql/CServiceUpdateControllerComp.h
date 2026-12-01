@@ -50,6 +50,9 @@ namespace agentinogql
 	reports the result of the update with it (ReportServiceVersionInstallation), the web client asks for the
 	state of the installation (GetServiceVersionInstallation) until it has ended on every service.
 
+	The information of a version (GetServiceVersionManifest) is read from the file version.info of the
+	archive of the version, without unpacking the archive (CVersionInfoFile).
+
 	The schema lives in Sdl/agentino/1.0/Updates.sdl.
 */
 class CServiceUpdateControllerComp:
@@ -108,6 +111,10 @@ protected:
 				QString& errorMessage) const override;
 	virtual sdl::V1_0::agentino::CInstallServiceVersionPayload OnGetServiceVersionInstallation(
 				const sdl::V1_0::agentino::CGetServiceVersionInstallationGqlRequest& getServiceVersionInstallationRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceVersionManifest OnGetServiceVersionManifest(
+				const sdl::V1_0::agentino::CGetServiceVersionManifestGqlRequest& getServiceVersionManifestRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
 				QString& errorMessage) const override;
 	virtual sdl::V1_0::agentino::CServiceVersionInstallationReportResponse OnReportServiceVersionInstallation(
