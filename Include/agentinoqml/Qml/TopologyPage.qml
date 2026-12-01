@@ -930,11 +930,9 @@ ViewBase {
 			return
 
 		let isGroup = topologyPage.isCompositeNode(item)
+		// The top line of the tile: the group name or the service name (the agent name of a service is
+		// shown separately, in the bottom right corner).
 		let name = item.m_mainText ? "" + item.m_mainText : ""
-		// A service is shown as "<service name>@<agent name>".
-		if (!isGroup && name.lastIndexOf("@") > 0){
-			name = name.substring(0, name.lastIndexOf("@"))
-		}
 
 		ModalDialogManager.openDialog(renameDialogComp, {
 				"nodeId": item.m_id,
@@ -971,14 +969,13 @@ ViewBase {
 			topologyPage.showCannotRemoveWhileDisconnected()
 			return
 		}
-		// A service is shown as "<service name>@<agent name>".
-		let text = item.m_mainText ? "" + item.m_mainText : ""
-		let separatorIndex = text.lastIndexOf("@")
+		// The tile shows the service name in the top line and the agent name in the bottom right corner.
+		let agentName = item.m_thirdText ? "" + item.m_thirdText : ""
 		let agentNode = topologyPage.topologyNodes[item.m_agentId]
 		ModalDialogManager.openDialog(removeServiceDialogComp, {
 				"serviceId": item.m_id,
-				"serviceName": separatorIndex > 0 ? text.substring(0, separatorIndex) : text,
-				"agentName": agentNode ? "" + agentNode.name : (separatorIndex > 0 ? text.substring(separatorIndex + 1) : "")})
+				"serviceName": item.m_mainText ? "" + item.m_mainText : "",
+				"agentName": agentName !== "" ? agentName : (agentNode ? "" + agentNode.name : "")})
 	}
 
 	// Delete key: the removal command available for the selected tile.
@@ -1844,7 +1841,9 @@ ViewBase {
 					topologyPage.openLevel(item.m_id, item.m_mainText)
 				}
 				else{
-					topologyPage.openServiceDocument(item.m_id, item.m_mainText, item.m_agentId)
+					// The full name "<service name>@<agent name>" (the tile shows only the service name in its top line).
+					let node = topologyPage.topologyNodes[item.m_id]
+					topologyPage.openServiceDocument(item.m_id, node ? node.name : item.m_mainText, item.m_agentId)
 				}
 			}
 

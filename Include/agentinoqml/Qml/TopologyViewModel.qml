@@ -596,6 +596,15 @@ QtObject {
 	property bool reloadPending: false
 	property GetTopologyInput getTopologyInput: GetTopologyInput {}
 
+	// Full name of a service node used in the lists and dialogs: "<service name>@<agent name>". The tile
+	// shows the parts separately: the service name in the top line (m_mainText), the agent name in the
+	// bottom right corner (m_thirdText).
+	function makeServiceName(item) {
+		let serviceName = item.m_mainText ? "" + item.m_mainText : ""
+		let agentName = item.m_thirdText ? "" + item.m_thirdText : ""
+		return agentName !== "" ? serviceName + "@" + agentName : serviceName
+	}
+
 	// Reads the loaded topology: the state of the server and the nodes shown on the scheme. The draft is
 	// merged with the changes of the server.
 	function applyServerTopology(topologySdlObject, viewId) {
@@ -615,8 +624,10 @@ QtObject {
 				let id = "" + item.m_id
 				let nodeType = item.m_nodeType ? "" + item.m_nodeType : "SERVICE"
 				items[id] = item
+				let name = "" + item.m_mainText
 				if (nodeType === "SERVICE"){
-					names[id] = "" + item.m_mainText
+					name = root.makeServiceName(item)
+					names[id] = name
 				}
 				if (isInView){
 					serverState.nodes[id] = {
@@ -626,7 +637,7 @@ QtObject {
 						"agentId": item.m_agentId ? "" + item.m_agentId : "",
 						"x": item.m_x,
 						"y": item.m_y,
-						"name": "" + item.m_mainText
+						"name": name
 					}
 				}
 			}
