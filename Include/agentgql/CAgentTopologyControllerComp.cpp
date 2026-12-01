@@ -61,15 +61,12 @@ sdl::V1_0::agentino::CTopology CAgentTopologyControllerComp::OnGetTopology(
 		service.x = point.x();
 		service.y = point.y();
 
-		QString serviceTypeName = serviceInfoPtr->GetServiceTypeId();
-		QString serviceName = serviceInfoPtr->GetServiceName();
-		QString description = serviceInfoPtr->GetServiceDescription();
-		QString agentName = m_serviceCompositeInfoCompPtr->GetServiceAgentName(serviceElementId);
-
-		service.mainText = serviceName + "@" + agentName;
-		service.secondText = description;
-
-		service.thirdText = serviceTypeName;
+		// Tile of the service: the service name in the top line, the service type in the bottom left
+		// corner and the agent name in the bottom right corner. The client composes the full name
+		// "<service name>@<agent name>" (lists, dialogs) of mainText and thirdText.
+		service.mainText = serviceInfoPtr->GetServiceName();
+		service.secondText = serviceInfoPtr->GetServiceTypeId();
+		service.thirdText = m_serviceCompositeInfoCompPtr->GetServiceAgentName(serviceElementId);
 
 		agentinodata::IServiceStatusInfo::ServiceStatus serviceStatus = m_serviceCompositeInfoCompPtr->GetServiceStatus(serviceElementId);
 		if (serviceStatus == agentinodata::IServiceStatusInfo::SS_RUNNING){
