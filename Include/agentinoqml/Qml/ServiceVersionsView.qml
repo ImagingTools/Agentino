@@ -97,8 +97,9 @@ ViewBase {
 	function updateMetaInfo(){
 		let ids = versionsCollectionView.getSelectedIds()
 
-		versionInfoPanel.contentVisible = ids.length === 1
 		if (ids.length !== 1){
+			versionInfoPanel.contentVisible = false
+			versionInfoPanel.versionId = ""
 			manifestRequestSender.requestedVersionId = ""
 			versionInfoPanel.manifest = null
 			versionInfoPanel.manifestLoading = false
@@ -106,12 +107,43 @@ ViewBase {
 			return
 		}
 
+		serviceVersionsView.loadVersionInfo(String(ids[0]))
+	}
+
+	// Request the data of the version for the panel: the agents and the information of the version.
+	function loadVersionInfo(versionId){
+		versionInfoPanel.contentVisible = true
+		versionInfoPanel.versionId = versionId
+
 		if (versionsCollectionView.dataController){
 			versionInfoPanel.agentsLoading = true
-			versionsCollectionView.dataController.getObjectMetaInfo(ids[0])
+			versionsCollectionView.dataController.getObjectMetaInfo(versionId)
 		}
 
-		serviceVersionsView.loadVersionManifest(String(ids[0]))
+		serviceVersionsView.loadVersionManifest(versionId)
+	}
+
+	// A double click on a row opens the window of the version: the data of the panel (the first click has
+	// selected the row; a row not shown by the panel is loaded into it).
+	function openVersionInfoDialog(versionId, index){
+		if (versionId === ""){
+			return
+		}
+
+		if (versionInfoPanel.versionId !== versionId){
+			serviceVersionsView.loadVersionInfo(versionId)
+		}
+
+		let versionName = ""
+		let elements = versionsCollectionView.table.elements
+		if (elements && index >= 0 && elements.containsKey("version", index)){
+			versionName = String(elements.getData("version", index))
+		}
+
+		ModalDialogManager.openDialog(versionInfoDialogComp, {
+			"versionName": versionName,
+			"infoPanel": versionInfoPanel
+		})
 	}
 
 	// The names of the agents from the meta info of the version (parameter "Agents": a JSON array).
@@ -385,6 +417,34 @@ ViewBase {
 
 	// Why the installation was not started on some agents; the agents it was started on are followed in a
 	// popup until the installation has ended on all of them (installationProgressComp).
+	// An agent has installed a version: the column "Number of installations" of the table and the agents of the
+	// panel are requested again (the collection of the versions sends no change notifications). The server
+	// takes the new version of the service from the agent a moment after the agent has reported it (a deferred
+	// GetService of CServiceControllerProxyComp), so they are requested once more a little later.
+	function refreshInstallations(){
+		serviceVersionsView.reloadInstallations()
+		installationsRefreshTimer.restart()
+	}
+
+	function reloadInstallations(){
+		versionsCollectionView.doUpdateGui()
+
+		// The agents of the shown version, without the loading state: the list stays while it is requested.
+		if (versionInfoPanel.contentVisible && versionInfoPanel.versionId !== "" && versionsCollectionView.dataController){
+			versionsCollectionView.dataController.getObjectMetaInfo(versionInfoPanel.versionId)
+		}
+	}
+
+	Timer {
+		id: installationsRefreshTimer
+
+		interval: 3000
+
+		onTriggered: {
+			serviceVersionsView.reloadInstallations()
+		}
+	}
+
 	function showInstallationResult(installationId, version, installations){
 		let startedCount = 0
 		let count = installations && installations.count !== undefined ? installations.count : 0
@@ -488,17 +548,32 @@ ViewBase {
 					}
 				}
 
+				// An agent that has installed the version since the last answer changes the installations.
+				let hasNewInstallations = false
+
 				for (let j = 0; j < order.length; ++j){
 					let row = states[order[j]]
 					if (j < installationProgress.agents.count){
+						if (row.state === "Succeeded" && installationProgress.agents.get(j).state !== "Succeeded"){
+							hasNewInstallations = true
+						}
+
 						installationProgress.agents.setProperty(j, "agentId", row.agentId)
 						installationProgress.agents.setProperty(j, "agentName", row.agentName)
 						installationProgress.agents.setProperty(j, "state", row.state)
 						installationProgress.agents.setProperty(j, "message", row.message)
 					}
 					else{
+						if (row.state === "Succeeded"){
+							hasNewInstallations = true
+						}
+
 						installationProgress.agents.append(row)
 					}
+				}
+
+				if (hasNewInstallations){
+					serviceVersionsView.refreshInstallations()
 				}
 
 				let runningCount = 0
@@ -665,6 +740,12 @@ ViewBase {
 	property InstallServiceVersionInput installVersionInput: InstallServiceVersionInput {}
 
 	Component {
+		id: versionInfoDialogComp
+
+		ServiceVersionInfoDialog {}
+	}
+
+	Component {
 		id: installDialogComp
 
 		InstallServiceVersionDialog {
@@ -746,6 +827,12 @@ ViewBase {
 
 		onSelectionChanged: {
 			serviceVersionsView.updateMetaInfo()
+		}
+
+		// A double click on a row (CollectionView calls onEdit; the page has no "Edit" command): the window of
+		// the version.
+		function onEdit(id, index){
+			serviceVersionsView.openVersionInfoDialog(id ? String(id) : "", index)
 		}
 	}
 

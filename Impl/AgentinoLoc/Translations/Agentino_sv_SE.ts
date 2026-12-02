@@ -3440,6 +3440,13 @@
         <translation>Versionsinformation</translation>
     </message>
     <message>
+        <source>Select a version to see the agents it is installed on</source>
+        <translation>Välj en version för att se agenterna den är installerad på</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionManifestView</name>
+    <message>
         <source>Version</source>
         <translation>Version</translation>
     </message>
@@ -3480,16 +3487,43 @@
         <translation>Problem i filen</translation>
     </message>
     <message>
-        <source>File</source>
-        <translation>Fil</translation>
+        <source>Loading...</source>
+        <translation>Laddar...</translation>
     </message>
     <message>
         <source>The archive of the version has no file version.info</source>
         <translation>Versionens arkiv innehåller ingen version.info-fil</translation>
     </message>
+</context>
+<context>
+    <name>ServiceVersionInfoDialog</name>
     <message>
-        <source>Select a version to see the agents it is installed on</source>
-        <translation>Välj en version för att se agenterna den är installerad på</translation>
+        <source>Version %1</source>
+        <translation>Version %1</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Version</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>Agenter</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Laddar...</translation>
+    </message>
+    <message>
+        <source>The version is not installed on any agent</source>
+        <translation>Versionen är inte installerad på någon agent</translation>
+    </message>
+    <message>
+        <source>Version information</source>
+        <translation>Versionsinformation</translation>
     </message>
 </context>
 <context>
