@@ -4,12 +4,12 @@ import com.imtcore.imtqml 1.0
 import imtcontrols 1.0
 
 // The information of a version from the file version.info of its archive (GetServiceVersionManifest), shown
-// by the panel of the versions page (ServiceVersionInfoPanel.qml) and by the window of a version
-// (ServiceVersionInfoDialog.qml). The items are grouped, the groups are separated by lines:
+// by the panel of the versions page (ServiceVersionInfoPanel.qml) and by the tab of a version
+// (ServiceVersionInfoView.qml). The items are grouped, the groups are separated by lines:
 //   the version, the release date, the compatibility with the data of the previous versions, the last
 //   compatible version | "Depends on" and "Used by" | "Changes" | the problems of the file.
 // The titles of the items are bold; the problems of the file are less prominent. The panel leaves out the
-// dependencies and the changes (showDependencies, showChanges): the window of the version shows them.
+// dependencies and the changes (showDependencies, showChanges): the tab of the version shows them.
 Column {
 	id: manifestView
 
@@ -23,7 +23,7 @@ Column {
 	// Why the information could not be requested
 	property string errorText: ""
 
-	// Sizes of the texts: the panel is narrow, the window is large
+	// Sizes of the texts: the panel is narrow, the tab is large
 	property int titleFontSize: Style.fontSizeS
 	property int valueFontSize: Style.fontSizeS
 
