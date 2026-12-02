@@ -52,3 +52,16 @@ endif()
 
 # --- Arxc-generated static libraries ----------------------------------------
 declare_target_dependencies(AgentinoLoc				LINK_SCOPE PUBLIC	Acf::icomp)
+
+# --- Executables linking the prebuilt libquazip.a ---------------------------
+# libquazip.a is a plain archive path, so CMake does not know that it needs QTextCodec from Core5Compat and
+# may place libQt6Core5Compat.so before the last libquazip.a on the link line. GCC on Ubuntu links with
+# --as-needed by default and then drops Core5Compat, which ends in "undefined reference to QTextCodec::...".
+# Keep all listed shared libraries for these executables, independent of their order.
+if(QT_VERSION_MAJOR EQUAL 6 AND UNIX AND NOT APPLE)
+	foreach(quazipExecutable AgentinoServer AgentinoAgent AgentinoServerTest AgentinoAgentTest)
+		if(TARGET ${quazipExecutable})
+			target_link_options(${quazipExecutable} PRIVATE "LINKER:--no-as-needed")
+		endif()
+	endforeach()
+endif()
