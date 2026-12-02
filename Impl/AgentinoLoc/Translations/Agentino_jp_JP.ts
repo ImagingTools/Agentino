@@ -3404,6 +3404,13 @@
         <translation>バージョン情報</translation>
     </message>
     <message>
+        <source>Select a version to see the agents it is installed on</source>
+        <translation>バージョンを選択すると、インストールされているエージェントが表示されます</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionManifestView</name>
+    <message>
         <source>Version</source>
         <translation>バージョン</translation>
     </message>
@@ -3444,16 +3451,43 @@
         <translation>ファイルの問題</translation>
     </message>
     <message>
-        <source>File</source>
-        <translation>ファイル</translation>
+        <source>Loading...</source>
+        <translation>読み込み中...</translation>
     </message>
     <message>
         <source>The archive of the version has no file version.info</source>
         <translation>バージョンのアーカイブに version.info ファイルがありません</translation>
     </message>
+</context>
+<context>
+    <name>ServiceVersionInfoDialog</name>
     <message>
-        <source>Select a version to see the agents it is installed on</source>
-        <translation>バージョンを選択すると、インストールされているエージェントが表示されます</translation>
+        <source>Version %1</source>
+        <translation>バージョン %1</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>バージョン</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>エージェント</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>読み込み中...</translation>
+    </message>
+    <message>
+        <source>The version is not installed on any agent</source>
+        <translation>このバージョンはどのエージェントにもインストールされていません</translation>
+    </message>
+    <message>
+        <source>Version information</source>
+        <translation>バージョン情報</translation>
     </message>
 </context>
 <context>

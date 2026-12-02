@@ -3404,6 +3404,13 @@
         <translation>Informacje o wersji</translation>
     </message>
     <message>
+        <source>Select a version to see the agents it is installed on</source>
+        <translation>Wybierz wersję, aby zobaczyć agentów, na których jest zainstalowana</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionManifestView</name>
+    <message>
         <source>Version</source>
         <translation>Wersja</translation>
     </message>
@@ -3444,16 +3451,43 @@
         <translation>Problemy w pliku</translation>
     </message>
     <message>
-        <source>File</source>
-        <translation>Plik</translation>
+        <source>Loading...</source>
+        <translation>Ładowanie...</translation>
     </message>
     <message>
         <source>The archive of the version has no file version.info</source>
         <translation>Archiwum wersji nie zawiera pliku version.info</translation>
     </message>
+</context>
+<context>
+    <name>ServiceVersionInfoDialog</name>
     <message>
-        <source>Select a version to see the agents it is installed on</source>
-        <translation>Wybierz wersję, aby zobaczyć agentów, na których jest zainstalowana</translation>
+        <source>Version %1</source>
+        <translation>Wersja %1</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Wersja</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Zamknij</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>Agenty</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Ładowanie...</translation>
+    </message>
+    <message>
+        <source>The version is not installed on any agent</source>
+        <translation>Wersja nie jest zainstalowana na żadnym agencie</translation>
+    </message>
+    <message>
+        <source>Version information</source>
+        <translation>Informacje o wersji</translation>
     </message>
 </context>
 <context>

@@ -1577,6 +1577,13 @@
         <translation>Сведения о версии</translation>
     </message>
     <message>
+        <source>Select a version to see the agents it is installed on</source>
+        <translation>Выберите версию, чтобы увидеть агентов, на которых она установлена</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionManifestView</name>
+    <message>
         <source>Version</source>
         <translation>Версия</translation>
     </message>
@@ -1617,16 +1624,43 @@
         <translation>Ошибки в файле</translation>
     </message>
     <message>
-        <source>File</source>
-        <translation>Файл</translation>
+        <source>Loading...</source>
+        <translation>Загрузка...</translation>
     </message>
     <message>
         <source>The archive of the version has no file version.info</source>
         <translation>В архиве версии нет файла version.info</translation>
     </message>
+</context>
+<context>
+    <name>ServiceVersionInfoDialog</name>
     <message>
-        <source>Select a version to see the agents it is installed on</source>
-        <translation>Выберите версию, чтобы увидеть агентов, на которых она установлена</translation>
+        <source>Version %1</source>
+        <translation>Версия %1</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Версия</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>Агенты</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Загрузка...</translation>
+    </message>
+    <message>
+        <source>The version is not installed on any agent</source>
+        <translation>Версия не установлена ни на одном агенте</translation>
+    </message>
+    <message>
+        <source>Version information</source>
+        <translation>Сведения о версии</translation>
     </message>
 </context>
 <context>

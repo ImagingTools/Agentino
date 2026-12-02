@@ -54,6 +54,8 @@
 	<file alias="InstallServiceVersionDialog.qml">Qml/InstallServiceVersionDialog.qml</file>
 	<file alias="ServiceVersionInstallationPopup.qml">Qml/ServiceVersionInstallationPopup.qml</file>
 	<file alias="ServiceVersionInfoPanel.qml">Qml/ServiceVersionInfoPanel.qml</file>
+	<file alias="ServiceVersionManifestView.qml">Qml/ServiceVersionManifestView.qml</file>
+	<file alias="ServiceVersionInfoDialog.qml">Qml/ServiceVersionInfoDialog.qml</file>
     </qresource>
     <qresource prefix="/Features">
         <file alias="AgentinoFeatures">Resources/Features/AgentinoFeatures.xml</file>

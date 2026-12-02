@@ -3440,6 +3440,13 @@
         <translation>Version information</translation>
     </message>
     <message>
+        <source>Select a version to see the agents it is installed on</source>
+        <translation>Select a version to see the agents it is installed on</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionManifestView</name>
+    <message>
         <source>Version</source>
         <translation>Version</translation>
     </message>
@@ -3480,16 +3487,43 @@
         <translation>Problems of the file</translation>
     </message>
     <message>
-        <source>File</source>
-        <translation>File</translation>
+        <source>Loading...</source>
+        <translation>Loading...</translation>
     </message>
     <message>
         <source>The archive of the version has no file version.info</source>
         <translation>The archive of the version has no file version.info</translation>
     </message>
+</context>
+<context>
+    <name>ServiceVersionInfoDialog</name>
     <message>
-        <source>Select a version to see the agents it is installed on</source>
-        <translation>Select a version to see the agents it is installed on</translation>
+        <source>Version %1</source>
+        <translation>Version %1</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Version</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>Agents</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Loading...</translation>
+    </message>
+    <message>
+        <source>The version is not installed on any agent</source>
+        <translation>The version is not installed on any agent</translation>
+    </message>
+    <message>
+        <source>Version information</source>
+        <translation>Version information</translation>
     </message>
 </context>
 <context>

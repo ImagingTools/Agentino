@@ -171,9 +171,16 @@ The main window consists of:
     scrolls) and below them the information of the version from the file
     `version.info` of its archive: the version, the release date, the
     compatibility with the data of the previous versions, the last
-    compatible version, the services it depends on and the services
-    depending on it, the summary of the changes and the problems of the
-    file. The server reads only this file from the archive, without
+    compatible version and the problems of the file. A double click on a
+    row opens the window of the version, a little smaller than the window
+    of the application: the agents and all the information from
+    `version.info` — besides the above also the services the version
+    depends on ("Depends on"), the services depending on it ("Used by")
+    and the summary of the changes ("Changes") — under larger titles,
+    scrolled. The information is grouped, the groups are separated by
+    lines: the general information of the version | "Depends on" and
+    "Used by" | "Changes" | the problems of the file.
+    The server reads only this file from the archive, without
     unpacking the archive; of several archives the first one (by name)
     holding the file counts. The file has the sections `[Version]`,
     `[Dependencies]`, `[Dependents]` and `[Changes]` with `key = value`

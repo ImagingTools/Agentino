@@ -3404,6 +3404,13 @@
         <translation>Informazioni sulla versione</translation>
     </message>
     <message>
+        <source>Select a version to see the agents it is installed on</source>
+        <translation>Selezionare una versione per vedere gli agenti su cui è installata</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionManifestView</name>
+    <message>
         <source>Version</source>
         <translation>Versione</translation>
     </message>
@@ -3444,16 +3451,43 @@
         <translation>Problemi del file</translation>
     </message>
     <message>
-        <source>File</source>
-        <translation>File</translation>
+        <source>Loading...</source>
+        <translation>Caricamento...</translation>
     </message>
     <message>
         <source>The archive of the version has no file version.info</source>
         <translation>L'archivio della versione non contiene il file version.info</translation>
     </message>
+</context>
+<context>
+    <name>ServiceVersionInfoDialog</name>
     <message>
-        <source>Select a version to see the agents it is installed on</source>
-        <translation>Selezionare una versione per vedere gli agenti su cui è installata</translation>
+        <source>Version %1</source>
+        <translation>Versione %1</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Versione</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Chiudi</translation>
+    </message>
+    <message>
+        <source>Agents</source>
+        <translation>Agenti</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Caricamento...</translation>
+    </message>
+    <message>
+        <source>The version is not installed on any agent</source>
+        <translation>La versione non è installata su alcun agente</translation>
+    </message>
+    <message>
+        <source>Version information</source>
+        <translation>Informazioni sulla versione</translation>
     </message>
 </context>
 <context>
