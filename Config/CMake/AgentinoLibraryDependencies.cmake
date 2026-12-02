@@ -43,6 +43,15 @@ if(QT_VERSION_MAJOR EQUAL 6)
 	# CVersionInfoFile reads version.info from the archives with QuaZip, which uses QTextCodec (Core5Compat in Qt 6),
 	# as imtzip does (ImtCoreLibraryDependencies.cmake); the packages linking agentinogql (AgentinoGqlPck) get it from here.
 	declare_target_dependencies(agentinogql			LINK_SCOPE PUBLIC	Qt${QT_VERSION_MAJOR}::Core5Compat)
+
+	# GNU ld links from left to right, and the GCC of the Linux distributions passes --as-needed: libQt6Core5Compat.so
+	# is dropped when nothing has needed it yet, while the objects of the static libquazip.a are taken later (the last
+	# libquazip.a of the link line comes from ImtCore::imtapp, after Core5Compat), so QTextCodec of QuaZip stays
+	# undefined (AgentinoAgent). The applications linking agentinogql keep the listed shared libraries instead; the
+	# order of the static libraries is not changed.
+	if(UNIX AND NOT APPLE)
+		target_link_options(agentinogql INTERFACE "LINKER:--no-as-needed")
+	endif()
 endif()
 
 # --- QML web-resource libraries ---------------------------------------------
