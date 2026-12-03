@@ -137,9 +137,14 @@ the corresponding right — contact your administrator.
 | Group | Rights |
 |-------|--------|
 | Agent management | View Agents, Add Agent, Edit/Change Agent, Remove Agent, Approve Agents |
-| Service management | View Services, Add Service, Edit/Change Service, Remove Service, Start Service, Stop Service |
+| Service management | View Services, Add Service, Edit/Change Service, Remove Service, Start Service, Stop Service, Manage Version Repository |
 | Topology | View Topology |
 | Remote terminal | RemoteTerminal (granted only to trusted operators) |
+
+The *Manage Version Repository* right opens the **Version repository** page
+of the settings dialog (see [section 7](#7-agentino-server-interface)). The
+page shows the password of the repository account, so the right is granted
+to administrators only.
 
 ## 7. Agentino server interface
 
@@ -239,6 +244,14 @@ The main window consists of:
   their availability depends on the selected item and its state.
 * **The tabbed work area.** Opened agents and services open in separate
   tabs, so you can work with several objects at once.
+* **The settings dialog** — opened with the gear icon next to the user
+  name. Pages: **General** (appearance and language), **About**, in the
+  desktop client also **Network**, and — only for users with the *Manage
+  Version Repository* right — **Version repository**: the server of the
+  version repository (address, HTTP and WebSocket ports) and the login and
+  password of this Agentino server's account in the repository. Changes are
+  applied with **Apply**. The server keeps the password apart from the other
+  settings, in its secrets file.
 
 ## 8. Working with agents
 

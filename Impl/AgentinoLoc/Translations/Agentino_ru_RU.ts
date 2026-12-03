@@ -1209,6 +1209,26 @@
         <source>Set service folder</source>
         <translation>Задать папку сервиса</translation>
     </message>
+    <message>
+        <source>Login</source>
+        <translation>Логин</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Пароль</translation>
+    </message>
+    <message>
+        <source>The server of the repository: the sign-in and the files go through its HTTP port, the subscriptions through its WebSocket port; no host - the folders of the versions are on the disk of this server</source>
+        <translation>Сервер репозитория: вход и файлы — через его HTTP-порт, подписки — через порт WebSocket; без хоста папки версий выбираются на диске этого сервера</translation>
+    </message>
+    <message>
+        <source>The account of this server in the repository</source>
+        <translation>Учётная запись этого сервера в репозитории</translation>
+    </message>
+    <message>
+        <source>The password of the account</source>
+        <translation>Пароль учётной записи</translation>
+    </message>
 </context>
 <context>
     <name>ExternPortsDialog</name>
@@ -1695,6 +1715,13 @@
     <message>
         <source>Loading...</source>
         <translation>Загрузка...</translation>
+    </message>
+</context>
+<context>
+    <name>AgentinoMain</name>
+    <message>
+        <source>Version repository</source>
+        <translation>Репозиторий версий</translation>
     </message>
 </context>
 </TS>

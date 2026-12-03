@@ -12,5 +12,43 @@ ApplicationMain{
 	authorizationServerConnected: true;
 
 	property var agentinoBackend: AgentinoBackend {}
+
+	// The page of the settings of the version repository is for the users who may change them: it shows the password
+	property string versionRepositoryPermission: "/AgentinoManagement/ServiceManagement/ManageVersionRepository"
+
+	VersionRepositorySettingsController {
+		id: versionRepositorySettingsController
+	}
+
+	Connections {
+		target: AuthorizationController
+
+		function onLoggedIn(){
+			window.updateVersionRepositorySettingsPage()
+		}
+
+		function onLoggedOut(){
+			window.removeVersionRepositorySettingsPage()
+		}
+	}
+
+	function updateVersionRepositorySettingsPage(){
+		if (!PermissionsController.checkPermission(window.versionRepositoryPermission)){
+			window.removeVersionRepositorySettingsPage()
+
+			return
+		}
+
+		// The pages of the application are registered first, so the page stays after them at every login
+		window.thumbnailDecoratorGui.fillPreferenceParamsSet()
+		window.thumbnailDecoratorGui.settingsController.registerParamsSetController("VersionRepository", qsTr("Version repository"), versionRepositorySettingsController)
+		versionRepositorySettingsController.getSettings()
+	}
+
+	// The settings of the previous user, the password among them, do not stay in the client
+	function removeVersionRepositorySettingsPage(){
+		delete window.thumbnailDecoratorGui.settingsController.registeredControllers["VersionRepository"]
+		versionRepositorySettingsController.clearParamsSet()
+	}
 }
 
