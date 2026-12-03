@@ -42,6 +42,7 @@
         <Element ComponentName="SuperuserProvider" X="1000" Y="725" Note=""/>
         <Element ComponentName="UserCollectionDocumentService" X="1300" Y="350" Note=""/>
         <Element ComponentName="UserGroupCollectionDocumentService" X="1300" Y="475" Note=""/>
+        <Element ComponentName="VersionRepository" X="300" Y="500" Note=""/>
         <Element ComponentName="WebSocketServerFramework" X="200" Y="125" Note=""/>
     </PositionMap>
     <EmbeddedRegistries>

@@ -8,6 +8,7 @@
         </VersionInfos>
     </AcfHeader>
     <PositionMap>
+        <Element ComponentName="Connection" X="575" Y="75" Note=""/>
         <Element ComponentName="Login" X="450" Y="200" Note=""/>
         <Element ComponentName="Password" X="700" Y="200" Note=""/>
         <Element ComponentName="Server" X="200" Y="200" Note=""/>
