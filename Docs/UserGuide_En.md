@@ -153,13 +153,14 @@ The main window consists of:
     **Latest version** and **Auto-update** (a check mark when the service type
     is updated automatically); the last two are not filled in yet. The **Operating System** panel
     on the left filters the table by the operating system family of the
-    agents: **All**, **Windows** / **Linux** / **macOS** (only the families
+    agents: **Windows** / **Linux** / **macOS** (only the families
     the agents run on), **Other** for an unrecognized operating system and
-    **Unknown** for agents that did not report one. A double click on a
+    **Unknown** for agents that did not report one; the first item is
+    selected when the page opens. A double click on a
     service opens its versions page in a new tab. Versions differ by the
     operating system family: with a family selected in the panel the page
     (titled e.g. *Puma (Windows)*) shows the versions of that family only,
-    with **All** or **Unknown** it shows the versions of every family and no
+    with **Unknown** it shows the versions of every family and no
     version can be added. The page holds the table of the versions
     added to the server (**Version**, **Operating system**, **Upload date**,
     **Number of installations** — the agents of the version's
@@ -194,7 +195,22 @@ The main window consists of:
     is not possible); the name of the chosen folder becomes the version of
     the selected operating system family, its path and the date it was added
     are stored with it; a version that already exists for the family is not
-    added again. **Remove** (after a
+    added again. Every 5 minutes (attribute `CheckInterval` of the
+    component `ServiceVersionUpdates`) and right after a service folder is
+    set the server looks through the service folders: the folders that have
+    appeared there since the last check are new versions (the folders found
+    when a folder is checked for the first time are not new). The number of
+    new versions is shown in an accent mark on the **Updates** entry of the
+    menu, on the operating system family in the panel of the page and on the
+    name of the service in the table; in the folder choice of **Add** the
+    new folders are marked as *New*. The marks go away: in the folder
+    choice — after it has been opened once for the service and the family;
+    on the service — when its versions page is opened (with **Unknown**
+    selected — for every family of the service); on the family
+    — when every service of the family with new versions has been opened;
+    on **Updates** — when every family with new versions has been viewed in
+    this way. The marks are common to all users of the server; the page
+    asks the server for them once a minute. **Remove** (after a
     confirmation) removes the selected versions from the list; their folders
     on the server are kept. **Install** opens a dialog
     with the approved agents to install the version on (check boxes and

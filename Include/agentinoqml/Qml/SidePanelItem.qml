@@ -13,6 +13,8 @@ Item {
 	property string icon: ""
 	// Short text on the right, e.g. a count; empty shows none
 	property string badge: ""
+	// The badge is shown in an accent pill (as on the menu entries) - something new is there
+	property bool badgeAccent: false
 	property bool selected: false
 
 	readonly property bool highlighted: itemMouseArea.containsMouse
@@ -66,16 +68,49 @@ Item {
 			elide: Text.ElideRight
 		}
 
-		Text {
+		Item {
 			id: itemBadge
 
 			anchors.verticalCenter: parent.verticalCenter
 
 			visible: sidePanelItem.badge !== ""
-			text: sidePanelItem.badge
-			font.family: Style.fontFamily
-			font.pixelSize: Style.fontSizeS
-			color: sidePanelItem.selected ? Style.textSelectedColor : Style.subtitleColor
+			width: sidePanelItem.badgeAccent ? badgePill.width : badgeText.width
+			height: sidePanelItem.badgeAccent ? badgePill.height : badgeText.height
+
+			Text {
+				id: badgeText
+
+				anchors.verticalCenter: parent.verticalCenter
+
+				visible: !sidePanelItem.badgeAccent
+				text: sidePanelItem.badge
+				font.family: Style.fontFamily
+				font.pixelSize: Style.fontSizeS
+				color: sidePanelItem.selected ? Style.textSelectedColor : Style.subtitleColor
+			}
+
+			Rectangle {
+				id: badgePill
+
+				anchors.verticalCenter: parent.verticalCenter
+
+				visible: sidePanelItem.badgeAccent
+				height: Style.fontSizeXS + Style.marginXS
+				width: Math.max(height, badgePillText.width + Style.marginS)
+				radius: height / 2
+				color: Style.imagingToolsAccentColor
+
+				Text {
+					id: badgePillText
+
+					anchors.centerIn: parent
+
+					text: sidePanelItem.badge
+					color: Style.highlightedTextColor
+					font.family: Style.fontFamilyBold
+					font.pixelSize: Style.fontSizeXS
+				}
+			}
 		}
 	}
 

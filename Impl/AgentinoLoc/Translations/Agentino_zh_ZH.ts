@@ -3342,6 +3342,10 @@
         <translation>选择服务版本文件夹</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>新</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>选择服务版本所在文件夹</translation>
     </message>

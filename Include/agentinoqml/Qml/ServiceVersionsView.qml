@@ -17,7 +17,7 @@ import "ServiceVersionInfo.js" as VersionInfo
 // agents the selected version is installed on and, below them, the information of the version read from
 // the file version.info of its archive (GetServiceVersionManifest, the archive is not unpacked).
 // Versions differ by the operating system family selected on the "Update" page: the page lists the
-// versions of that family only (all of them for "All" / "Unknown", with "Add" unavailable).
+// versions of that family only (all of them for "Unknown", with "Add" unavailable).
 // "Set service folder" chooses the folder on the server the versions of the service for the family are
 // chosen in; the server keeps it (GetServiceVersionFolder / SetServiceVersionFolder).
 // "Add" chooses the folder of a version inside it (FileSystemBrowserDialog, the file system of the
@@ -39,9 +39,8 @@ ViewBase {
 	property string documentId: ""
 
 	// Parts of the document ID; an ID without the separator is a service type ID alone.
-	readonly property int documentIdSeparatorIndex: documentId.indexOf("/")
-	readonly property string operatingSystem: documentIdSeparatorIndex >= 0 ? documentId.substring(0, documentIdSeparatorIndex) : ""
-	readonly property string serviceTypeId: documentIdSeparatorIndex >= 0 ? documentId.substring(documentIdSeparatorIndex + 1) : documentId
+	readonly property string operatingSystem: serviceVersionsView.getOperatingSystemOf(documentId)
+	readonly property string serviceTypeId: serviceVersionsView.getServiceTypeIdOf(documentId)
 
 	// Folder on the server the versions of the service for the operating system family are chosen in
 	// ("Set service folder", kept by the server); forward slashes. Empty while it is not set.
@@ -51,22 +50,41 @@ ViewBase {
 		versionsCollectionView.doUpdateGui()
 	}
 
+	function getOperatingSystemOf(docId){
+		let separatorIndex = docId.indexOf("/")
+
+		return separatorIndex >= 0 ? docId.substring(0, separatorIndex) : ""
+	}
+
+	function getServiceTypeIdOf(docId){
+		let separatorIndex = docId.indexOf("/")
+
+		return separatorIndex >= 0 ? docId.substring(separatorIndex + 1) : docId
+	}
+
 	onDocumentIdChanged: {
 		versionsCollectionView.doUpdateGui()
 		serviceVersionsView.loadServiceFolder()
 	}
 
-	// The folder belongs to one operating system family: none for "All" / "Unknown".
+	// The folder belongs to one operating system family: none for "Unknown".
+	// The family and the service type are taken from the document ID itself: in onDocumentIdChanged the
+	// properties operatingSystem and serviceTypeId still hold the values of the previous ID (on the opening
+	// of the tab - empty ones, so the folder was never requested and "Set service folder" seemed not kept).
 	function loadServiceFolder(){
 		serviceVersionsView.serviceFolder = ""
-		if (serviceVersionsView.operatingSystem === "" || serviceVersionsView.serviceTypeId === ""){
+
+		let docId = serviceVersionsView.documentId
+		let operatingSystem = serviceVersionsView.getOperatingSystemOf(docId)
+		let serviceTypeId = serviceVersionsView.getServiceTypeIdOf(docId)
+		getServiceFolderRequestSender.requestedDocumentId = docId
+		if (operatingSystem === "" || serviceTypeId === ""){
 			return
 		}
 
 		getServiceFolderRequestSender.inputParams = Gql.GqlObject("input")
-		getServiceFolderRequestSender.addInputParam("serviceTypeId", serviceVersionsView.serviceTypeId)
-		getServiceFolderRequestSender.addInputParam("operatingSystem", serviceVersionsView.operatingSystem)
-		getServiceFolderRequestSender.requestedDocumentId = serviceVersionsView.documentId
+		getServiceFolderRequestSender.addInputParam("serviceTypeId", serviceTypeId)
+		getServiceFolderRequestSender.addInputParam("operatingSystem", operatingSystem)
 		getServiceFolderRequestSender.send()
 	}
 
@@ -199,23 +217,52 @@ ViewBase {
 		return /^[A-Za-z]:$/.test(name) ? "" : name
 	}
 
+	// "Add": the new versions of the service for the family (found by the server in the folder of the versions,
+	// not seen in this dialog yet) are asked for first, the dialog highlights them. Once it is open they are seen.
 	function openAddVersionDialog(){
 		// "Add" is disabled until the folder of the service versions is set.
+		if (serviceVersionsView.serviceFolder === "" || addDialogNewVersionsRequestSender.pending){
+			return
+		}
+
+		addDialogNewVersionsRequestSender.pending = true
+		addDialogNewVersionsRequestSender.inputParams = Gql.GqlObject("input")
+		addDialogNewVersionsRequestSender.addInputParam("serviceTypeId", serviceVersionsView.serviceTypeId)
+		addDialogNewVersionsRequestSender.addInputParam("operatingSystem", serviceVersionsView.operatingSystem)
+		addDialogNewVersionsRequestSender.send()
+	}
+
+	// \param newVersions	names of the folders of the new versions to highlight.
+	function showAddVersionDialog(newVersions){
+		addDialogNewVersionsRequestSender.pending = false
+
 		if (serviceVersionsView.serviceFolder === ""){
 			return
+		}
+
+		let serviceFolder = serviceVersionsView.normalizeFolderPath(serviceVersionsView.serviceFolder)
+		let highlightedPaths = []
+		for (let i = 0; i < newVersions.length; ++i){
+			highlightedPaths.push(serviceFolder + "/" + newVersions[i])
 		}
 
 		// The trailing slash opens the dialog inside the folder: it browses the parent of the start path
 		// (the folder itself here) and pre-selects the start path (the folder, the selection of a plain
 		// navigation in a folder choice anyway).
 		ModalDialogManager.openDialog(versionFolderDialogComp, {
-			"startPath": serviceVersionsView.normalizeFolderPath(serviceVersionsView.serviceFolder) + "/",
+			"startPath": serviceFolder + "/",
 			"pathKind": Enums.pathKindDir,
 			// The versions are chosen inside the versions folder, among folders only.
 			"restrictToStartFolder": true,
 			"showOnlyFolders": true,
-			"titleText": qsTr("Select the folder of a service version")
+			"titleText": qsTr("Select the folder of a service version"),
+			"highlightedPaths": highlightedPaths,
+			"highlightText": qsTr("New")
 		})
+
+		if (newVersions.length > 0){
+			versionUpdates.setViewed(serviceVersionsView.serviceTypeId, serviceVersionsView.operatingSystem, false, true)
+		}
 	}
 
 	function addVersion(path){
@@ -315,6 +362,55 @@ ViewBase {
 				onFinished: {
 					serviceVersionsView.serviceFolder = serviceVersionsView.normalizeFolderPath(m_path ? String(m_path) : "")
 				}
+			}
+		}
+	}
+
+	// Reports the new versions seen in the dialog of "Add"; the page does not ask for them periodically.
+	ServiceVersionUpdatesModel {
+		id: versionUpdates
+
+		pollingEnabled: false
+	}
+
+	// The new versions of the service for the family not seen in the dialog of "Add" yet.
+	GqlSdlRequestSender {
+		id: addDialogNewVersionsRequestSender
+
+		// A request is in flight: "Add" does not send another one.
+		property bool pending: false
+
+		// Wire name (same as AgentinoUpdatesSdlCommandIds) - a string literal so JQML
+		// never starts a send with an unresolved singleton property.
+		gqlCommandId: "ServiceVersionUpdatesList"
+
+		function getRequestedFields(){
+			return versionUpdates.getRequestedListFields()
+		}
+
+		sdlObjectComp: Component {
+			ServiceVersionUpdateList {
+				id: addDialogNewVersionsPayload
+
+				onFinished: {
+					let newVersions = []
+					let updates = versionUpdates.getUpdatesFromList(addDialogNewVersionsPayload)
+					for (let i = 0; i < updates.length; ++i){
+						if (updates[i].serviceTypeId === serviceVersionsView.serviceTypeId
+								&& updates[i].operatingSystem === serviceVersionsView.operatingSystem){
+							newVersions = newVersions.concat(updates[i].newAddDialogVersions)
+						}
+					}
+
+					serviceVersionsView.showAddVersionDialog(newVersions)
+				}
+			}
+		}
+
+		// status -1 = error: the dialog is opened without the highlighting.
+		onFinished: {
+			if (status < 0){
+				serviceVersionsView.showAddVersionDialog([])
 			}
 		}
 	}

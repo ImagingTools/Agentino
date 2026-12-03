@@ -1515,6 +1515,10 @@
         <translation>Выберите папку версии сервиса</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>Новая</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>Выберите папку с версиями сервиса</translation>
     </message>

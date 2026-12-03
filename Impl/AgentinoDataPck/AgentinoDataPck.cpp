@@ -91,6 +91,11 @@ I_EXPORT_COMPONENT(
 			"Service Version Folders");
 
 I_EXPORT_COMPONENT(
+			ServiceVersionUpdates,
+			"New versions of the services: the folders of the versions looked into periodically for new folders",
+			"Service Version Updates New Folders");
+
+I_EXPORT_COMPONENT(
 			ConnectionTokenStore,
 			"Tokens of the output connections of the services, kept protected",
 			"Connection Token Store");

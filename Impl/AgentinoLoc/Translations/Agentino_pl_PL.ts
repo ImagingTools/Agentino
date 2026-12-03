@@ -3342,6 +3342,10 @@
         <translation>Wybierz folder wersji usługi</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>Nowa</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>Wybierz folder z wersjami usługi</translation>
     </message>

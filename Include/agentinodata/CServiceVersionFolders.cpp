@@ -2,6 +2,9 @@
 #include <agentinodata/CServiceVersionFolders.h>
 
 
+// Qt includes
+#include <QtCore/QMutexLocker>
+
 // ACF includes
 #include <istd/CChangeNotifier.h>
 #include <iser/IArchive.h>
@@ -16,8 +19,28 @@ namespace agentinodata
 
 // reimplemented (agentinodata::IServiceVersionFolders)
 
+QList<IServiceVersionFolders::ServiceFolder> CServiceVersionFolders::GetServiceFolders() const
+{
+	QMutexLocker locker(&m_mutex);
+
+	QList<ServiceFolder> retVal;
+	for (Folders::ConstIterator iter = m_folders.constBegin(); iter != m_folders.constEnd(); ++iter){
+		ServiceFolder folder;
+		folder.serviceTypeId = iter.key().first;
+		folder.operatingSystem = iter.key().second;
+		folder.path = iter.value();
+
+		retVal << folder;
+	}
+
+	return retVal;
+}
+
+
 QString CServiceVersionFolders::GetServiceFolder(const QByteArray& serviceTypeId, const QString& operatingSystem) const
 {
+	QMutexLocker locker(&m_mutex);
+
 	return m_folders.value(FolderKey(serviceTypeId, operatingSystem));
 }
 
@@ -25,19 +48,24 @@ QString CServiceVersionFolders::GetServiceFolder(const QByteArray& serviceTypeId
 void CServiceVersionFolders::SetServiceFolder(const QByteArray& serviceTypeId, const QString& operatingSystem, const QString& path)
 {
 	const FolderKey key(serviceTypeId, operatingSystem);
-	if (path.isEmpty()){
-		if (m_folders.contains(key)){
-			istd::CChangeNotifier changeNotifier(this);
 
-			m_folders.remove(key);
+	{
+		QMutexLocker locker(&m_mutex);
+
+		const bool isChanged = path.isEmpty() ? m_folders.contains(key) : m_folders.value(key) != path;
+		if (!isChanged){
+			return;
 		}
-
-		return;
 	}
 
-	if (m_folders.value(key) != path){
-		istd::CChangeNotifier changeNotifier(this);
+	// The notifier is declared before the locker: the mutex is released before the observers are notified.
+	istd::CChangeNotifier changeNotifier(this);
+	QMutexLocker locker(&m_mutex);
 
+	if (path.isEmpty()){
+		m_folders.remove(key);
+	}
+	else{
 		m_folders[key] = path;
 	}
 }
@@ -56,7 +84,15 @@ bool CServiceVersionFolders::Serialize(iser::IArchive& archive)
 	iser::CArchiveTag operatingSystemTag("OperatingSystem", "Operating system family", iser::CArchiveTag::TT_LEAF, &folderTag);
 	iser::CArchiveTag pathTag("Path", "Path of the folder", iser::CArchiveTag::TT_LEAF, &folderTag);
 
-	int foldersCount = m_folders.count();
+	// The archive works on a copy: the mutex is not held while the archive is written or read.
+	Folders folders;
+	if (archive.IsStoring()){
+		QMutexLocker locker(&m_mutex);
+
+		folders = m_folders;
+	}
+
+	int foldersCount = folders.count();
 
 	bool retVal = archive.BeginMultiTag(foldersTag, folderTag, foldersCount);
 	if (!retVal){
@@ -64,7 +100,7 @@ bool CServiceVersionFolders::Serialize(iser::IArchive& archive)
 	}
 
 	if (archive.IsStoring()){
-		for (Folders::ConstIterator iter = m_folders.constBegin(); iter != m_folders.constEnd(); ++iter){
+		for (Folders::ConstIterator iter = folders.constBegin(); iter != folders.constEnd(); ++iter){
 			QByteArray serviceTypeId = iter.key().first;
 			QString operatingSystem = iter.key().second;
 			QString path = iter.value();
@@ -87,8 +123,6 @@ bool CServiceVersionFolders::Serialize(iser::IArchive& archive)
 		}
 	}
 	else{
-		m_folders.clear();
-
 		for (int i = 0; i < foldersCount; ++i){
 			QByteArray serviceTypeId;
 			QString operatingSystem;
@@ -111,9 +145,13 @@ bool CServiceVersionFolders::Serialize(iser::IArchive& archive)
 			retVal = retVal && archive.EndTag(folderTag);
 
 			if (retVal && !path.isEmpty()){
-				m_folders[FolderKey(serviceTypeId, operatingSystem)] = path;
+				folders[FolderKey(serviceTypeId, operatingSystem)] = path;
 			}
 		}
+
+		QMutexLocker locker(&m_mutex);
+
+		m_folders = folders;
 	}
 
 	retVal = retVal && archive.EndTag(foldersTag);
@@ -134,9 +172,12 @@ bool CServiceVersionFolders::CopyFrom(const IChangeable& object, CompatibilityMo
 {
 	const CServiceVersionFolders* sourcePtr = dynamic_cast<const CServiceVersionFolders*>(&object);
 	if (sourcePtr != nullptr){
-		istd::CChangeNotifier changeNotifier(this);
+		const Folders folders = sourcePtr->GetFolders();
 
-		m_folders = sourcePtr->m_folders;
+		istd::CChangeNotifier changeNotifier(this);
+		QMutexLocker locker(&m_mutex);
+
+		m_folders = folders;
 
 		return true;
 	}
@@ -149,7 +190,8 @@ bool CServiceVersionFolders::IsEqual(const istd::IChangeable& object) const
 {
 	const CServiceVersionFolders* sourcePtr = dynamic_cast<const CServiceVersionFolders*>(&object);
 	if (sourcePtr != nullptr){
-		return m_folders == sourcePtr->m_folders;
+		// The folders of each object are taken under its own mutex: no two mutexes are held at once.
+		return GetFolders() == sourcePtr->GetFolders();
 	}
 
 	return false;
@@ -170,10 +212,21 @@ istd::IChangeableUniquePtr CServiceVersionFolders::CloneMe(CompatibilityMode mod
 bool CServiceVersionFolders::ResetData(CompatibilityMode /*mode*/)
 {
 	istd::CChangeNotifier changeNotifier(this);
+	QMutexLocker locker(&m_mutex);
 
 	m_folders.clear();
 
 	return true;
+}
+
+
+// protected methods
+
+CServiceVersionFolders::Folders CServiceVersionFolders::GetFolders() const
+{
+	QMutexLocker locker(&m_mutex);
+
+	return m_folders;
 }
 
 

@@ -57,6 +57,8 @@
 	<file alias="ServiceVersionManifestView.qml">Qml/ServiceVersionManifestView.qml</file>
 	<file alias="ServiceVersionInfoView.qml">Qml/ServiceVersionInfoView.qml</file>
 	<file alias="ServiceVersionInfo.js">Qml/ServiceVersionInfo.js</file>
+	<file alias="ServiceVersionUpdatesModel.qml">Qml/ServiceVersionUpdatesModel.qml</file>
+	<file alias="ServiceVersionUpdatesBadge.qml">Qml/ServiceVersionUpdatesBadge.qml</file>
     </qresource>
     <qresource prefix="/Features">
         <file alias="AgentinoFeatures">Resources/Features/AgentinoFeatures.xml</file>

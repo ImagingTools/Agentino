@@ -3342,6 +3342,10 @@
         <translation>サービスバージョンのフォルダーを選択</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>新規</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>サービスのバージョンフォルダーを選択</translation>
     </message>

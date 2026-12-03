@@ -48,30 +48,35 @@ test.describe('Update', () => {
     expect(names, 'families are listed as Windows, Linux, macOS, Other').toEqual(families.filter((f) => names.includes(f)));
   });
 
-  test('selecting an operating system filters the table', async ({ page }) => {
+  test('the first operating system is selected, selecting another one filters the table', async ({ page }) => {
     const update = new UpdatePage(page);
     if (!(await update.isAvailable())) refuse('the Update page is not in the menu');
 
-    const allSpy = gui.graphql.spyOn(page, 'ServiceUpdatesList');
+    // The services are requested once the operating systems are known: of the first item of the panel.
+    const firstSpy = gui.graphql.spyOn(page, 'ServiceUpdatesList');
     const osSpy = gui.graphql.spyOn(page, 'AgentOperatingSystemsList');
     await update.open();
-    const all = agentCounts((await allSpy.wait()).data.ServiceUpdatesList.items);
-    const names = (await osSpy.wait()).data.AgentOperatingSystemsList.names || [];
-    test.skip(names.length === 0, 'no agent of this instance reported its operating system');
+    const operatingSystems = (await osSpy.wait()).data.AgentOperatingSystemsList;
+    const first = await firstSpy.wait();
+    expect(first.errors, 'the ServiceUpdatesList of the first operating system must succeed').toBeFalsy();
+    const firstCounts = agentCounts(first.data.ServiceUpdatesList.items);
+    await update.expectOpen();
+    expect(await update.countAllOperatingSystemsItems(), 'the panel has no "All" item').toBe(0);
 
-    const filteredSpy = gui.graphql.spyOn(page, 'ServiceUpdatesList');
-    await update.selectFirstOperatingSystem();
-    const filtered = await filteredSpy.wait();
-    expect(filtered.errors, 'the filtered ServiceUpdatesList must succeed').toBeFalsy();
-    const counts = agentCounts(filtered.data.ServiceUpdatesList.items);
-    for (const [name, count] of Object.entries(counts)) {
-      expect(all[name], `"${name}" is in the unfiltered list as well`).toBeDefined();
-      expect(count, `"${name}" is not used by more agents of one operating system than of all`).toBeLessThanOrEqual(all[name]);
-    }
+    const names = operatingSystems.names || [];
+    test.skip(names.length === 0 || !operatingSystems.hasUnknown,
+      'the panel needs an operating system family and "Unknown" to switch between them');
+
+    const unknownSpy = gui.graphql.spyOn(page, 'ServiceUpdatesList');
+    await update.selectUnknownOperatingSystem();
+    const unknown = await unknownSpy.wait();
+    expect(unknown.errors, 'the ServiceUpdatesList of "Unknown" must succeed').toBeFalsy();
+    agentCounts(unknown.data.ServiceUpdatesList.items);
 
     const backSpy = gui.graphql.spyOn(page, 'ServiceUpdatesList');
-    await update.selectAllOperatingSystems();
-    expect(agentCounts((await backSpy.wait()).data.ServiceUpdatesList.items), '"All" shows every agent again').toEqual(all);
+    await update.selectFirstOperatingSystem();
+    expect(agentCounts((await backSpy.wait()).data.ServiceUpdatesList.items),
+      `${names[0]} shows the same services again`).toEqual(firstCounts);
   });
 
   test('a double click on a service opens its versions page', async ({ page }) => {
@@ -79,9 +84,11 @@ test.describe('Update', () => {
     if (!(await update.isAvailable())) refuse('the Update page is not in the menu');
 
     const servicesSpy = gui.graphql.spyOn(page, 'ServiceUpdatesList');
+    const osSpy = gui.graphql.spyOn(page, 'AgentOperatingSystemsList');
     await update.open();
+    const names = (await osSpy.wait()).data.AgentOperatingSystemsList.names || [];
     const services = (await servicesSpy.wait()).data.ServiceUpdatesList.items;
-    test.skip(services.length === 0, 'no agent of this instance has a service');
+    test.skip(services.length === 0, 'no agent of the first operating system has a service');
 
     const versionsSpy = gui.graphql.spyOn(page, 'ServiceVersionsList');
     await update.openFirstServiceVersions();
@@ -89,10 +96,14 @@ test.describe('Update', () => {
     expect(versions.errors, 'ServiceVersionsList must succeed').toBeFalsy();
     await update.expectVersionsOpen();
 
-    // "All" operating systems: the versions of every family are listed, none can be added and no
-    // service folder can be set; nothing is selected yet.
-    expect(await update.commands.isAvailable('Add'), 'Add needs an operating system').toBe(false);
-    expect(await update.commands.isAvailable('SetServiceFolder'), 'Set service folder needs an operating system').toBe(false);
+    // Nothing is selected yet. The first item of the panel is a family if any agent reported one
+    // (Set service folder is offered), otherwise "Unknown": the versions of every family are listed,
+    // none can be added and no service folder can be set.
+    const family = names.length > 0;
+    expect(await update.commands.isAvailable('SetServiceFolder'), 'Set service folder needs an operating system').toBe(family);
+    if (!family) {
+      expect(await update.commands.isAvailable('Add'), 'Add needs an operating system').toBe(false);
+    }
     expect(await update.commands.isAvailable('Remove'), 'Remove needs a selected version').toBe(false);
     expect(await update.commands.isAvailable('Install'), 'Install needs a selected version').toBe(false);
   });
@@ -101,14 +112,13 @@ test.describe('Update', () => {
     const update = new UpdatePage(page);
     if (!(await update.isAvailable())) refuse('the Update page is not in the menu');
 
+    // The first family of the panel is selected when the page opens.
     const osSpy = gui.graphql.spyOn(page, 'AgentOperatingSystemsList');
+    const servicesSpy = gui.graphql.spyOn(page, 'ServiceUpdatesList');
     await update.open();
     const names = (await osSpy.wait()).data.AgentOperatingSystemsList.names || [];
-    test.skip(names.length === 0, 'no agent of this instance reported its operating system');
-
-    const servicesSpy = gui.graphql.spyOn(page, 'ServiceUpdatesList');
-    await update.selectFirstOperatingSystem();
     const services = (await servicesSpy.wait()).data.ServiceUpdatesList.items;
+    test.skip(names.length === 0, 'no agent of this instance reported its operating system');
     test.skip(services.length === 0, `no agent of ${names[0]} has a service`);
 
     // The versions of the selected family only: the request names it.

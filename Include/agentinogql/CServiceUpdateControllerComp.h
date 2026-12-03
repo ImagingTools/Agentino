@@ -17,6 +17,7 @@
 #include <agentinodata/IServiceManager.h>
 #include <agentinodata/IServiceVersionFolders.h>
 #include <agentinodata/IServiceVersionInfo.h>
+#include <agentinodata/IServiceVersionUpdates.h>
 #include <agentinogql/IEnrollmentController.h>
 #include <agentinogql/IServiceVersionInstallationTracker.h>
 #include <GeneratedFiles/agentinosdl/SDL/1.0/CPP/Updates_fwd.h>
@@ -32,6 +33,11 @@ namespace agentinogql
 	agents (Windows / Linux / macOS / Other) to filter them by. It also keeps the folders the versions
 	of a service type for an operating system family are chosen in ("Set service folder" of the
 	versions page, ServiceVersionFolders).
+
+	New versions of the services (ServiceVersionUpdatesList, SetServiceVersionUpdatesViewed): the folders that
+	have appeared in the folders of the versions, found by ServiceVersionUpdates, which looks into the folders
+	periodically. The web client marks the services having them on the "Update" page and highlights them in
+	the dialog of "Add" of the versions page, until it reports them seen there.
 
 	"Install" of the versions page (InstallServiceVersion): the server sends the URLs of the archives
 	of the version (the *.zip files of its folder) to the chosen agents - an UpdateServiceVersion request
@@ -70,6 +76,7 @@ public:
 		I_ASSIGN(m_serviceManagerCompPtr, "ServiceManager", "Per-agent service collections", true, "ServiceManager");
 		I_ASSIGN(m_enrollmentControllerCompPtr, "EnrollmentController", "Enrollment records holding the operating systems reported by the agents", false, "EnrollmentStore");
 		I_ASSIGN(m_serviceVersionFoldersCompPtr, "ServiceVersionFolders", "Folders the versions of the services are chosen in (GetServiceVersionFolder / SetServiceVersionFolder)", false, "ServiceVersionFolders");
+		I_ASSIGN(m_serviceVersionUpdatesCompPtr, "ServiceVersionUpdates", "New versions of the services found in the folders of their versions (ServiceVersionUpdatesList / SetServiceVersionUpdatesViewed)", false, "ServiceVersionUpdates");
 		I_ASSIGN(m_serviceVersionCollectionCompPtr, "ServiceVersionCollection", "Versions of the services uploaded to the server (InstallServiceVersion, the archives of the versions sent over HTTP)", false, "ServiceVersionCollection");
 		I_ASSIGN(m_asyncApiClientCompPtr, "AsyncApiClient", "Asynchronous API client the update requests are sent to the agents with (header 'clientid')", false, "AsyncApiClient");
 		I_ASSIGN(m_serverConnectionCompPtr, "ServerConnectionInterface", "Addresses of the server: the URLs of the archives of the versions are made of its HTTP address (without it the agents get the path of a URL only)", false, "ServerConnectionInterface");
@@ -103,6 +110,14 @@ protected:
 				QString& errorMessage) const override;
 	virtual sdl::V1_0::agentino::CServiceVersionFolder OnSetServiceVersionFolder(
 				const sdl::V1_0::agentino::CSetServiceVersionFolderGqlRequest& setServiceVersionFolderRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceVersionUpdateList OnServiceVersionUpdatesList(
+				const sdl::V1_0::agentino::CServiceVersionUpdatesListGqlRequest& serviceVersionUpdatesListRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceVersionUpdateList OnSetServiceVersionUpdatesViewed(
+				const sdl::V1_0::agentino::CSetServiceVersionUpdatesViewedGqlRequest& setServiceVersionUpdatesViewedRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
 				QString& errorMessage) const override;
 	virtual sdl::V1_0::agentino::CInstallServiceVersionPayload OnInstallServiceVersion(
@@ -196,6 +211,15 @@ private:
 	QString GetFileCommandId() const;
 
 	/**
+		Get the new versions of the services as the schema has them.
+		\param serviceTypeId	only the new versions of this service type (empty: of all of them).
+		\param operatingSystem	only the new versions for this family (empty: for all of them).
+	*/
+	sdl::V1_0::agentino::CServiceVersionUpdateList GetServiceVersionUpdateList(
+				const QByteArray& serviceTypeId = QByteArray(),
+				const QString& operatingSystem = QString()) const;
+
+	/**
 		Whether the name is the name of an archive (*.zip) without a path.
 	*/
 	static bool IsArchiveFileName(const QString& fileName);
@@ -215,6 +239,7 @@ protected:
 	I_REF(agentinodata::IServiceManager, m_serviceManagerCompPtr);
 	I_REF(IEnrollmentController, m_enrollmentControllerCompPtr);
 	I_REF(agentinodata::IServiceVersionFolders, m_serviceVersionFoldersCompPtr);
+	I_REF(agentinodata::IServiceVersionUpdates, m_serviceVersionUpdatesCompPtr);
 	I_REF(imtbase::IObjectCollection, m_serviceVersionCollectionCompPtr);
 	I_REF(imtclientgql::IAsyncGqlClient, m_asyncApiClientCompPtr);
 	I_REF(imtcom::IServerConnectionInterface, m_serverConnectionCompPtr);

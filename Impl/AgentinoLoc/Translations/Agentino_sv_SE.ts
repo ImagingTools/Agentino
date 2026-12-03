@@ -3378,6 +3378,10 @@
         <translation>Välj mappen för en tjänstversion</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>Ny</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>Välj mappen med tjänstversioner</translation>
     </message>

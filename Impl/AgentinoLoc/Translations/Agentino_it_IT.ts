@@ -3342,6 +3342,10 @@
         <translation>Seleziona la cartella di una versione del servizio</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>Nuovo</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>Seleziona la cartella delle versioni del servizio</translation>
     </message>

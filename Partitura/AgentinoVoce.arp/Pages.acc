@@ -81,6 +81,15 @@
                     <AttributeInfo Id="ServiceVersionInstallationTracker" Type="Reference" ExportId="ServiceVersionInstallationTracker">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionCollection" Type="Reference" ExportId="ServiceVersionCollection">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionFolders" Type="Reference" ExportId="ServiceVersionFolders">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionUpdates" Type="Reference" ExportId="ServiceVersionUpdates">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="ServiceCompositeInfo" Type="Reference" ExportId="ServiceCompositeInfo">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
@@ -609,6 +618,8 @@
                                             <Value>GetServiceVersionInstallation</Value>
                                             <Value>ReportServiceVersionInstallation</Value>
                                             <Value>GetServiceVersionManifest</Value>
+                                            <Value>ServiceVersionUpdatesList</Value>
+                                            <Value>SetServiceVersionUpdatesViewed</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -627,51 +638,19 @@
                                 <AttributeInfo Id="ServiceManager" Type="Reference" ExportId="ServiceManager">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
-                                <AttributeInfo Id="ServiceVersionCollection" Type="Reference" ExportId="">
-                                    <Data IsEnabled="true" Value="UpdatePage/ServiceVersionCollection"/>
+                                <AttributeInfo Id="ServiceVersionCollection" Type="Reference" ExportId="ServiceVersionCollection">
+                                    <Data IsEnabled="false"/>
                                 </AttributeInfo>
-                                <AttributeInfo Id="ServiceVersionFolders" Type="Reference" ExportId="">
-                                    <Data IsEnabled="true" Value="ServiceVersionFolders"/>
+                                <AttributeInfo Id="ServiceVersionFolders" Type="Reference" ExportId="ServiceVersionFolders">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="ServiceVersionUpdates" Type="Reference" ExportId="ServiceVersionUpdates">
+                                    <Data IsEnabled="false"/>
                                 </AttributeInfo>
                                 <AttributeInfo Id="TracingConfiguration" Type="Reference" ExportId="TracingConfiguration">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
                                 <AttributeInfo Id="TranslationManager" Type="Reference" ExportId="TranslationManager">
-                                    <Data IsEnabled="false"/>
-                                </AttributeInfo>
-                            </AttributeInfoMap>
-                        </Data>
-                    </Element>
-                    <Element Id="ServiceVersionFolders" PackageId="AgentinoDataPck" ComponentId="ServiceVersionFolders">
-                        <Data IsEnabled="true" Flags="0">
-                            <AttributeInfoMap/>
-                        </Data>
-                    </Element>
-                    <Element Id="ServiceVersionFoldersPersistence" PackageId="ImtCoreVoce" ComponentId="FileAutoPersistence">
-                        <Data IsEnabled="true" Flags="1">
-                            <AttributeInfoMap>
-                                <AttributeInfo Id="ApplicationInfo" Type="Reference" ExportId="ApplicationInfo">
-                                    <Data IsEnabled="false"/>
-                                </AttributeInfo>
-                                <AttributeInfo Id="DefaultPath" Type="String" ExportId="">
-                                    <Data IsEnabled="true" Value="ServiceVersionFolders.xml"/>
-                                </AttributeInfo>
-                                <AttributeInfo Id="LocationType" Type="Integer" ExportId="">
-                                    <Data IsEnabled="true" Value="105"/>
-                                </AttributeInfo>
-                                <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
-                                    <Data IsEnabled="false"/>
-                                </AttributeInfo>
-                                <AttributeInfo Id="Object" Type="Reference" ExportId="">
-                                    <Data IsEnabled="true" Value="ServiceVersionFolders"/>
-                                </AttributeInfo>
-                                <AttributeInfo Id="RuntimeStatus" Type="Reference" ExportId="RuntimeStatus">
-                                    <Data IsEnabled="false"/>
-                                </AttributeInfo>
-                                <AttributeInfo Id="StoreOnChange" Type="Boolean" ExportId="">
-                                    <Data IsEnabled="true" Value="true"/>
-                                </AttributeInfo>
-                                <AttributeInfo Id="VersionInfo" Type="Reference" ExportId="VersionInfo">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
                             </AttributeInfoMap>
@@ -769,8 +748,11 @@
                                 <AttributeInfo Id="ServiceManager" Type="Reference" ExportId="ServiceManager">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
-                                <AttributeInfo Id="ServiceVersionFolders" Type="Reference" ExportId="">
-                                    <Data IsEnabled="true" Value="ServiceVersionFolders"/>
+                                <AttributeInfo Id="ServiceVersionCollection" Type="Reference" ExportId="ServiceVersionCollection">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="ServiceVersionFolders" Type="Reference" ExportId="ServiceVersionFolders">
+                                    <Data IsEnabled="false"/>
                                 </AttributeInfo>
                                 <AttributeInfo Id="TracingConfiguration" Type="Reference" ExportId="TracingConfiguration">
                                     <Data IsEnabled="false"/>

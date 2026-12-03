@@ -109,6 +109,45 @@ input SetServiceVersionFolderInput {
 	path: String!
 }
 
+# New versions of a service type for an operating system family: the folders that have appeared in the
+# folder of its versions ("Set service folder") since the server last looked into it. The server looks into
+# the folders periodically (every 5 minutes by default); the folders found in a folder that is looked into
+# for the first time (e.g. just set) are not new.
+type ServiceVersionUpdate {
+	serviceTypeId: ID!
+	# Operating system family (one of AgentOperatingSystemList.names)
+	operatingSystem: String!
+	# New versions not seen on the versions page of the service yet (names of the folders):
+	# the service, its family and the "Update" page in the menu are marked
+	newVersions: [String]
+	# New versions not seen in the dialog of "Add" of the versions page yet (names of the folders):
+	# they are highlighted there
+	newAddDialogVersions: [String]
+}
+
+type ServiceVersionUpdateList {
+	# The service types and families having new versions only
+	items: [ServiceVersionUpdate]
+}
+
+input ServiceVersionUpdateListInput {
+	# Only the new versions of this service type (absent or empty: of all of them)
+	serviceTypeId: ID
+	# Only the new versions for this family (absent or empty: for all of them)
+	operatingSystem: String
+}
+
+# The new versions of a service type are seen: they are forgotten where they were seen.
+input ServiceVersionUpdatesViewedInput {
+	serviceTypeId: ID!
+	# Family the versions are seen for (absent or empty: all of them - the versions page of all families)
+	operatingSystem: String
+	# The versions page of the service is opened
+	servicePage: Boolean
+	# The dialog of "Add" of the versions page is opened
+	addDialog: Boolean
+}
+
 # "Install" of the versions page: the version is installed on the services of its type on the chosen agents.
 input InstallServiceVersionInput {
 	# ID of the version (an element of the "ServiceVersions" collection)
@@ -211,6 +250,8 @@ type Query {
 	AgentOperatingSystemsList: AgentOperatingSystemList!
 	ServiceVersionsList (input: ServiceVersionListInput): ServiceVersionListPayload!
 	GetServiceVersionFolder (input: ServiceVersionFolderInput): ServiceVersionFolder!
+	# New versions of the services found in the folders of their versions
+	ServiceVersionUpdatesList (input: ServiceVersionUpdateListInput): ServiceVersionUpdateList!
 	# The state of the installation on every service it was started on (installations: started ones only)
 	GetServiceVersionInstallation (input: ServiceVersionInstallationInput): InstallServiceVersionPayload!
 	# The information of a version from the file version.info of its archive (a row of the versions page is selected)
@@ -222,6 +263,8 @@ type Mutation {
 	AddServiceVersion (input: ServiceVersionDataInput): AddedNotificationPayload!
 	# Set the folder the versions of a service type for an operating system family are chosen in
 	SetServiceVersionFolder (input: SetServiceVersionFolderInput): ServiceVersionFolder!
+	# The new versions of a service type are seen; answers the new versions of all the services left
+	SetServiceVersionUpdatesViewed (input: ServiceVersionUpdatesViewedInput): ServiceVersionUpdateList!
 	# Install a version on the agents: every service of the type of the version on each agent is updated
 	InstallServiceVersion (input: InstallServiceVersionInput): InstallServiceVersionPayload!
 	# Sent by an agent when the installation of a version on its service has ended (header "clientid")
