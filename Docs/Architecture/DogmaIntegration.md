@@ -463,6 +463,19 @@ E1–E3).
    Agentino: она отдаёт пароль (L4).
 3. Страница «Version repository» в диалоге настроек веб-UI — для пользователей с этим правом.
 
+Как сделано (C1):
+
+- Композиция `Partitura/AgentinoVoce.arp/VersionRepositorySettings.acc`: набор `Settings` — `Server` (адрес, порты HTTP и WebSocket;
+  по умолчанию хост пустой, порты 7380 и 7381, как у координатора Dogma) и `Login` — хранится в файле настроек сервера (параметр
+  `VersionRepository`); `Password` — в файле секретов. Композиция экспортирует `Server`, `Login` и `Password` для сессии и
+  клиента (C2).
+- Файл секретов — общий для сервера: `Secrets/AgentinoServerSecrets.xml` в папке данных сервера, рядом с файлом настроек
+  (`ifile::CSystemLocationComp`, тип 105: `/Users/Shared/<компания>/<продукт>/<приложение>` на macOS и Linux,
+  `C:/Users/Public/...` на Windows). Папку `Secrets` и файл видит только учётная запись сервера (`imtfile::CPrivateFilePersistenceComp`
+  через композицию `PrivateFileAutoPersistence.acc`). Файл создаётся при первом запуске; изменения на диске перечитываются.
+- В отличие от Dogma, файлы не в системной папке конфигурации (`imtfile::CSystemConfigLocationComp`) и без `--data-dir`: такой опции
+  у сервера Agentino нет, все его данные — в общей папке данных приложения.
+
 ### 8.2 Удалённый провайдер
 
 - `Pages.acc`: удалённый провайдер ImtCore с API-клиентом к адресу координатора и сессией (6.4) вместо
@@ -564,14 +577,14 @@ U17), и чего ждать.
 | A7 | ImtCore | Валидатор имён, C++ и JS (6.9), тесты | Сделано: `0482e4caef` (`imtfile::CFileNameTools::CheckFileName`, `FileNameTools.checkFileName` в `imtcontrols`) |
 | A8 | ImtCore | Подписка: схема в `FileSystem.sdl`, `IFileSystemChangeNotifier`, `CFileSystemPublisherComp` (6.5), тесты | Сделано: `a2b66ba712` (компонент пакета `FileSystemPublisher`; подписка не добавляет методов в обработчик) |
 | A9 | ImtCore | Подписка у потребителей: удалённый провайдер как источник уведомлений, обновление `FileSystemBrowserDialog` по подписке (6.5), тесты | Сделано: `be57aa249d` (отдельный компонент `imtclientgql::CRemoteFileSystemChangeNotifierComp`, пакет `RemoteFileSystemChangeNotifier`; `stop` при снятии последнего клиента подписки в `CSubscriptionManagerComp`), `cae2aaa324` (`watchChanges` диалога) |
-| B1 | Dogma | Провайдер репозитория (7.1), тесты | Не начато |
-| B2 | Dogma | Обработчик в обёртке Dogma, права, Partitura (7.4) | Не начато |
+| B1 | Dogma | Провайдер репозитория (7.1), тесты | Сделано: `572ff9c` (`dogmacoordinator::CCatalogFileSystemProviderComp`, компонент пакета `CatalogFileSystemProvider`; тесты на настоящих компонентах каталога, собранных в тесте, как в остальных тестах координатора); перед ним `c13f978` — `TagInfo` схемы `Files.sdl` переименован в `FileTagInfo`, иначе Dogma не собирается с ImtCore |
+| B2 | Dogma | Обработчик в обёртке Dogma, права, Partitura (7.4) | Сделано: `e97df3d` (`dogmacoordinatorgql::CCatalogFileSystemControllerComp`, компонент пакета `CatalogFileSystemController`; композиция `CoordinatorRepository.acc` — элемент `Repository` в `CoordinatorStorageManagement.acc`, контроллер в клиентских обработчиках `CoordinatorServer.acc`) |
 | B3 | Dogma | `GetDownloadLink` через `RequestDownload`, `etag` с кавычками (7.2), тесты | Не начато |
 | B4 | Dogma | Подписка: уведомления провайдера поверх `ICatalogListener`, публикатор с правом `ViewFiles` (7.3), тесты | Не начато |
 | B5 | Dogma | Уникальность имён в папке (7.5), интеграционные тесты | Не начато |
 | B6 | Dogma | Допустимые имена по валидатору ImtCore (7.6), тесты | Не начато |
 | B7 | Dogma | Сценарии интеграционного стенда (7.7) | Не начато |
-| C1 | Agentino | Настройки репозитория (8.1): данные и файл секретов; GraphQL-команда с новым правом; страница настроек | Не начато |
+| C1 | Agentino | Настройки репозитория (8.1): данные и файл секретов; GraphQL-команда с новым правом; страница настроек | В работе: данные и файл секретов — сделано |
 | C2 | Agentino | Удалённый провайдер в `Pages.acc` (8.2) | Не начато |
 | C3 | Agentino | Проверка путей через провайдер (8.3) | Не начато |
 | C4 | Agentino | Интеграционный стенд (8.5) | Не начато |
