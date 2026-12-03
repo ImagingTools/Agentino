@@ -55,6 +55,16 @@ I_EXPORT_COMPONENT(
 			"File System Controller Proxy Folder Browser");
 
 I_EXPORT_COMPONENT(
+			SecretParamRepresentationController,
+			"Representation of a secret parameter as a password: shown hidden, sent back",
+			"Secret Password Parameter Representation Controller");
+
+I_EXPORT_COMPONENT(
+			VersionRepositorySettingsController,
+			"Settings of the version repository for the settings page (GetVersionRepositorySettings, SetVersionRepositorySettings)",
+			"Version Repository Settings Controller");
+
+I_EXPORT_COMPONENT(
 			TopologyController,
 			"Topology controller",
 			"Topology controller");

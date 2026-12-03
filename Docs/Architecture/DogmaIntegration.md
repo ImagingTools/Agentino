@@ -475,6 +475,19 @@ E1–E3).
   через композицию `PrivateFileAutoPersistence.acc`). Файл создаётся при первом запуске; изменения на диске перечитываются.
 - В отличие от Dogma, файлы не в системной папке конфигурации (`imtfile::CSystemConfigLocationComp`) и без `--data-dir`: такой опции
   у сервера Agentino нет, все его данные — в общей папке данных приложения.
+- Команды — своя схема `Sdl/agentino/1.0/VersionRepository.sdl` по образцу `Settings.sdl` ImtCore: `GetVersionRepositorySettings`
+  отдаёт параметры как набор страницы настроек (`ParamsSet`), `SetVersionRepositorySettings` принимает его обратно JSON-строкой.
+  Готовый `imtservergql::CGqlRepresentationDataControllerComp` не подошёл: он работает со старым
+  `imtserverapp::IRepresentationController`, а представления параметров ImtCore — с `IJsonRepresentationController`.
+- Обработчик `agentinogql::CVersionRepositorySettingsControllerComp` — в композиции `VersionRepository.acc` на уровне `ServerBase`,
+  один на все рабочие потоки (подключён через `ExternGqlRequestHandlers`); чтение и запись параметров через него
+  последовательны. Изменение пишется в журнал сервера с пользователем.
+- Пароль — `imtcrypt::CSecretParamComp` без хранилища секретов: обычный параметр с тем же тегом `Text` в файле, но свой тип.
+  `agentinogql::CSecretParamRepresentationControllerComp` представляет только его как `PasswordParam` и стоит в списке перед
+  представлением текста: иначе логин и пароль, оба `ITextParam`, показывались бы одинаково.
+- Право — `/AgentinoManagement/ServiceManagement/ManageVersionRepository`, полным путём (ImtCore `Docs/Permissions-Rules.ru.md`,
+  R4.3). Узел добавлен и в `AgentinoFeatures.h`, и в `Include/agentinoqml/Resources/Features/AgentinoFeatures.xml`: по дереву из
+  XML сервер принимает права ролей, без узла право нельзя выдать. Обе команды объявлены с ним.
 
 ### 8.2 Удалённый провайдер
 
@@ -499,7 +512,9 @@ E1–E3).
 
 ### 8.4 Права
 
-`FileSystemBrowsePermissions` по-прежнему закрывает выбор папок. `GetDownloadLink` и подписка в UI Agentino в этом плане не
+`FileSystemBrowsePermissions` должен закрывать выбор папок, но не подключён (найдено при C1, 2026-12-03): элемент есть в `Pages.acc`,
+а ссылки `CommandPermissions` у прокси нет, и обзор доступен любому вошедшему пользователю. С репозиторием это значит любому
+пользователю Agentino — содержимое репозитория; подключается в C2 (13). `GetDownloadLink` и подписка в UI Agentino в этом плане не
 выставляются. Прокси отвечает на `GetDownloadLink` с `clientid` отказом: метод нужен только потому, что он чисто виртуальный (6.3).
 Без `clientid` запрос уходит обработчику репозитория, а провайдер ссылок у него не задан.
 
@@ -579,12 +594,12 @@ U17), и чего ждать.
 | A9 | ImtCore | Подписка у потребителей: удалённый провайдер как источник уведомлений, обновление `FileSystemBrowserDialog` по подписке (6.5), тесты | Сделано: `be57aa249d` (отдельный компонент `imtclientgql::CRemoteFileSystemChangeNotifierComp`, пакет `RemoteFileSystemChangeNotifier`; `stop` при снятии последнего клиента подписки в `CSubscriptionManagerComp`), `cae2aaa324` (`watchChanges` диалога) |
 | B1 | Dogma | Провайдер репозитория (7.1), тесты | Сделано: `572ff9c` (`dogmacoordinator::CCatalogFileSystemProviderComp`, компонент пакета `CatalogFileSystemProvider`; тесты на настоящих компонентах каталога, собранных в тесте, как в остальных тестах координатора); перед ним `c13f978` — `TagInfo` схемы `Files.sdl` переименован в `FileTagInfo`, иначе Dogma не собирается с ImtCore |
 | B2 | Dogma | Обработчик в обёртке Dogma, права, Partitura (7.4) | Сделано: `e97df3d` (`dogmacoordinatorgql::CCatalogFileSystemControllerComp`, компонент пакета `CatalogFileSystemController`; композиция `CoordinatorRepository.acc` — элемент `Repository` в `CoordinatorStorageManagement.acc`, контроллер в клиентских обработчиках `CoordinatorServer.acc`) |
-| B3 | Dogma | `GetDownloadLink` через `RequestDownload`, `etag` с кавычками (7.2), тесты | Не начато |
-| B4 | Dogma | Подписка: уведомления провайдера поверх `ICatalogListener`, публикатор с правом `ViewFiles` (7.3), тесты | Не начато |
-| B5 | Dogma | Уникальность имён в папке (7.5), интеграционные тесты | Не начато |
-| B6 | Dogma | Допустимые имена по валидатору ImtCore (7.6), тесты | Не начато |
+| B3 | Dogma | `GetDownloadLink` через `RequestDownload`, `etag` с кавычками (7.2), тесты | Сделано: `200fb7b` (`CCatalogFileSystemProviderComp` реализует и `IFileDownloadLinkProvider`; провайдер ссылок обработчика — он же) |
+| B4 | Dogma | Подписка: уведомления провайдера поверх `ICatalogListener`, публикатор с правом `ViewFiles` (7.3), тесты | Сделано: `629002c` (провайдер — `IFileSystemChangeNotifier` и слушатель каталога; публикатор `dogmacoordinatorgql::CCatalogFileSystemPublisherComp`, компонент пакета `CatalogFileSystemPublisher`; наблюдение узнаёт уход объекта из папки по объектам, которые субъект в ней видел) |
+| B5 | Dogma | Уникальность имён в папке (7.5), интеграционные тесты | Сделано: `3372eba` (правило внутри `CCatalogSql::IsNameFree`, сообщение по месту — `CreateNameConflictMessage`; сценарий плана и случаи — `CTransfersTest::NameUniquenessTest`, `NameUniquenessCasesTest` на настоящих компонентах; демо-данные стенда Dogma больше не создают одинаковое имя в общей папке) |
+| B6 | Dogma | Допустимые имена по валидатору ImtCore (7.6), тесты | Сделано: `79c11d4` (`IsValidItemName` — правила `imtfile::CFileNameTools::CheckFileName` и прежний запрет пробелов в начале и в конце; уже существующие имена не меняются, переименовать их можно только в допустимое — ответ на вопрос 13.2 принят по умолчанию) |
 | B7 | Dogma | Сценарии интеграционного стенда (7.7) | Не начато |
-| C1 | Agentino | Настройки репозитория (8.1): данные и файл секретов; GraphQL-команда с новым правом; страница настроек | В работе: данные и файл секретов — сделано |
+| C1 | Agentino | Настройки репозитория (8.1): данные и файл секретов; GraphQL-команда с новым правом; страница настроек | В работе: данные и файл секретов — `9c3b63a`; команда и право — сделано |
 | C2 | Agentino | Удалённый провайдер в `Pages.acc` (8.2) | Не начато |
 | C3 | Agentino | Проверка путей через провайдер (8.3) | Не начато |
 | C4 | Agentino | Интеграционный стенд (8.5) | Не начато |
@@ -634,6 +649,13 @@ B6 — после A7; C1 — после A4; C2 — после A3, B2 и C1; C3 �
    клиента, а снимает один раз, когда уходит последний. Если подписки одного пользователя совпадают (два окна с одним токеном),
    верхняя подписка остаётся и в менеджере, и на сервере Puma. Было и до A9; `stop` из A9 этого не исправляет. Исправлять отдельной
    задачей ImtCore?
+4. Найдено при C1 (2026-12-03): права Agentino объявлены «голыми» id (`ChangeService`, `ViewAgents`… в композициях, в
+   `AgentinoFeatures.h` и `AgentinoFeatures.xml`), а ImtCore признаёт только полные пути (`Docs/Permissions-Rules.ru.md`, R4.3, 13.5).
+   Такая декларация открывает команду только суперпользователю; права ролей в голых id ничего не дают. Новое право C1 объявлено
+   путём и с ролью работает. Переводить ли все права Agentino на пути (композиции, QML, хранимые роли) — отдельной задачей?
+5. Найдено при C1: локальная веб-сборка Agentino (JQML v4, включён в `main` 2026-12-03) падает на Node 20 — `compiler.js`
+   ImtCore написан как ES-модуль, а `package.json` с `"type": "module"` нет. Собирается с `NODE_OPTIONS=--experimental-detect-module`
+   или на Node 22+. К плану не относится, влияет на всех, кто собирает веб-клиент.
 
 Ограничения, с которыми план идёт в работу, — в разделе 9; следующий шаг по входу — PAT (L6). Включение подписки в UI Agentino —
 план установки, U17.

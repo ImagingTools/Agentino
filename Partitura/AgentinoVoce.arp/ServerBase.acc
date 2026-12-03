@@ -114,6 +114,7 @@
                                 <Value>UserCollectionDocumentService</Value>
                                 <Value>UserGroupCollectionDocumentService</Value>
                                 <Value>ConnectionTokenController</Value>
+                                <Value>VersionRepository/SettingsController</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -658,6 +659,21 @@
                     </AttributeInfo>
                     <AttributeInfo Id="VersionInfo" Type="Reference" ExportId="VersionInfo">
                         <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="VersionRepository" PackageId="AgentinoVoce" ComponentId="VersionRepository">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Connection" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/VersionRepositoryConnection"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="TranslationManager" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="AgentinoLocalization"/>
                     </AttributeInfo>
                 </AttributeInfoMap>
             </Data>
