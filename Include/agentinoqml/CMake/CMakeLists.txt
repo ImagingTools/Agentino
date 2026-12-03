@@ -7,42 +7,6 @@ include(${IMTCOREDIR}/Config/CMake/ImtSdlConfig.cmake)
 
 set(buildwebdir ${AGENTINODIR_BUILD}/AuxInclude/Web/Agentino)
 
-# html
-list(APPEND webdirs ${PROJECT_SOURCE_DIR}/../Resources/html)
-list(APPEND webdirs ${buildwebdir}/Resources)
-
-# QML
-list(APPEND webdirs ${PROJECT_SOURCE_DIR}/../Qml)
-list(APPEND webdirs ${buildwebdir}/src)
-
-getImtCoreQmlWebDirs(webdirs "${buildwebdir}")
-
-# SDL
-list(APPEND webdirs ${AUX_INCLUDE_DIR}/agentinodata/Ddl/Qml/agentino)
-list(APPEND webdirs ${buildwebdir}/src/agentino)
-
-list(APPEND webdirs ${AUX_INCLUDE_DIR}/agentinosdl/SDL/1.0/QML/agentinoAgentsSdl)
-list(APPEND webdirs ${buildwebdir}/src/agentinoAgentsSdl)
-
-list(APPEND webdirs ${AUX_INCLUDE_DIR}/agentinosdl/SDL/1.0/QML/agentinoServicesSdl)
-list(APPEND webdirs ${buildwebdir}/src/agentinoServicesSdl)
-
-list(APPEND webdirs ${AUX_INCLUDE_DIR}/agentinosdl/SDL/1.0/QML/agentinoTopologySdl)
-list(APPEND webdirs ${buildwebdir}/src/agentinoTopologySdl)
-
-list(APPEND webdirs ${AUX_INCLUDE_DIR}/agentinosdl/SDL/1.0/QML/agentinoEnrollmentSdl)
-list(APPEND webdirs ${buildwebdir}/src/agentinoEnrollmentSdl)
-
-list(APPEND webdirs ${AUX_INCLUDE_DIR}/agentinosdl/SDL/1.0/QML/agentinoConnectionTokensSdl)
-list(APPEND webdirs ${buildwebdir}/src/agentinoConnectionTokensSdl)
-
-list(APPEND webdirs ${AUX_INCLUDE_DIR}/agentinosdl/SDL/1.0/QML/agentinoUpdatesSdl)
-list(APPEND webdirs ${buildwebdir}/src/agentinoUpdatesSdl)
-
-# Translations
-list(APPEND webdirs ${PROJECT_SOURCE_DIR}/../../../Impl/AgentinoLoc/Translations)
-list(APPEND webdirs ${buildwebdir}/Resources/Translations)
-
 set(QML_IMPORT_DIRS ${QML_IMPORT_PATH})
 # ImtCore QML modules (imtgui, imtcontrols, ...) and the Acf style module for Qt Creator navigation
 list(APPEND QML_IMPORT_DIRS "${IMTCOREDIR}/Qml")
@@ -72,21 +36,13 @@ if(WEB_COMPILE)
 	set(appicon "../Icons/AgentinoIcon.svg")
 	set(dataroot "/Agentino/Views/")
 	set(startqml "${PROJECT_SOURCE_DIR}/../Qml/AgentinoWeb.qml")
+	set(jqmltranslationdirs "${PROJECT_SOURCE_DIR}/../../../Impl/AgentinoLoc/Translations")
 
 	list(APPEND envvar "IMTCOREDIR=${IMTCOREDIR}")
 	list(APPEND envvar "IMTCOREDIR_BUILD=${IMTCOREDIR_BUILD}")
 	list(APPEND envvar "BUILD_FOLDER=${AGENTINODIR_BUILD}")
 
-	jq_compile_web(
-		"${webdirs}"
-		"${buildwebdir}"
-		"${resname}"
-		"${inputjs}"
-		"${appicon}"
-		"${dataroot}"
-		"${startqml}"
-		"${envvar}"
-	)
+	jq_compile_web()
 
 	# Agent
 	set(resname "agent")
@@ -94,15 +50,6 @@ if(WEB_COMPILE)
 	set(startqml "${PROJECT_SOURCE_DIR}/../Qml/AgentWeb.qml")
 	set(buildwebdir ${AGENTINODIR_BUILD}/AuxInclude/Web/Agent)
 
-	jq_compile_web(
-		"${webdirs}"
-		"${buildwebdir}"
-		"${resname}"
-		"${inputjs}"
-		"${appicon}"
-		"${dataroot}"
-		"${startqml}"
-		"${envvar}"
-	)
+	jq_compile_web()
 endif()
 
