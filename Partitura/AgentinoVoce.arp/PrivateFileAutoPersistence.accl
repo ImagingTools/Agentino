@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Acf>
+    <AcfHeader>
+        <VersionInfos>
+            <Version Id="0" Number="6556" Description="ACF"/>
+            <Version Id="1" Number="2449" Description="ACF-Solutions"/>
+            <Version Id="1023" Number="396034" Description="Qt Framework"/>
+        </VersionInfos>
+    </AcfHeader>
+    <PositionMap>
+        <Element ComponentName="AutoPersistence" X="550" Y="75" Note=""/>
+        <Element ComponentName="FileLoader" X="375" Y="200" Note=""/>
+        <Element ComponentName="FilePath" X="725" Y="200" Note=""/>
+        <Element ComponentName="SystemLocation" X="725" Y="325" Note=""/>
+        <Element ComponentName="XmlSerializer" X="375" Y="325" Note=""/>
+    </PositionMap>
+    <EmbeddedRegistries/>
+</Acf>
