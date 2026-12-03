@@ -230,6 +230,7 @@
         <Component ExportedId="ServerConnectionInterface" ComponentId="Server/ServerConnectionInterface"/>
         <Component ExportedId="TracingConfiguration" ComponentId="LoggingParams/TracingConfiguration"/>
         <Component ExportedId="VersionRepository" ComponentId="VersionRepository/Settings"/>
+        <Component ExportedId="VersionRepositoryConnection" ComponentId="VersionRepository/Connection"/>
         <Component ExportedId="VersionRepositoryLogin" ComponentId="VersionRepository/Login"/>
         <Component ExportedId="VersionRepositoryPassword" ComponentId="VersionRepository/Password"/>
         <Component ExportedId="VersionRepositoryServer" ComponentId="VersionRepository/Server"/>
