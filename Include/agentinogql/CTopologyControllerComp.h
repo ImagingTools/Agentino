@@ -144,6 +144,19 @@ private:
 	bool IsTopologyViewRemoved(const QByteArray& viewId) const;
 
 	/**
+		Get the shapes of the links of the view changed by the user. An empty view ID stands for the
+		default view, whose shapes are kept in a service element of the topology collection (it is not
+		a user-defined view and is not listed among them).
+	*/
+	agentinodata::CTopologyView::LinkShapes GetLinkShapes(const QByteArray& viewId) const;
+
+	/**
+		Set the shapes of the links of the default view (see GetLinkShapes). The shapes of a user-defined
+		view are stored with the view.
+	*/
+	bool SetDefaultViewLinkShapes(const agentinodata::CTopologyView::LinkShapes& linkShapes) const;
+
+	/**
 		Get the view the group belongs to. Empty for the default view (grouping by agents).
 	*/
 	QByteArray FindGroupViewId(const QByteArray& groupId) const;

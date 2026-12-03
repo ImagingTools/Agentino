@@ -47,6 +47,18 @@ type TopologyNodeInfo {
 	name: String
 }
 
+# Shape of a link changed by the user on the scheme of a view (links not listed are routed automatically).
+# The link leaves the node fromId across its side startSide and enters the node toId across its side endSide
+# ("left", "right", "top", "bottom"). The link is a chain of horizontal and vertical segments in turn;
+# coordinates are the positions of its inner segments (x of a vertical, y of a horizontal segment).
+type LinkShape {
+	fromId: ID!
+	toId: ID!
+	startSide: String
+	endSide: String
+	coordinates: [Double]
+}
+
 type Topology {
 	services: [Service]
 	# Services that are not in the requested user-defined view (they can be added to it); empty for the default view
@@ -54,6 +66,8 @@ type Topology {
 	# The same services as availableServices with all data of a node (status, links, ...): the client adds
 	# them to its local draft of the view and shows them before the view is saved
 	availableServiceNodes: [Service]
+	# Shapes of the links of the view changed by the user
+	linkShapes: [LinkShape]
 }
 
 # Views are different ways to group the topology nodes. The default view (empty view ID) groups
@@ -79,6 +93,15 @@ input TopologyGroupInput {
 	memberIds: [ID]
 }
 
+# See LinkShape
+input LinkShapeInput {
+	fromId: ID!
+	toId: ID!
+	startSide: String
+	endSide: String
+	coordinates: [Double]
+}
+
 # The client edits a view locally (draft) and saves its whole state with one SaveTopology.
 input SaveTopologyInput {
 	viewId: ID
@@ -91,6 +114,9 @@ input SaveTopologyInput {
 	# Services shown in the user-defined view (optional; ignored for the default view). If given,
 	# they replace the services of the view.
 	nodeIds: [ID]
+	# Shapes of the links of the view changed by the user (optional). If given, they replace the shapes
+	# stored for the view; not given: the stored shapes are kept (e.g. the agent, which stores none).
+	linkShapes: [LinkShapeInput]
 }
 
 type SaveTopologyResponse {

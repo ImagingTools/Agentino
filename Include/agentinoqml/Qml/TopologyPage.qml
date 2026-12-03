@@ -359,6 +359,8 @@ ViewBase {
 		}
 
 		levelScheme.objectsModel = nodesModel
+		// A copy: the scheme changes its shapes while a link is dragged, the draft is changed by setLinkShape().
+		levelScheme.linkShapes = viewModel.copyLinkShapes(state ? state.linkShapes : {})
 		levelScheme.extraLinks = topologyPage.computeLevelLinks(levelScheme.groupId)
 		levelScheme.linkHints = topologyPage.computeLinkHints(levelScheme.groupId)
 		levelScheme.setSelection(previousNodeIds, levelScheme.findModelIndex(previousNodeId))
@@ -1773,6 +1775,15 @@ ViewBase {
 			// The new positions go to the draft (saved with Save).
 			onObjectMoveFinished: {
 				topologyPage.storeLevelLayout(levelScheme)
+			}
+
+			// The shapes of the links are stored by the server only (the agent app has no views and stores none).
+			linkShapesEditable: topologyPage.topologyViewModel ? topologyPage.topologyViewModel.viewsSupported : false
+
+			// The shape of a link changed by a drag (or reset by a double click) goes to the draft (saved with Save).
+			onLinkShapeChanged: {
+				let shape = levelScheme.linkShapes ? levelScheme.linkShapes[levelScheme.linkShapeKey(fromId, toId)] : null
+				topologyPage.topologyViewModel.setLinkShape(fromId, toId, shape ? shape : null)
 			}
 
 			// "Add to group" by drag and drop: a tile released over a blinking group is moved into it.
