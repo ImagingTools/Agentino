@@ -27,10 +27,6 @@ if(DEFINED WEB_COMPILE AND WEB_COMPILE)
 	add_compile_definitions(WEB_COMPILE)
 endif()
 
-if(DEFINED USE_NEW_WEB AND USE_NEW_WEB)
-	add_compile_definitions(AGENTINO_USE_NEW_WEB)
-endif()
-
 set(DEPLOY_QT_QML_DIRS "${IMTCOREDIR}/Qml")
 deploy_qt(TARGET ${PROJECT_NAME})
 

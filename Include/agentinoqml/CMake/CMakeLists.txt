@@ -59,59 +59,50 @@ if(WEB_COMPILE)
 	add_compile_definitions(WEB_COMPILE)
 	set(resname "agentino")
 
-	if(NOT USE_NEW_WEB)
-		jqml_compile_web2(
-			"${webdirs}"
-			"${buildwebdir}"
-			"${resname}"
-			"${sdldependency}"
-		)
-	else()
-		# jq_compile_web makes the web bundle depend on ${sdldependency}. Without it the bundle depends only on
-		# the start QML file and agentino.json, so changed Agentino QML files, SDL schemas and translations
-		# were not compiled into the web interface (e.g. a new table column of UpdatePage.qml never showed up).
-		file(GLOB sdldependency CONFIGURE_DEPENDS
-			"${PROJECT_SOURCE_DIR}/../Qml/*.qml"
-			"${PROJECT_SOURCE_DIR}/../../../Sdl/agentino/1.0/*.sdl"
-			"${PROJECT_SOURCE_DIR}/../../../Impl/AgentinoLoc/Translations/*.ts")
+	# jq_compile_web makes the web bundle depend on ${sdldependency}. Without it the bundle depends only on
+	# the start QML file and agentino.json, so changed Agentino QML files, SDL schemas and translations
+	# were not compiled into the web interface (e.g. a new table column of UpdatePage.qml never showed up).
+	file(GLOB sdldependency CONFIGURE_DEPENDS
+		"${PROJECT_SOURCE_DIR}/../Qml/*.qml"
+		"${PROJECT_SOURCE_DIR}/../../../Sdl/agentino/1.0/*.sdl"
+		"${PROJECT_SOURCE_DIR}/../../../Impl/AgentinoLoc/Translations/*.ts")
 
-		# Server
-		set(inputjs "${PROJECT_SOURCE_DIR}/../agentino.json")
-		set(appicon "../Icons/AgentinoIcon.svg")
-		set(dataroot "/Agentino/Views/")
-		set(startqml "${PROJECT_SOURCE_DIR}/../Qml/AgentinoWeb.qml")
+	# Server
+	set(inputjs "${PROJECT_SOURCE_DIR}/../agentino.json")
+	set(appicon "../Icons/AgentinoIcon.svg")
+	set(dataroot "/Agentino/Views/")
+	set(startqml "${PROJECT_SOURCE_DIR}/../Qml/AgentinoWeb.qml")
 
-		list(APPEND envvar "IMTCOREDIR=${IMTCOREDIR}")
-		list(APPEND envvar "IMTCOREDIR_BUILD=${IMTCOREDIR_BUILD}")
-		list(APPEND envvar "BUILD_FOLDER=${AGENTINODIR_BUILD}")
+	list(APPEND envvar "IMTCOREDIR=${IMTCOREDIR}")
+	list(APPEND envvar "IMTCOREDIR_BUILD=${IMTCOREDIR_BUILD}")
+	list(APPEND envvar "BUILD_FOLDER=${AGENTINODIR_BUILD}")
 
-		jq_compile_web(
-			"${webdirs}"
-			"${buildwebdir}"
-			"${resname}"
-			"${inputjs}"
-			"${appicon}"
-			"${dataroot}"
-			"${startqml}"
-			"${envvar}"
-		)
+	jq_compile_web(
+		"${webdirs}"
+		"${buildwebdir}"
+		"${resname}"
+		"${inputjs}"
+		"${appicon}"
+		"${dataroot}"
+		"${startqml}"
+		"${envvar}"
+	)
 
-		# Agent
-		set(resname "agent")
-		set(dataroot "/Agent/Views/")
-		set(startqml "${PROJECT_SOURCE_DIR}/../Qml/AgentWeb.qml")
-		set(buildwebdir ${AGENTINODIR_BUILD}/AuxInclude/Web/Agent)
+	# Agent
+	set(resname "agent")
+	set(dataroot "/Agent/Views/")
+	set(startqml "${PROJECT_SOURCE_DIR}/../Qml/AgentWeb.qml")
+	set(buildwebdir ${AGENTINODIR_BUILD}/AuxInclude/Web/Agent)
 
-		jq_compile_web(
-			"${webdirs}"
-			"${buildwebdir}"
-			"${resname}"
-			"${inputjs}"
-			"${appicon}"
-			"${dataroot}"
-			"${startqml}"
-			"${envvar}"
-		)
-	endif()
+	jq_compile_web(
+		"${webdirs}"
+		"${buildwebdir}"
+		"${resname}"
+		"${inputjs}"
+		"${appicon}"
+		"${dataroot}"
+		"${startqml}"
+		"${envvar}"
+	)
 endif()
 
