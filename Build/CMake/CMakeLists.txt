@@ -7,6 +7,9 @@ option(WEB_COMPILE "Build whith web compatibility" ON)
 option(USE_NEW_WEB "Use new web compilation (jq_compile_web)" ON)
 option(BUILD_TESTING "Configures projects for testing" ON)
 
+set(JQML_WEB_ALL_VERSIONS "ON")
+set(JQML_VERSION "v4")
+
 if(NOT DEFINED AGENTINODIR)
 	get_filename_component(AGENTINODIR "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 endif()

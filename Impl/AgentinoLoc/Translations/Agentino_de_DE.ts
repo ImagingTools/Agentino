@@ -1603,19 +1603,7 @@
     </message>
 </context>
 <context>
-    <name>ServiceVersionInfoDialog</name>
-    <message>
-        <source>Version %1</source>
-        <translation>Version %1</translation>
-    </message>
-    <message>
-        <source>Version</source>
-        <translation>Version</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>Schließen</translation>
-    </message>
+    <name>ServiceVersionInfoView</name>
     <message>
         <source>Agents</source>
         <translation>Agenten</translation>
@@ -1631,6 +1619,10 @@
     <message>
         <source>Version information</source>
         <translation>Versionsinformationen</translation>
+    </message>
+    <message>
+        <source>Unable to read the information of the version</source>
+        <translation>Die Versionsinformationen können nicht gelesen werden</translation>
     </message>
 </context>
 <context>

@@ -12,7 +12,8 @@ import agentinoUpdatesSdl 1.0
 // The panel on the left filters the table by the operating system family of the agents
 // (Windows / Linux / macOS / Other).
 // "Latest version" and "Auto-update" are not provided by the server yet, so the columns stay empty.
-// A double click on a service opens the versions page of the service (ServiceVersionsView.qml) in a new tab.
+// A double click on a service opens the versions page of the service (ServiceVersionsView.qml) in a new tab;
+// a double click on a version there opens the tab of the version (ServiceVersionInfoView.qml).
 ViewBase {
 	id: updatePage
 
@@ -129,6 +130,11 @@ ViewBase {
 		if (updatePage.documentManager){
 			updatePage.documentManager.registerDocumentView("ServiceVersions", serviceVersionsViewComp)
 			updatePage.documentManager.registerDocumentDataController("ServiceVersions", serviceVersionsDataControllerComp)
+
+			// The tab of a version, opened by a double click on a row of a versions page (the document ID is
+			// the ID of the version).
+			updatePage.documentManager.registerDocumentView("ServiceVersionInfo", serviceVersionInfoViewComp)
+			updatePage.documentManager.registerDocumentDataController("ServiceVersionInfo", serviceVersionsDataControllerComp)
 		}
 
 		collectionTableStyle.apply(servicesTable)
@@ -142,7 +148,13 @@ ViewBase {
 		ServiceVersionsView {}
 	}
 
-	// The versions page edits nothing: an empty model is enough for the document service.
+	Component {
+		id: serviceVersionInfoViewComp
+
+		ServiceVersionInfoView {}
+	}
+
+	// The versions page and the tab of a version edit nothing: an empty model is enough for the document service.
 	Component {
 		id: serviceVersionsDataControllerComp
 

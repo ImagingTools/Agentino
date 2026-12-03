@@ -3460,19 +3460,7 @@
     </message>
 </context>
 <context>
-    <name>ServiceVersionInfoDialog</name>
-    <message>
-        <source>Version %1</source>
-        <translation>バージョン %1</translation>
-    </message>
-    <message>
-        <source>Version</source>
-        <translation>バージョン</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>閉じる</translation>
-    </message>
+    <name>ServiceVersionInfoView</name>
     <message>
         <source>Agents</source>
         <translation>エージェント</translation>
@@ -3488,6 +3476,10 @@
     <message>
         <source>Version information</source>
         <translation>バージョン情報</translation>
+    </message>
+    <message>
+        <source>Unable to read the information of the version</source>
+        <translation>バージョン情報を読み取れません</translation>
     </message>
 </context>
 <context>

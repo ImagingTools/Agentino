@@ -172,8 +172,9 @@ The main window consists of:
     `version.info` of its archive: the version, the release date, the
     compatibility with the data of the previous versions, the last
     compatible version and the problems of the file. A double click on a
-    row opens the window of the version, a little smaller than the window
-    of the application: the agents and all the information from
+    row opens the version in a new tab (e.g. *Puma 1.0.0.513*; the tab of a
+    version already open is shown again, its data are requested again
+    each time it is shown): the agents and all the information from
     `version.info` — besides the above also the services the version
     depends on ("Depends on"), the services depending on it ("Used by")
     and the summary of the changes ("Changes") — under larger titles,

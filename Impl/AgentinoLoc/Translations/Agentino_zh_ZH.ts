@@ -3460,19 +3460,7 @@
     </message>
 </context>
 <context>
-    <name>ServiceVersionInfoDialog</name>
-    <message>
-        <source>Version %1</source>
-        <translation>版本 %1</translation>
-    </message>
-    <message>
-        <source>Version</source>
-        <translation>版本</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>关闭</translation>
-    </message>
+    <name>ServiceVersionInfoView</name>
     <message>
         <source>Agents</source>
         <translation>代理</translation>
@@ -3488,6 +3476,10 @@
     <message>
         <source>Version information</source>
         <translation>版本信息</translation>
+    </message>
+    <message>
+        <source>Unable to read the information of the version</source>
+        <translation>无法读取版本信息</translation>
     </message>
 </context>
 <context>

@@ -8,7 +8,7 @@ import imtcontrols 1.0
 // of the version from the file version.info of its archive (GetServiceVersionManifest, shown grouped by
 // ServiceVersionManifestView). Many agents take half of the height of the panel at most, their list scrolls;
 // the information of the version scrolls as well. The panel leaves out the dependencies ("Depends on", "Used
-// by") and the changes: the window of a version (ServiceVersionInfoDialog, a double click on a row) shows the
+// by") and the changes: the tab of a version (ServiceVersionInfoView, a double click on a row) shows the
 // data of this panel with them.
 Rectangle {
 	id: infoPanel
@@ -195,7 +195,7 @@ Rectangle {
 					loading: infoPanel.manifestLoading
 					errorText: infoPanel.manifestError
 
-					// The window of the version (a double click on a row) shows them.
+					// The tab of the version (a double click on a row) shows them.
 					showDependencies: false
 					showChanges: false
 				}

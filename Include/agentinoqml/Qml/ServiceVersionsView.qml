@@ -7,6 +7,8 @@ import imtguigql 1.0
 import imtcolgui 1.0
 import imtbaseImtCollectionSdl 1.0
 import agentinoUpdatesSdl 1.0
+import imtdocgui 1.0
+import "ServiceVersionInfo.js" as VersionInfo
 
 // Versions page of a service type, opened in its own tab by a double click on the "Update" page
 // (document type "ServiceVersions" of the "Update" document service, see UpdatePage.qml).
@@ -123,15 +125,13 @@ ViewBase {
 		serviceVersionsView.loadVersionManifest(versionId)
 	}
 
-	// A double click on a row opens the window of the version: the data of the panel (the first click has
-	// selected the row; a row not shown by the panel is loaded into it).
-	function openVersionInfoDialog(versionId, index){
-		if (versionId === ""){
+	// A double click on a row opens the tab of the version (ServiceVersionInfoView, document type
+	// "ServiceVersionInfo" of the "Update" document service registered by UpdatePage; the document ID is the ID
+	// of the version), named "<service type> <version>". The tab of a version already open is shown again.
+	function openVersionInfoTab(versionId, index){
+		let documentManager = MainDocumentService.getDocumentService("Update")
+		if (versionId === "" || !documentManager){
 			return
-		}
-
-		if (versionInfoPanel.versionId !== versionId){
-			serviceVersionsView.loadVersionInfo(versionId)
 		}
 
 		let versionName = ""
@@ -140,37 +140,17 @@ ViewBase {
 			versionName = String(elements.getData("version", index))
 		}
 
-		ModalDialogManager.openDialog(versionInfoDialogComp, {
-			"versionName": versionName,
-			"infoPanel": versionInfoPanel
-		})
-	}
-
-	// The names of the agents from the meta info of the version (parameter "Agents": a JSON array).
-	function setAgentsFromMetaInfo(metaInfoData){
-		let names = []
-		let params = metaInfoData ? metaInfoData.m_infoParams : null
-		let count = params && params.count !== undefined ? params.count : 0
-		for (let i = 0; i < count; ++i){
-			let param = params.get(i).item
-			if (!param || String(param.m_id) !== "Agents"){
-				continue
-			}
-
-			try {
-				let parsed = JSON.parse(String(param.m_data))
-				if (Array.isArray(parsed)){
-					for (let j = 0; j < parsed.length; ++j){
-						names.push(String(parsed[j]))
-					}
-				}
-			}
-			catch (error){
-				console.warn("Unable to read the agents of the version:", error.message)
-			}
+		let name = versionName !== "" ? versionName : versionId
+		if (serviceVersionsView.serviceTypeId !== ""){
+			name = serviceVersionsView.serviceTypeId + " " + name
 		}
 
-		versionInfoPanel.agentNames = names
+		documentManager.openDocument(versionId, "ServiceVersionInfo", name)
+	}
+
+	// The names of the agents from the meta info of the version.
+	function setAgentsFromMetaInfo(metaInfoData){
+		versionInfoPanel.agentNames = VersionInfo.getAgentNames(metaInfoData)
 		versionInfoPanel.agentsLoading = false
 	}
 
@@ -184,46 +164,6 @@ ViewBase {
 		manifestRequestSender.requestedVersionId = versionId
 		serviceVersionsView.manifestInput.m_versionId = versionId
 		manifestRequestSender.send(serviceVersionsView.manifestInput)
-	}
-
-	// The SDL object of the answer as a plain object for the panel (ServiceVersionInfoPanel.manifest).
-	function createManifest(manifestObject){
-		let toReferences = function(model){
-			let references = []
-			let count = model && model.count !== undefined ? model.count : 0
-			for (let i = 0; i < count; ++i){
-				let item = model.get(i).item
-				if (item && item.m_service){
-					references.push({"service": String(item.m_service), "version": item.m_version ? String(item.m_version) : ""})
-				}
-			}
-
-			return references
-		}
-
-		let toStrings = function(list){
-			let result = []
-			if (list){
-				for (let i = 0; i < list.length; ++i){
-					result.push(String(list[i]))
-				}
-			}
-
-			return result
-		}
-
-		return {
-			"archiveName": manifestObject.m_archiveName ? String(manifestObject.m_archiveName) : "",
-			"fileName": manifestObject.m_fileName ? String(manifestObject.m_fileName) : "",
-			"version": manifestObject.m_version ? String(manifestObject.m_version) : "",
-			"releaseDate": manifestObject.m_releaseDate ? String(manifestObject.m_releaseDate) : "",
-			"dataCompatible": manifestObject.m_dataCompatible ? String(manifestObject.m_dataCompatible) : "",
-			"lastCompatibleVersion": manifestObject.m_lastCompatibleVersion ? String(manifestObject.m_lastCompatibleVersion) : "",
-			"dependencies": toReferences(manifestObject.hasDependencies() ? manifestObject.m_dependencies : null),
-			"dependents": toReferences(manifestObject.hasDependents() ? manifestObject.m_dependents : null),
-			"changes": toStrings(manifestObject.m_changes),
-			"warnings": toStrings(manifestObject.m_warnings)
-		}
 	}
 
 	// Versions of the selected rows, e.g. ["1.0.0.513"]
@@ -740,12 +680,6 @@ ViewBase {
 	property InstallServiceVersionInput installVersionInput: InstallServiceVersionInput {}
 
 	Component {
-		id: versionInfoDialogComp
-
-		ServiceVersionInfoDialog {}
-	}
-
-	Component {
 		id: installDialogComp
 
 		InstallServiceVersionDialog {
@@ -829,10 +763,10 @@ ViewBase {
 			serviceVersionsView.updateMetaInfo()
 		}
 
-		// A double click on a row (CollectionView calls onEdit; the page has no "Edit" command): the window of
+		// A double click on a row (CollectionView calls onEdit; the page has no "Edit" command): the tab of
 		// the version.
 		function onEdit(id, index){
-			serviceVersionsView.openVersionInfoDialog(id ? String(id) : "", index)
+			serviceVersionsView.openVersionInfoTab(id ? String(id) : "", index)
 		}
 	}
 
@@ -876,7 +810,7 @@ ViewBase {
 						return
 					}
 
-					versionInfoPanel.manifest = serviceVersionsView.createManifest(manifestPayload)
+					versionInfoPanel.manifest = VersionInfo.createManifest(manifestPayload)
 					versionInfoPanel.manifestLoading = false
 				}
 			}
