@@ -39,6 +39,9 @@ list(APPEND webdirs ${buildwebdir}/src/agentinoConnectionTokensSdl)
 list(APPEND webdirs ${AUX_INCLUDE_DIR}/agentinosdl/SDL/1.0/QML/agentinoUpdatesSdl)
 list(APPEND webdirs ${buildwebdir}/src/agentinoUpdatesSdl)
 
+list(APPEND webdirs ${AUX_INCLUDE_DIR}/agentinosdl/SDL/1.0/QML/agentinoVersionRepositorySdl)
+list(APPEND webdirs ${buildwebdir}/src/agentinoVersionRepositorySdl)
+
 # Translations
 list(APPEND webdirs ${PROJECT_SOURCE_DIR}/../../../Impl/AgentinoLoc/Translations)
 list(APPEND webdirs ${buildwebdir}/Resources/Translations)
