@@ -286,7 +286,8 @@ sdl::V1_0::agentino::CServiceVersionFolder CServiceUpdateControllerComp::OnSetSe
 		return payload;
 	}
 
-	// The model is stored by its auto persistence on the change.
+	// The model is stored by its auto persistence on the change. ServiceVersionUpdates observes it: the new
+	// folder is looked into at once, the versions found in it are not new.
 	m_serviceVersionFoldersCompPtr->SetServiceFolder(serviceTypeId, operatingSystem, path);
 
 	payload.serviceTypeId = serviceTypeId;
@@ -294,6 +295,75 @@ sdl::V1_0::agentino::CServiceVersionFolder CServiceUpdateControllerComp::OnSetSe
 	payload.path = QDir::toNativeSeparators(path);
 
 	return payload;
+}
+
+
+sdl::V1_0::agentino::CServiceVersionUpdateList CServiceUpdateControllerComp::OnServiceVersionUpdatesList(
+			const sdl::V1_0::agentino::CServiceVersionUpdatesListGqlRequest& serviceVersionUpdatesListRequest,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& /*errorMessage*/) const
+{
+	const sdl::V1_0::agentino::ServiceVersionUpdatesListRequestArguments arguments = serviceVersionUpdatesListRequest.GetRequestedArguments();
+
+	QByteArray serviceTypeId;
+	QString operatingSystem;
+	if (arguments.input.has_value()){
+		if (arguments.input->serviceTypeId.has_value()){
+			serviceTypeId = *arguments.input->serviceTypeId;
+		}
+		if (arguments.input->operatingSystem.has_value()){
+			operatingSystem = arguments.input->operatingSystem->trimmed();
+		}
+	}
+
+	// Without the component there are no new versions: the pages show no indication.
+	return GetServiceVersionUpdateList(serviceTypeId, operatingSystem);
+}
+
+
+sdl::V1_0::agentino::CServiceVersionUpdateList CServiceUpdateControllerComp::OnSetServiceVersionUpdatesViewed(
+			const sdl::V1_0::agentino::CSetServiceVersionUpdatesViewedGqlRequest& setServiceVersionUpdatesViewedRequest,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& errorMessage) const
+{
+	if (!m_serviceVersionUpdatesCompPtr.IsValid()){
+		errorMessage = QStringLiteral("Unable to set the new versions of the service seen. Error: Component reference 'ServiceVersionUpdates' was not set");
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return sdl::V1_0::agentino::CServiceVersionUpdateList();
+	}
+
+	const sdl::V1_0::agentino::SetServiceVersionUpdatesViewedRequestArguments arguments = setServiceVersionUpdatesViewedRequest.GetRequestedArguments();
+
+	QByteArray serviceTypeId;
+	QString operatingSystem;
+	int viewScopes = 0;
+	if (arguments.input.has_value()){
+		if (arguments.input->serviceTypeId.has_value()){
+			serviceTypeId = *arguments.input->serviceTypeId;
+		}
+		if (arguments.input->operatingSystem.has_value()){
+			operatingSystem = arguments.input->operatingSystem->trimmed();
+		}
+		if (arguments.input->servicePage.has_value() && *arguments.input->servicePage){
+			viewScopes |= agentinodata::IServiceVersionUpdates::VS_SERVICE_PAGE;
+		}
+		if (arguments.input->addDialog.has_value() && *arguments.input->addDialog){
+			viewScopes |= agentinodata::IServiceVersionUpdates::VS_ADD_DIALOG;
+		}
+	}
+
+	if (serviceTypeId.isEmpty()){
+		errorMessage = QStringLiteral("Unable to set the new versions of the service seen. Error: The service type is not set");
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return sdl::V1_0::agentino::CServiceVersionUpdateList();
+	}
+
+	// The state is stored by its auto persistence on the change.
+	m_serviceVersionUpdatesCompPtr->SetUpdatesViewed(serviceTypeId, operatingSystem, viewScopes);
+
+	return GetServiceVersionUpdateList();
 }
 
 
@@ -1045,6 +1115,43 @@ QString CServiceUpdateControllerComp::GetFileCommandId() const
 	}
 
 	return commandId;
+}
+
+
+sdl::V1_0::agentino::CServiceVersionUpdateList CServiceUpdateControllerComp::GetServiceVersionUpdateList(
+			const QByteArray& serviceTypeId,
+			const QString& operatingSystem) const
+{
+	QList<sdl::V1_0::agentino::CServiceVersionUpdate> items;
+
+	if (m_serviceVersionUpdatesCompPtr.IsValid()){
+		const QList<agentinodata::IServiceVersionUpdates::ServiceUpdate> updates = m_serviceVersionUpdatesCompPtr->GetServiceUpdates();
+		for (const agentinodata::IServiceVersionUpdates::ServiceUpdate& update : updates){
+			if (!serviceTypeId.isEmpty() && update.serviceTypeId != serviceTypeId){
+				continue;
+			}
+
+			if (!operatingSystem.isEmpty() && update.operatingSystem != operatingSystem){
+				continue;
+			}
+
+			sdl::V1_0::agentino::CServiceVersionUpdate item;
+			item.serviceTypeId = update.serviceTypeId;
+			item.operatingSystem = update.operatingSystem;
+			item.newVersions.Emplace();
+			item.newVersions->FromList(update.newVersions);
+			item.newAddDialogVersions.Emplace();
+			item.newAddDialogVersions->FromList(update.newAddDialogVersions);
+
+			items << item;
+		}
+	}
+
+	sdl::V1_0::agentino::CServiceVersionUpdateList payload;
+	payload.items.Emplace();
+	payload.items->FromList(items);
+
+	return payload;
 }
 
 

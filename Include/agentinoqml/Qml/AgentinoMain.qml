@@ -12,5 +12,8 @@ ApplicationMain{
 	authorizationServerConnected: true;
 
 	property var agentinoBackend: AgentinoBackend {}
+
+	// New versions of the services on the entry of the "Update" page in the menu
+	ServiceVersionUpdatesBadge {}
 }
 

@@ -23,6 +23,7 @@
 #include <agentinodata/CTopologyView.h>
 #include <agentinodata/CServiceVersionInfo.h>
 #include <agentinodata/CServiceVersionFolders.h>
+#include <agentinodata/CServiceVersionUpdatesComp.h>
 
 
 /**
@@ -80,6 +81,8 @@ typedef icomp::TModelCompWrap<icomp::TMakeComponentWrap<
 					agentinodata::IServiceVersionFolders,
 					iser::ISerializable,
 					istd::IChangeable>> ServiceVersionFolders;
+// A model: FileAutoPersistence stores the folders looked into and the new versions on every change.
+typedef icomp::TModelCompWrap<agentinodata::CServiceVersionUpdatesComp> ServiceVersionUpdates;
 typedef agentinodata::CConnectionTokenStoreComp ConnectionTokenStore;
 
 

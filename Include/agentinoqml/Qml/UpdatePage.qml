@@ -10,10 +10,13 @@ import agentinoUpdatesSdl 1.0
 // "Update" page (FixedItemQmlPath of UpdatePage, see Pages.acc): the service types installed on
 // the agents with the number of agents using each of them (CServiceUpdateControllerComp).
 // The panel on the left filters the table by the operating system family of the agents
-// (Windows / Linux / macOS / Other).
+// (Windows / Linux / macOS / Other, Unknown for the agents that did not report one); there is no item
+// for all of them: the first item is selected once the families are known.
 // "Latest version" and "Auto-update" are not provided by the server yet, so the columns stay empty.
 // A double click on a service opens the versions page of the service (ServiceVersionsView.qml) in a new tab;
 // a double click on a version there opens the tab of the version (ServiceVersionInfoView.qml).
+// New versions found by the server in the folders of the versions (ServiceVersionUpdatesModel) are counted on
+// the name of the service and on its operating system family until the versions page of the service is opened.
 ViewBase {
 	id: updatePage
 
@@ -22,9 +25,12 @@ ViewBase {
 
 	// Document service of the page (MultiDocPage "Update"): the versions pages are its documents.
 	property var documentManager: MainDocumentService.getDocumentService("Update")
-	// Selected item of the operating system panel: "all", "unknown" (agents that did not report
-	// their operating system) or "os:" + the operating system family.
-	property string selectedOsKey: "all"
+	// Selected item of the operating system panel: "os:" + the operating system family or "unknown" (agents
+	// that did not report their operating system). Empty until the families are known: no services are
+	// requested. "all" (the services of all the agents, no item in the panel) when there is no item at all.
+	property string selectedOsKey: ""
+	// Operating system family of the selected item; empty for "Unknown" (the services of all families)
+	readonly property string selectedOperatingSystem: selectedOsKey.indexOf("os:") === 0 ? selectedOsKey.substring(3) : ""
 	// Items: {key, name, icon}
 	property ListModel operatingSystemsModel: ListModel {}
 
@@ -47,9 +53,8 @@ ViewBase {
 
 	function setOperatingSystems(names, hasUnknown){
 		updatePage.operatingSystemsModel.clear()
-		updatePage.operatingSystemsModel.append({"key": "all", "name": qsTr("All"), "icon": "Icons/Agents"})
 
-		let selectionFound = updatePage.selectedOsKey === "all"
+		let selectionFound = false
 		for (let i = 0; i < names.length; ++i){
 			let key = "os:" + names[i]
 			// Families come from the server: "Windows", "Linux", "macOS" are names, "Other" is translated.
@@ -67,13 +72,20 @@ ViewBase {
 			}
 		}
 
-		// No agent of the selected operating system is left.
+		// Nothing selected yet, or no agent of the selected operating system is left: the first item
+		// (no agent at all: the services of all the agents - there are none).
 		if (!selectionFound){
-			updatePage.selectOperatingSystem("all")
+			updatePage.selectOperatingSystem(updatePage.operatingSystemsModel.count > 0
+											 ? updatePage.operatingSystemsModel.get(0).key : "all")
 		}
 	}
 
 	function loadServices(){
+		// The operating systems are not known yet: the services are requested once the first one is selected.
+		if (updatePage.selectedOsKey === ""){
+			return
+		}
+
 		if (updatePage.loading){
 			updatePage.reloadPending = true
 			return
@@ -104,8 +116,8 @@ ViewBase {
 
 	// Opens the versions page of the service of the table row for the selected operating system family:
 	// versions differ by it. The document ID is "<family>/<service type ID>" (ServiceVersionsView parses it),
-	// so every family of a service has its own tab; the family is empty for "All" and "Unknown" -
-	// the page then lists the versions of every family.
+	// so every family of a service has its own tab; the family is empty for "Unknown" - the page then
+	// lists the versions of every family.
 	function openServiceVersions(index){
 		if (!updatePage.documentManager || !servicesTable.elements || index < 0){
 			return
@@ -124,6 +136,10 @@ ViewBase {
 		}
 
 		updatePage.documentManager.openDocument(operatingSystem + "/" + item.m_id, "ServiceVersions", name)
+
+		// The new versions of the service are seen: for its family, or for all of them from "Unknown"
+		// (the page then lists the versions of every family).
+		versionUpdates.setViewed(String(item.m_id), operatingSystem, true, false)
 	}
 
 	Component.onCompleted: {
@@ -138,8 +154,8 @@ ViewBase {
 		}
 
 		collectionTableStyle.apply(servicesTable)
+		// The services are requested once the first operating system is selected (setOperatingSystems).
 		updatePage.loadOperatingSystems()
-		updatePage.loadServices()
 	}
 
 	Component {
@@ -171,6 +187,11 @@ ViewBase {
 
 	AgentinoCollectionTableStyle {
 		id: collectionTableStyle
+	}
+
+	// New versions of the services found in the folders of their versions
+	ServiceVersionUpdatesModel {
+		id: versionUpdates
 	}
 
 	// Operating systems of the agents: styled as the page list of MultiPageView (General / Services /
@@ -244,15 +265,17 @@ ViewBase {
 						model: updatePage.operatingSystemsModel
 
 						delegate: SidePanelItem {
-							objectName: model.key === "all" ? "UpdateOperatingSystemAllButton"
-									  : model.key === "unknown" ? "UpdateOperatingSystemUnknownButton"
-									  : "UpdateOperatingSystemButton"
+							objectName: model.key === "unknown" ? "UpdateOperatingSystemUnknownButton" : "UpdateOperatingSystemButton"
 
 							width: operatingSystemsColumn.width
 
 							text: model.name
 							icon: model.icon
 							selected: model.key === updatePage.selectedOsKey
+							// The new versions of the services of the family not seen yet
+							badge: versionUpdates.revision >= 0 && model.key.indexOf("os:") === 0
+								   ? versionUpdates.formatCount(versionUpdates.getNewVersionCount("", model.key.substring(3))) : ""
+							badgeAccent: true
 
 							onClicked: {
 								updatePage.selectOperatingSystem(model.key)
@@ -342,6 +365,72 @@ ViewBase {
 		}
 	}
 
+	// "Name" cell: the name, then the number of the new versions of the service not seen yet in an accent pill
+	// (for the selected family; for all of them under "Unknown").
+	Component {
+		id: nameCellComp
+
+		TableCellDelegateBase {
+			id: nameCell
+
+			// ID of the service type of the row
+			property string serviceTypeId: ""
+			readonly property int newVersionCount: versionUpdates.revision >= 0 && nameCell.serviceTypeId !== ""
+												   ? versionUpdates.getNewVersionCount(nameCell.serviceTypeId, updatePage.selectedOperatingSystem) : 0
+			readonly property real textLeftMargin: nameCell.rowDelegate ? nameCell.rowDelegate.textLeftMargin : 0
+			readonly property real textRightMargin: nameCell.rowDelegate ? nameCell.rowDelegate.textRightMargin : 0
+
+			onReused: {
+				nameText.text = nameCell.getValue()
+
+				let dataModel = nameCell.rowDelegate ? nameCell.rowDelegate.dataModel : null
+				let item = dataModel && dataModel.item ? dataModel.item : null
+				nameCell.serviceTypeId = item && item.m_id ? String(item.m_id) : ""
+			}
+
+			TableCellText {
+				id: nameText
+
+				anchors.left: parent.left
+				anchors.leftMargin: nameCell.textLeftMargin
+				anchors.verticalCenter: parent.verticalCenter
+
+				width: Math.max(0, Math.min(implicitWidth, nameCell.width - nameCell.textLeftMargin - nameCell.textRightMargin
+											- (newVersionsMark.visible ? newVersionsMark.width + Style.marginS : 0)))
+
+				rowDelegate: nameCell.rowDelegate
+				columnIndex: nameCell.columnIndex
+			}
+
+			Rectangle {
+				id: newVersionsMark
+
+				objectName: "UpdateServiceNewVersionsMark"
+
+				anchors.left: nameText.right
+				anchors.leftMargin: Style.marginS
+				anchors.verticalCenter: parent.verticalCenter
+
+				visible: nameCell.newVersionCount > 0
+				height: Style.fontSizeXS + Style.marginXS
+				width: Math.max(height, newVersionsText.width + Style.marginS)
+				radius: height / 2
+				color: Style.imagingToolsAccentColor
+
+				Text {
+					id: newVersionsText
+
+					anchors.centerIn: parent
+
+					text: versionUpdates.formatCount(nameCell.newVersionCount)
+					color: Style.highlightedTextColor
+					font.family: Style.fontFamilyBold
+					font.pixelSize: Style.fontSizeXS
+				}
+			}
+		}
+	}
+
 	Table {
 		id: servicesTable
 
@@ -356,6 +445,7 @@ ViewBase {
 		hasSort: false
 
 		onHeadersChanged: {
+			servicesTable.setColumnContentById("name", nameCellComp)
 			servicesTable.setColumnContentById("autoUpdate", autoUpdateCellComp)
 		}
 
@@ -367,7 +457,7 @@ ViewBase {
 	Text {
 		anchors.centerIn: servicesTable
 
-		visible: !updatePage.loading && servicesTable.elementsCount === 0
+		visible: updatePage.selectedOsKey !== "" && !updatePage.loading && servicesTable.elementsCount === 0
 
 		font.pixelSize: Style.fontSizeM
 		font.family: Style.fontFamily
@@ -406,6 +496,13 @@ ViewBase {
 
 					updatePage.setOperatingSystems(names, m_hasUnknown === true)
 				}
+			}
+		}
+
+		// status -1 = error: the services of all the agents are shown until the families are known.
+		onFinished: {
+			if (status < 0 && updatePage.selectedOsKey === ""){
+				updatePage.selectOperatingSystem("all")
 			}
 		}
 	}

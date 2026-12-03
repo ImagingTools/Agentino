@@ -1485,6 +1485,10 @@
         <translation>Ordner einer Dienstversion auswählen</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>Neu</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>Ordner der Dienstversionen auswählen</translation>
     </message>

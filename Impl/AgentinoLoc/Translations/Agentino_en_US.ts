@@ -3378,6 +3378,10 @@
         <translation>Select the folder of a service version</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>New</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>Select the folder of the service versions</translation>
     </message>

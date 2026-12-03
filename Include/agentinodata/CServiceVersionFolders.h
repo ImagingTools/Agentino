@@ -4,6 +4,7 @@
 
 // Qt includes
 #include <QtCore/QMap>
+#include <QtCore/QMutex>
 #include <QtCore/QPair>
 
 // ACF includes
@@ -23,6 +24,7 @@ class CServiceVersionFolders:
 {
 public:
 	// reimplemented (agentinodata::IServiceVersionFolders)
+	virtual QList<ServiceFolder> GetServiceFolders() const override;
 	virtual QString GetServiceFolder(const QByteArray& serviceTypeId, const QString& operatingSystem) const override;
 	virtual void SetServiceFolder(const QByteArray& serviceTypeId, const QString& operatingSystem, const QString& path) override;
 
@@ -41,7 +43,16 @@ protected:
 	typedef QPair<QByteArray, QString> FolderKey;
 	typedef QMap<FolderKey, QString> Folders;
 
+	/**
+		Get a copy of the folders (the mutex is locked for the copy).
+	*/
+	Folders GetFolders() const;
+
 	Folders m_folders;
+
+	// The folders are read and changed by the request handlers of all the worker threads of the server.
+	// It is never held while the observers are notified (they store the folders - Serialize).
+	mutable QMutex m_mutex;
 };
 
 

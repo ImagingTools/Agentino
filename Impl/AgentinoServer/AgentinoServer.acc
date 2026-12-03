@@ -30,6 +30,9 @@
                             <Values>
                                 <Value>Server/AgentCollectionFileAutoPersistence</Value>
                                 <Value>Server/EnrollmentFileAutoPersistence</Value>
+                                <Value>Server/ServiceVersionCollectionFileAutoPersistence</Value>
+                                <Value>Server/ServiceVersionFoldersFileAutoPersistence</Value>
+                                <Value>Server/ServiceVersionUpdatesFileAutoPersistence</Value>
                                 <Value>Server</Value>
                                 <Value>Server/AgentCollection</Value>
                                 <Value>Server/DatabaseEngine</Value>
