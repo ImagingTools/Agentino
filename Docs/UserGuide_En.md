@@ -195,9 +195,15 @@ The main window consists of:
     holding the file counts. The file has the sections `[Version]`,
     `[Dependencies]`, `[Dependents]` and `[Changes]` with `key = value`
     lines and `#` comments; an example with a description is
-    `Docs/ServiceUpdateScripts/version.info`. **Set service folder** chooses the folder on the server the
+    `Docs/ServiceUpdateScripts/version.info`. **Set service folder** chooses the folder the
     versions of the service for the selected operating system family are
-    kept in; the server remembers it for the service and the family.
+    kept in; the server remembers it for the service and the family. The
+    folders are chosen in the version repository when its server is set on
+    the **Version repository** page of the settings, otherwise on the disk
+    of the server. The paths of the repository are compared with the letter
+    case. When the repository cannot be reached, does not accept the
+    sign-in of the server or has no such folder, the command says so; the
+    details are in the log of the server.
     **Add** is available once that folder is set: it opens the choice of a
     folder inside it (only folders are shown, going above the service folder
     is not possible); the name of the chosen folder becomes the version of
@@ -205,7 +211,9 @@ The main window consists of:
     are stored with it; a version that already exists for the family is not
     added again. **Remove** (after a
     confirmation) removes the selected versions from the list; their folders
-    on the server are kept. **Install** opens a dialog
+    are kept. **Install** installs only the versions whose folders are on
+    the disk of the server: the versions of the version repository cannot
+    be installed yet. **Install** opens a dialog
     with the approved agents to install the version on (check boxes and
     **Select all**). The **Install** button of the dialog sends the chosen
     agents the URLs of the version archives: the `*.zip` files of the
@@ -253,9 +261,11 @@ The main window consists of:
   desktop client also **Network**, and — only for users with the *Manage
   Version Repository* right — **Version repository**: the server of the
   version repository (address, HTTP and WebSocket ports) and the login and
-  password of this Agentino server's account in the repository. Changes are
-  applied with **Apply**. The server keeps the password apart from the other
-  settings, in its secrets file.
+  password of this Agentino server's account in the repository; without an
+  address the folders of the versions are chosen on the disk of the server.
+  Changes are applied with **Apply** and take effect with the next request.
+  The server keeps the password apart from the other settings, in its
+  secrets file.
 
 ## 8. Working with agents
 

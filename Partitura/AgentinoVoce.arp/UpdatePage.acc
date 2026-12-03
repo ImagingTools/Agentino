@@ -107,6 +107,9 @@
                     <AttributeInfo Id="ServiceManager" Type="Reference" ExportId="ServiceManager">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionFileSystem" Type="Reference" ExportId="ServiceVersionFileSystem">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="ServiceVersionFolders" Type="Reference" ExportId="ServiceVersionFolders">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>

@@ -19,6 +19,7 @@
 #include <agentinogql/CSynchronizedTextParamComp.h>
 #include <agentinogql/CSynchronizedServerConnectionComp.h>
 #include <agentinogql/CServiceVersionFileSystemComp.h>
+#include <agentinogql/CVersionRepositoryFileSystemComp.h>
 #include <agentinogql/CAgentCollectionControllerComp.h>
 #include <agentinogql/CAgentChangeObserverComp.h>
 #include <agentinogql/CTopologyControllerComp.h>
@@ -53,6 +54,7 @@ typedef agentinogql::CVersionRepositorySettingsControllerComp VersionRepositoryS
 typedef agentinogql::CSynchronizedTextParamComp SynchronizedTextParam;
 typedef agentinogql::CSynchronizedServerConnectionComp SynchronizedServerConnection;
 typedef agentinogql::CServiceVersionFileSystemComp ServiceVersionFileSystem;
+typedef agentinogql::CVersionRepositoryFileSystemComp VersionRepositoryFileSystem;
 typedef agentinogql::CAgentCollectionControllerComp AgentCollectionController;
 typedef icomp::TModelCompWrap<agentinogql::CAgentChangeObserverComp> AgentChangeObserver;
 typedef agentinogql::CTopologyControllerComp TopologyController;

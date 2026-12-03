@@ -52,13 +52,14 @@ type ServiceVersionItem {
 	operatingSystem: String
 	version: String
 	uploadDate: String
-	# Path of the folder of the version on the server
+	# Path of the folder of the version: in the version repository or on the disk of the server
 	path: String
 	# Number of agents having this version of the service type installed
 	installationCount: Int
 }
 
-# A version of a service type added to the server: the folder of the version, its name is the version.
+# A version of a service type added to the server: the folder of the version (in the version repository or on the disk
+# of the server), its name is the version.
 # The upload date is set by the server.
 type ServiceVersionData {
 	id: ID
@@ -86,7 +87,8 @@ type ServiceVersionListPayload {
 	notification: NotificationItem
 }
 
-# The folder on the server the versions of a service type for an operating system family are chosen in
+# The folder the versions of a service type for an operating system family are chosen in: in the version repository
+# when its server is set in the settings, otherwise on the disk of the server
 # ("Set service folder" of the versions page). "Add" chooses the versions inside it.
 type ServiceVersionFolder {
 	serviceTypeId: ID
@@ -105,7 +107,7 @@ input SetServiceVersionFolderInput {
 	serviceTypeId: ID!
 	# Operating system family (one of AgentOperatingSystemList.names)
 	operatingSystem: String!
-	# An existing folder on the server
+	# An existing folder of the version repository or of the disk of the server
 	path: String!
 }
 
@@ -218,7 +220,7 @@ type Query {
 }
 
 type Mutation {
-	# Add a version (a folder on the server) to the versions of a service type
+	# Add a version (a folder of the version repository or of the disk of the server) to the versions of a service type
 	AddServiceVersion (input: ServiceVersionDataInput): AddedNotificationPayload!
 	# Set the folder the versions of a service type for an operating system family are chosen in
 	SetServiceVersionFolder (input: SetServiceVersionFolderInput): ServiceVersionFolder!
