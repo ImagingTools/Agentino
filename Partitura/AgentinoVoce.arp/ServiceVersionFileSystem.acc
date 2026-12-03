@@ -7,12 +7,15 @@
             <Version Id="1023" Number="396034" Description="Qt Framework"/>
         </VersionInfos>
     </AcfHeader>
-    <Description>The file system the folders of the versions of the services are chosen in: the version repository when the host of its server is set in the settings, otherwise the disk of this server. The repository is asked on behalf of the account of this server there (the login and the password of the settings); the settings are read through copies that are safe in the worker threads</Description>
+    <Description>The file system the folders of the versions of the services are chosen in: the version repository when the host of its server is set in the settings, otherwise the disk of this server. The repository is asked on behalf of the account of this server there (the login and the password of the settings), its failures are told apart for the administrator; the settings are read through copies that are safe in the worker threads</Description>
     <Keywords></Keywords>
     <ElementsList>
         <Element Id="ApiClient" PackageId="ImtClientVoce" ComponentId="GraphQlApiClient">
             <Data IsEnabled="true" Flags="0">
                 <AttributeInfoMap>
+                    <AttributeInfo Id="CommunicationTimeout" Type="Real" ExportId="">
+                        <Data IsEnabled="true" Value="10"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
@@ -58,11 +61,29 @@
                 </AttributeInfoMap>
             </Data>
         </Element>
-        <Element Id="RepositoryFileSystem" PackageId="ImtClientGqlPck" ComponentId="RemoteFileSystemStructureProvider">
+        <Element Id="RemoteFileSystem" PackageId="ImtClientGqlPck" ComponentId="RemoteFileSystemStructureProvider">
             <Data IsEnabled="true" Flags="0">
                 <AttributeInfoMap>
                     <AttributeInfo Id="ApiClient" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ApiClient"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Session" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="Session"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="RepositoryFileSystem" PackageId="AgentinoGqlPck" ComponentId="VersionRepositoryFileSystem">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Client" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ApiClient"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="FileSystem" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="RemoteFileSystem"/>
                     </AttributeInfo>
                     <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                         <Data IsEnabled="false"/>

@@ -11,6 +11,7 @@
 #include <imtbase/IObjectCollection.h>
 #include <imtclientgql/IAsyncGqlClient.h>
 #include <imtcom/IServerConnectionInterface.h>
+#include <imtfile/IFileSystemStructureProvider.h>
 #include <imtrest/IHttpFileResolver.h>
 
 // Agentino includes
@@ -32,7 +33,8 @@ namespace agentinogql
 	agents, with the number of agents using each of them, and the operating system families of the
 	agents (Windows / Linux / macOS / Other) to filter them by. It also keeps the folders the versions
 	of a service type for an operating system family are chosen in ("Set service folder" of the
-	versions page, ServiceVersionFolders).
+	versions page, ServiceVersionFolders): folders of the file system of the versions, which is the
+	version repository when its server is set in the settings, otherwise the disk of this server.
 
 	New versions of the services (ServiceVersionUpdatesList, SetServiceVersionUpdatesViewed): the folders that
 	have appeared in the folders of the versions, found by ServiceVersionUpdates, which looks into the folders
@@ -42,7 +44,8 @@ namespace agentinogql
 
 	"Install" of the versions page (InstallServiceVersion): the server sends the URLs of the archives
 	of the version (the *.zip files of its folder) to the chosen agents - an UpdateServiceVersion request
-	(Services.sdl) for every service of the type of the version on each agent. The URL of an archive is
+	(Services.sdl) for every service of the type of the version on each agent. Only the versions on the
+	disk of this server are installed so. The URL of an archive is
 	<HTTP address of the server>/<FileCommandId>/<version ID>/<file name>. The agent downloads the
 	archives over HTTP into the folder of the executable of the service, then stops the service, unpacks
 	the archives there, starts it and removes the archives (agentgql::CServiceVersionInstallerComp).
@@ -79,6 +82,7 @@ public:
 		I_ASSIGN(m_enrollmentControllerCompPtr, "EnrollmentController", "Enrollment records holding the operating systems reported by the agents", false, "EnrollmentStore");
 		I_ASSIGN(m_serviceVersionFoldersCompPtr, "ServiceVersionFolders", "Folders the versions of the services are chosen in (GetServiceVersionFolder / SetServiceVersionFolder)", false, "ServiceVersionFolders");
 		I_ASSIGN(m_serviceVersionUpdatesCompPtr, "ServiceVersionUpdates", "New versions of the services found in the folders of their versions (ServiceVersionUpdatesList / SetServiceVersionUpdatesViewed)", false, "ServiceVersionUpdates");
+		I_ASSIGN(m_serviceVersionFileSystemCompPtr, "ServiceVersionFileSystem", "File system the folders of the versions are chosen in: the version repository or the disk of this server (SetServiceVersionFolder)", false, "ServiceVersionFileSystem");
 		I_ASSIGN(m_serviceVersionCollectionCompPtr, "ServiceVersionCollection", "Versions of the services uploaded to the server (InstallServiceVersion, the archives of the versions sent over HTTP)", false, "ServiceVersionCollection");
 		I_ASSIGN(m_asyncApiClientCompPtr, "AsyncApiClient", "Asynchronous API client the update requests are sent to the agents with (header 'clientid')", false, "AsyncApiClient");
 		I_ASSIGN(m_serverConnectionCompPtr, "ServerConnectionInterface", "Addresses of the server: the URLs of the archives of the versions are made of its HTTP address (without it the agents get the path of a URL only)", false, "ServerConnectionInterface");
@@ -253,6 +257,7 @@ protected:
 	I_REF(IEnrollmentController, m_enrollmentControllerCompPtr);
 	I_REF(agentinodata::IServiceVersionFolders, m_serviceVersionFoldersCompPtr);
 	I_REF(agentinodata::IServiceVersionUpdates, m_serviceVersionUpdatesCompPtr);
+	I_REF(imtfile::IFileSystemStructureProvider, m_serviceVersionFileSystemCompPtr);
 	I_REF(imtbase::IObjectCollection, m_serviceVersionCollectionCompPtr);
 	I_REF(imtclientgql::IAsyncGqlClient, m_asyncApiClientCompPtr);
 	I_REF(imtcom::IServerConnectionInterface, m_serverConnectionCompPtr);
