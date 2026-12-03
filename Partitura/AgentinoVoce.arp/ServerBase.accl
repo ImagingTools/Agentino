@@ -29,6 +29,7 @@
         <Element ComponentName="ServerTokenIssuer" X="700" Y="900" Note=""/>
         <Element ComponentName="ServiceControllerProxy" X="200" Y="800" Note=""/>
         <Element ComponentName="ServiceStatusSubscriberController" X="700" Y="800" Note=""/>
+        <Element ComponentName="ServiceVersionFileSystem" X="125" Y="525" Note=""/>
         <Element ComponentName="ServiceVersionInstallationTracker" X="450" Y="800" Note=""/>
         <Element ComponentName="Subscribers" X="425" Y="350" Note=""/>
         <Element ComponentName="SubscriptionManager" X="450" Y="900" Note=""/>

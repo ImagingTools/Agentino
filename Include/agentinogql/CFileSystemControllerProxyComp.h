@@ -15,9 +15,10 @@ namespace agentinogql
 /**
 	Forwards GetFileSystemEntries to the agent identified by the request
 	header \c clientid (same routing channel as CServiceControllerProxyComp).
-	A request without the header browses the file system of the server itself
-	(e.g. the folders of the service versions on the "Update" page) when the
-	'LocalFileSystemController' reference is set; otherwise it is refused.
+	A request without the header browses the folders of the service versions
+	(the "Update" page) when the 'ServiceVersionFileSystemController' reference
+	is set: in the version repository when its server is set in the settings,
+	otherwise on the disk of this server. Without the reference it is refused.
 	GetDownloadLink takes the same route without the header; agents give out
 	no download links, so with the header it is refused.
  */
@@ -30,7 +31,7 @@ public:
 				sdl::V1_0::imtbase::CFileSystemGqlHandlerCompBase> BaseClass;
 
 	I_BEGIN_COMPONENT(CFileSystemControllerProxyComp);
-		I_ASSIGN(m_localFileSystemControllerCompPtr, "LocalFileSystemController", "Handler of the requests without the 'clientid' header: the file system of the server", false, "LocalFileSystemController");
+		I_ASSIGN(m_serviceVersionFileSystemControllerCompPtr, "ServiceVersionFileSystemController", "Handler of the requests without the 'clientid' header: the file system of the folders of the service versions", false, "ServiceVersionFileSystemController");
 	I_END_COMPONENT;
 
 	// reimplemented (sdl::V1_0::imtbase::CFileSystemGqlHandlerCompBase)
@@ -54,7 +55,7 @@ private:
 	static QByteArray GetClientId(const ::imtgql::CGqlRequest& gqlRequest);
 
 private:
-	I_REF(imtgql::IGqlRequestHandler, m_localFileSystemControllerCompPtr);
+	I_REF(imtgql::IGqlRequestHandler, m_serviceVersionFileSystemControllerCompPtr);
 };
 
 

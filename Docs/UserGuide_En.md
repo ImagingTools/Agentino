@@ -146,6 +146,10 @@ of the settings dialog (see [section 7](#7-agentino-server-interface)). The
 page shows the password of the repository account, so the right is granted
 to administrators only.
 
+Choosing files and folders with the browse button — the path to the program
+of a service on an agent and the version folders on the **Update** page —
+requires the *Change Service* right.
+
 ## 7. Agentino server interface
 
 The main window consists of:
@@ -337,7 +341,7 @@ the current service status (Running, Stopped, Starting, Stopping, Unknown, or
 |-------|-------------|
 | **Name** | Service name; used in lists, the topology and tab titles. Required |
 | **Description** | Description of the service's purpose |
-| **Path** | Path to the executable on the agent machine. The service is started from it and its running process is detected by it. Required. The browse button lets you choose a file in the agent's file system |
+| **Path** | Path to the executable on the agent machine. The service is started from it and its running process is detected by it. Required. The browse button lets you choose a file in the agent's file system (requires the *Change Service* right) |
 | **Arguments** | Command-line arguments passed to the executable |
 
 #### General → Options
