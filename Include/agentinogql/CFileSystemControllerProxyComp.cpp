@@ -52,6 +52,18 @@ sdl::V1_0::imtbase::CGetFileSystemEntriesPayload CFileSystemControllerProxyComp:
 }
 
 
+sdl::V1_0::imtbase::CGetDownloadLinkPayload CFileSystemControllerProxyComp::OnGetDownloadLink(
+			const sdl::V1_0::imtbase::CGetDownloadLinkGqlRequest& /*getDownloadLinkRequest*/,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& errorMessage) const
+{
+	// The file systems of the agents give out no download links
+	errorMessage = QStringLiteral("Download links are not supported");
+
+	return {};
+}
+
+
 // private methods
 
 QByteArray CFileSystemControllerProxyComp::GetClientId(const ::imtgql::CGqlRequest& gqlRequest)

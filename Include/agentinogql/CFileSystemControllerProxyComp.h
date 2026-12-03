@@ -18,6 +18,8 @@ namespace agentinogql
 	A request without the header browses the file system of the server itself
 	(e.g. the folders of the service versions on the "Update" page) when the
 	'LocalFileSystemController' reference is set; otherwise it is refused.
+	GetDownloadLink takes the same route without the header; agents give out
+	no download links, so with the header it is refused.
  */
 class CFileSystemControllerProxyComp:
 			public imtclientgql::TClientRequestManagerCompWrap<
@@ -38,6 +40,10 @@ protected:
 	// reimplemented (sdl::V1_0::imtbase::CFileSystemGqlHandlerCompBase)
 	virtual sdl::V1_0::imtbase::CGetFileSystemEntriesPayload OnGetFileSystemEntries(
 				const sdl::V1_0::imtbase::CGetFileSystemEntriesGqlRequest& getFileSystemEntriesRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	virtual sdl::V1_0::imtbase::CGetDownloadLinkPayload OnGetDownloadLink(
+				const sdl::V1_0::imtbase::CGetDownloadLinkGqlRequest& getDownloadLinkRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
 				QString& errorMessage) const override;
 
