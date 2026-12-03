@@ -94,6 +94,16 @@ static void FillProduct(imtlic::IProductInfo& productInfo){
 
 	serviceManagementFeatureInfo->InsertSubFeature(editServiceFeatureInfo.PopPtr());
 
+	// The settings of the version repository hold the password of the account of the server there
+	istd::TDelPtr<imtlic::CFeatureInfo> manageVersionRepositoryFeatureInfo;
+	manageVersionRepositoryFeatureInfo.SetPtr(new imtlic::CFeatureInfo);
+	manageVersionRepositoryFeatureInfo->SetFeatureId("ManageVersionRepository");
+	manageVersionRepositoryFeatureInfo->SetFeatureName(QT_TRANSLATE_NOOP("Feature", "Manage Version Repository"));
+	manageVersionRepositoryFeatureInfo->SetOptional(false);
+	manageVersionRepositoryFeatureInfo->SetIsPermission(true);
+
+	serviceManagementFeatureInfo->InsertSubFeature(manageVersionRepositoryFeatureInfo.PopPtr());
+
 	agentinoManagementFeatureInfo->InsertSubFeature(serviceManagementFeatureInfo.PopPtr());
 
 	istd::TDelPtr<imtlic::CFeatureInfo> agentManagementFeatureInfo;

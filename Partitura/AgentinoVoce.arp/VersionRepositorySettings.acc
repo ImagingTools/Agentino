@@ -7,9 +7,54 @@
             <Version Id="1023" Number="396034" Description="Qt Framework"/>
         </VersionInfos>
     </AcfHeader>
-    <Description>Settings of the remote repository the versions of the services are chosen in. Settings is kept in the settings file of the server; Password goes to a file of secrets of its own</Description>
+    <Description>Settings of the remote repository the versions of the services are chosen in. Settings is kept in the settings file of the server; Password goes to a file of secrets of its own; Connection is all of them, as the settings page shows them</Description>
     <Keywords></Keywords>
     <ElementsList>
+        <Element Id="Connection" PackageId="BasePck" ComponentId="ComposedParamsSet">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Parameters" Type="Reference[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>Server</Value>
+                                <Value>Login</Value>
+                                <Value>Password</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ParametersDescription" Type="Text[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>The server of the repository: the sign-in and the files go through its HTTP port, the subscriptions through its WebSocket port; no host - the folders of the versions are on the disk of this server</Value>
+                                <Value>The account of this server in the repository</Value>
+                                <Value>The password of the account</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ParametersId" Type="Id[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>Server</Value>
+                                <Value>Login</Value>
+                                <Value>Password</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ParametersName" Type="Text[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>Server</Value>
+                                <Value>Login</Value>
+                                <Value>Password</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="TypeId" Type="Id" ExportId="">
+                        <Data IsEnabled="true" Value="Default"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
         <Element Id="Login" PackageId="BasePck" ComponentId="TextParam">
             <Data IsEnabled="true" Flags="0">
                 <AttributeInfoMap>
@@ -19,11 +64,29 @@
                 </AttributeInfoMap>
             </Data>
         </Element>
-        <Element Id="Password" PackageId="BasePck" ComponentId="TextParam">
+        <Element Id="Password" PackageId="ImtCryptPck" ComponentId="SecretParam">
             <Data IsEnabled="true" Flags="0">
                 <AttributeInfoMap>
-                    <AttributeInfo Id="DefaultText" Type="Text" ExportId="">
-                        <Data IsEnabled="true" Value=""/>
+                    <AttributeInfo Id="ArchiveTagId" Type="Id" ExportId="">
+                        <Data IsEnabled="true" Value="Text"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="CacheSeconds" Type="Integer" ExportId="">
+                        <Data IsEnabled="true" Value="60"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="GeneratedLength" Type="Integer" ExportId="">
+                        <Data IsEnabled="true" Value="0"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="MigrateLegacyValue" Type="Boolean" ExportId="">
+                        <Data IsEnabled="true" Value="true"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="SecretName" Type="Id" ExportId="">
+                        <Data IsEnabled="true" Value="version-repository/password"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="SecretStore" Type="Reference" ExportId="">
+                        <Data IsEnabled="false"/>
                     </AttributeInfo>
                 </AttributeInfoMap>
             </Data>
@@ -93,6 +156,7 @@
         <Interface InterfaceId="istd::IChangeable" ComponentId="Settings"/>
     </ExportedInterfaces>
     <ExportedComponents>
+        <Component ExportedId="Connection" ComponentId="Connection"/>
         <Component ExportedId="Login" ComponentId="Login"/>
         <Component ExportedId="Password" ComponentId="Password"/>
         <Component ExportedId="Server" ComponentId="Server"/>

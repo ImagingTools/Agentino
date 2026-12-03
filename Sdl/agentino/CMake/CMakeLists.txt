@@ -11,6 +11,7 @@ add_custom_target(${PROJECT_NAME}-SDL-related-files SOURCES
 	${CMAKE_CURRENT_LIST_DIR}/../1.0/Terminal.sdl
 	${CMAKE_CURRENT_LIST_DIR}/../1.0/Enrollment.sdl
 	${CMAKE_CURRENT_LIST_DIR}/../1.0/Updates.sdl
+	${CMAKE_CURRENT_LIST_DIR}/../1.0/VersionRepository.sdl
 )
 
 ImtCoreCustomConfigureSdlCppQml(CXX QML
@@ -34,5 +35,9 @@ ImtCoreCustomConfigureSdlCppQml(CXX QML
 
 ImtCoreCustomConfigureSdlCppQml(CXX QML
 			SCHEMA_PATH	"${CMAKE_CURRENT_LIST_DIR}/../1.0/Updates.sdl"
+			VERSION		"1.0")
+
+ImtCoreCustomConfigureSdlCppQml(CXX QML
+			SCHEMA_PATH	"${CMAKE_CURRENT_LIST_DIR}/../1.0/VersionRepository.sdl"
 			VERSION		"1.0")
 
