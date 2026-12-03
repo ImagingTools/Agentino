@@ -34,6 +34,7 @@
         <Element ComponentName="ServiceVersionFolders" X="625" Y="625" Note=""/>
         <Element ComponentName="ServiceVersionFoldersPersistence" X="625" Y="725" Note=""/>
         <Element ComponentName="ServiceVersionInfo" X="1200" Y="825" Note=""/>
+        <Element ComponentName="ServiceVersionFileSystem" X="125" Y="525" Note=""/>
         <Element ComponentName="ServiceVersionInstallationTracker" X="450" Y="800" Note=""/>
         <Element ComponentName="ServiceVersionUpdates" X="825" Y="625" Note=""/>
         <Element ComponentName="ServiceVersionUpdatesPersistence" X="825" Y="725" Note=""/>

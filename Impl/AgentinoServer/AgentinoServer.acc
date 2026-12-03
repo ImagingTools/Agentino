@@ -82,6 +82,12 @@
                     <AttributeInfo Id="VersionInfo" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="VersionInfo"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="VersionRepositoryProductId" Type="Id" ExportId="">
+                        <Data IsEnabled="true" Value="Dogma"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="VersionRepositoryServerPrefix" Type="Id" ExportId="">
+                        <Data IsEnabled="true" Value="api/v1/client"/>
+                    </AttributeInfo>
                 </AttributeInfoMap>
             </Data>
         </Element>
