@@ -75,6 +75,17 @@ void CTopologyView::SetNodeIds(const QByteArrayList& nodeIds)
 }
 
 
+void CTopologyView::SetLinkShapes(const LinkShapes& linkShapes)
+{
+	if (m_linkShapes != linkShapes){
+		istd::CChangeNotifier changeNotifier(this);
+		Q_UNUSED(changeNotifier);
+
+		m_linkShapes = linkShapes;
+	}
+}
+
+
 // reimplemented (iser::IObject)
 
 QByteArray CTopologyView::GetFactoryId() const
@@ -119,6 +130,17 @@ bool CTopologyView::Serialize(iser::IArchive& archive)
 		}
 	}
 
+	// The shapes of the links were added later: a view stored before has none of them. The compact
+	// XML archive finds the tags by name, a missing tag leaves the archive unchanged.
+	if (retVal){
+		if (archive.IsStoring()){
+			retVal = SerializeLinkShapes(archive);
+		}
+		else if (!SerializeLinkShapes(archive)){
+			m_linkShapes.clear();
+		}
+	}
+
 	return retVal;
 }
 
@@ -141,6 +163,7 @@ bool CTopologyView::CopyFrom(const IChangeable& object, CompatibilityMode /*mode
 		m_groupIds = viewPtr->m_groupIds;
 		m_nodePositions = viewPtr->m_nodePositions;
 		m_nodeIds = viewPtr->m_nodeIds;
+		m_linkShapes = viewPtr->m_linkShapes;
 
 		return true;
 	}
@@ -155,7 +178,8 @@ bool CTopologyView::IsEqual(const istd::IChangeable& object) const
 	if (viewPtr != nullptr){
 		return		(m_groupIds == viewPtr->m_groupIds) &&
 					(m_nodePositions == viewPtr->m_nodePositions) &&
-					(m_nodeIds == viewPtr->m_nodeIds);
+					(m_nodeIds == viewPtr->m_nodeIds) &&
+					(m_linkShapes == viewPtr->m_linkShapes);
 	}
 
 	return false;
@@ -181,8 +205,71 @@ bool CTopologyView::ResetData(CompatibilityMode /*mode*/)
 	m_groupIds.clear();
 	m_nodePositions.clear();
 	m_nodeIds.clear();
+	m_linkShapes.clear();
 
 	return true;
+}
+
+
+// protected methods
+
+bool CTopologyView::SerializeLinkShapes(iser::IArchive& archive)
+{
+	// The shapes are stored as parallel lists. The coordinates of all links are stored in one list,
+	// the number of the coordinates of each link in another one.
+	QByteArrayList fromIds;
+	QByteArrayList toIds;
+	QByteArrayList startSides;
+	QByteArrayList endSides;
+	QList<int> coordinateCounts;
+	QList<double> coordinates;
+	if (archive.IsStoring()){
+		for (const LinkShape& linkShape : m_linkShapes){
+			fromIds.append(linkShape.fromId);
+			toIds.append(linkShape.toId);
+			startSides.append(linkShape.startSide);
+			endSides.append(linkShape.endSide);
+			coordinateCounts.append(linkShape.coordinates.count());
+			coordinates.append(linkShape.coordinates);
+		}
+	}
+
+	bool retVal = iser::CPrimitiveTypesSerializer::SerializeContainer(archive, fromIds, "LinkShapeFromIds", "NodeId");
+	retVal = retVal && iser::CPrimitiveTypesSerializer::SerializeContainer(archive, toIds, "LinkShapeToIds", "NodeId");
+	retVal = retVal && iser::CPrimitiveTypesSerializer::SerializeContainer(archive, startSides, "LinkShapeStartSides", "Side");
+	retVal = retVal && iser::CPrimitiveTypesSerializer::SerializeContainer(archive, endSides, "LinkShapeEndSides", "Side");
+	retVal = retVal && iser::CPrimitiveTypesSerializer::SerializeContainer(archive, coordinateCounts, "LinkShapeCoordinateCounts", "Count");
+	retVal = retVal && iser::CPrimitiveTypesSerializer::SerializeContainer(archive, coordinates, "LinkShapeCoordinates", "Coordinate");
+
+	if (retVal && !archive.IsStoring()){
+		const int count = fromIds.count();
+		if ((toIds.count() != count) || (startSides.count() != count) || (endSides.count() != count) || (coordinateCounts.count() != count)){
+			return false;
+		}
+
+		LinkShapes linkShapes;
+		int offset = 0;
+		for (int i = 0; i < count; ++i){
+			const int coordinateCount = coordinateCounts[i];
+			if ((coordinateCount < 0) || (offset + coordinateCount > coordinates.count())){
+				return false;
+			}
+
+			LinkShape linkShape;
+			linkShape.fromId = fromIds[i];
+			linkShape.toId = toIds[i];
+			linkShape.startSide = startSides[i];
+			linkShape.endSide = endSides[i];
+			linkShape.coordinates = coordinates.mid(offset, coordinateCount);
+			linkShapes.append(linkShape);
+
+			offset += coordinateCount;
+		}
+
+		m_linkShapes = linkShapes;
+	}
+
+	return retVal;
 }
 
 
