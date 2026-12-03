@@ -60,6 +60,21 @@ I_EXPORT_COMPONENT(
 			"Version Repository Settings Controller");
 
 I_EXPORT_COMPONENT(
+			SynchronizedTextParam,
+			"Read-only copy of a text parameter of the settings, safe to read in the worker threads of the server",
+			"Synchronized Text Parameter Copy Settings Thread");
+
+I_EXPORT_COMPONENT(
+			SynchronizedServerConnection,
+			"Read-only copy of a server connection of the settings, safe to read in the worker threads of the server",
+			"Synchronized Server Connection Copy Settings Thread");
+
+I_EXPORT_COMPONENT(
+			ServiceVersionFileSystem,
+			"File system of the folders of the service versions: the version repository when its server is set, otherwise the disk of this server",
+			"Service Version File System Repository Disk");
+
+I_EXPORT_COMPONENT(
 			TopologyController,
 			"Topology controller",
 			"Topology controller");
