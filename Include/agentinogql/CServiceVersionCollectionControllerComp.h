@@ -9,6 +9,7 @@
 // ImtCore includes
 #include <imtbase/IObjectCollection.h>
 #include <imtbase/IObjectCollectionIterator.h>
+#include <imtfile/IFileSystemStructureProvider.h>
 #include <imtgql/IGqlContext.h>
 
 // Agentino includes
@@ -37,10 +38,11 @@ namespace agentinogql
 	page): the "operatingSystem" request header restricts the list to one family (absent or empty: all
 	of them), and a version counts as installed on the agents of its own family only.
 
-	A version is added by AddServiceVersion: a folder on the server, its name is the version; the
-	operating system family, the path of the folder and the upload date are stored with it. The folder
-	must lie inside the folder of the versions of its service type and operating system family
-	(ServiceVersionFolders, "Set service folder").
+	A version is added by AddServiceVersion: a folder of the file system of the versions (the version
+	repository when its server is set in the settings, otherwise the disk of this server), its name is
+	the version; the operating system family, the path of the folder and the upload date are stored with
+	it. The folder must lie inside the folder of the versions of its service type and operating system
+	family (ServiceVersionFolders, "Set service folder").
 
 	The schema lives in Sdl/agentino/1.0/Updates.sdl.
 */
@@ -54,6 +56,7 @@ public:
 		I_ASSIGN(m_serviceManagerCompPtr, "ServiceManager", "Per-agent service collections", true, "ServiceManager");
 		I_ASSIGN(m_enrollmentControllerCompPtr, "EnrollmentController", "Enrollment records holding the operating systems reported by the agents", false, "EnrollmentStore");
 		I_ASSIGN(m_serviceVersionFoldersCompPtr, "ServiceVersionFolders", "Folders the versions are chosen in: a version is added from inside the folder of its service type and operating system", false, "ServiceVersionFolders");
+		I_ASSIGN(m_serviceVersionFileSystemCompPtr, "ServiceVersionFileSystem", "File system the folders of the versions are chosen in: the version repository or the disk of this server", false, "ServiceVersionFileSystem");
 	I_END_COMPONENT;
 
 	// reimplemented (imtservergql::CObjectCollectionControllerCompBase)
@@ -129,12 +132,6 @@ private:
 	static int CompareVersions(const QString& version1, const QString& version2);
 
 	/**
-		Whether the path lies inside the folder (strictly: the folder itself is not inside it).
-		Both are clean paths with forward slashes; on Windows the case is ignored.
-	*/
-	static bool IsPathInsideFolder(const QString& path, const QString& folder);
-
-	/**
 		Get the service type of the request ("serviceTypeId" header).
 	*/
 	static QByteArray GetServiceTypeId(const imtgql::IGqlContext* gqlContextPtr);
@@ -162,6 +159,7 @@ protected:
 	I_REF(agentinodata::IServiceManager, m_serviceManagerCompPtr);
 	I_REF(IEnrollmentController, m_enrollmentControllerCompPtr);
 	I_REF(agentinodata::IServiceVersionFolders, m_serviceVersionFoldersCompPtr);
+	I_REF(imtfile::IFileSystemStructureProvider, m_serviceVersionFileSystemCompPtr);
 };
 
 

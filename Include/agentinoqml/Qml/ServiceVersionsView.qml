@@ -198,7 +198,8 @@ ViewBase {
 		return result
 	}
 
-	// Path with forward slashes and without a trailing one, e.g. "C:/Dogma/Puma/1.0.0.513"; a drive root keeps it ("C:/").
+	// Path with forward slashes and without a trailing one, e.g. "/Releases/Windows/Puma/1.0.0.513" in the version
+	// repository or "C:/Versions/Puma/1.0.0.513" on the disk of the server; a drive root keeps it ("C:/").
 	function normalizeFolderPath(path){
 		let result = path ? String(path).replace(/\\/g, "/") : ""
 		while (result.length > 1 && result.charAt(result.length - 1) === "/" && !/^[A-Za-z]:\/$/.test(result)){
@@ -208,7 +209,7 @@ ViewBase {
 		return result
 	}
 
-	// The name of the folder is the version: "C:/Dogma/Puma/1.0.0.513" -> "1.0.0.513". Empty for a drive root.
+	// The name of the folder is the version: "/Releases/Windows/Puma/1.0.0.513" -> "1.0.0.513". Empty for a drive root.
 	function getVersionFromPath(path){
 		let folderPath = serviceVersionsView.normalizeFolderPath(path)
 		let index = folderPath.lastIndexOf("/")

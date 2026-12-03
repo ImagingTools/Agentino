@@ -80,6 +80,11 @@ I_EXPORT_COMPONENT(
 			"Service Version File System Repository Disk");
 
 I_EXPORT_COMPONENT(
+			VersionRepositoryFileSystem,
+			"File system of the version repository with errors an administrator can act on: no connection, a refused sign-in, not found, an error of the repository",
+			"Version Repository File System Errors Administrator");
+
+I_EXPORT_COMPONENT(
 			TopologyController,
 			"Topology controller",
 			"Topology controller");
