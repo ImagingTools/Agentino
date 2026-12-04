@@ -1713,6 +1713,18 @@
         <source>Waiting for the agent</source>
         <translation>Ожидание агента</translation>
     </message>
+    <message>
+        <source>Terminal: %1</source>
+        <translation>Терминал: %1</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Терминал</translation>
+    </message>
+    <message>
+        <source>Select an agent to open its terminal</source>
+        <translation>Выберите агента, чтобы открыть его терминал</translation>
+    </message>
 </context>
 <context>
     <name>InstallServiceVersionDialog</name>

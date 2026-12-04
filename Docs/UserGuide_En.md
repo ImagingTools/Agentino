@@ -256,7 +256,13 @@ The main window consists of:
     version, a success icon appears next to it (an error icon if it
     failed). When the installation has ended on every agent, the tab says
     that all agents have been updated, or on how many agents the version is
-    installed. The tab is closed like any other tab. The agent reports the
+    installed. The list takes the upper half of the tab and scrolls if it
+    does not fit; the lower half is the terminal of the agent selected in
+    the list (the same as *Terminal* of the agent; the first agent is
+    selected at first, a click on a row selects another one, the sessions
+    of the agents selected before stay open). The terminal needs the
+    *RemoteTerminal* right; without it the list takes the whole tab. The
+    tab is closed like any other tab. The agent reports the
     stages and the result to the server and the result to its log; an agent
     that has not reported the result within an hour counts as not updated. If the update fails the downloaded archive is removed and a service stopped
     for it is started again. Requires the *View Services* right.

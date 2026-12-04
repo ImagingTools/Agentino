@@ -3540,6 +3540,18 @@
         <source>Waiting for the agent</source>
         <translation>エージェントを待機中</translation>
     </message>
+    <message>
+        <source>Terminal: %1</source>
+        <translation>ターミナル: %1</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>ターミナル</translation>
+    </message>
+    <message>
+        <source>Select an agent to open its terminal</source>
+        <translation>エージェントを選択するとそのターミナルが開きます</translation>
+    </message>
 </context>
 <context>
     <name>InstallServiceVersionDialog</name>

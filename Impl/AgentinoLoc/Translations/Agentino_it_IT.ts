@@ -3540,6 +3540,18 @@
         <source>Waiting for the agent</source>
         <translation>In attesa dell'agente</translation>
     </message>
+    <message>
+        <source>Terminal: %1</source>
+        <translation>Terminale: %1</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminale</translation>
+    </message>
+    <message>
+        <source>Select an agent to open its terminal</source>
+        <translation>Selezionare un agente per aprirne il terminale</translation>
+    </message>
 </context>
 <context>
     <name>InstallServiceVersionDialog</name>
