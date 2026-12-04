@@ -234,9 +234,13 @@ sdl::V1_0::agentino::CServiceVersionFolder CServiceUpdateControllerComp::OnGetSe
 		}
 	}
 
+	const QString folderPath = m_serviceVersionFoldersCompPtr->GetServiceFolder(serviceTypeId, operatingSystem);
+
 	payload.serviceTypeId = serviceTypeId;
 	payload.operatingSystem = operatingSystem;
-	payload.path = CServiceVersionPaths::GetDisplayPath(m_serviceVersionFoldersCompPtr->GetServiceFolder(serviceTypeId, operatingSystem));
+	payload.path = CServiceVersionPaths::GetDisplayPath(folderPath);
+	payload.notAddedVersions.Emplace();
+	payload.notAddedVersions->FromList(GetNotAddedVersions(serviceTypeId, operatingSystem, folderPath));
 
 	return payload;
 }
@@ -319,6 +323,8 @@ sdl::V1_0::agentino::CServiceVersionFolder CServiceUpdateControllerComp::OnSetSe
 	payload.serviceTypeId = serviceTypeId;
 	payload.operatingSystem = operatingSystem;
 	payload.path = CServiceVersionPaths::GetDisplayPath(path);
+	payload.notAddedVersions.Emplace();
+	payload.notAddedVersions->FromList(GetNotAddedVersions(serviceTypeId, operatingSystem, path));
 
 	return payload;
 }
@@ -363,19 +369,12 @@ sdl::V1_0::agentino::CServiceVersionUpdateList CServiceUpdateControllerComp::OnS
 
 	QByteArray serviceTypeId;
 	QString operatingSystem;
-	int viewScopes = 0;
 	if (arguments.input.has_value()){
 		if (arguments.input->serviceTypeId.has_value()){
 			serviceTypeId = *arguments.input->serviceTypeId;
 		}
 		if (arguments.input->operatingSystem.has_value()){
 			operatingSystem = arguments.input->operatingSystem->trimmed();
-		}
-		if (arguments.input->servicePage.has_value() && *arguments.input->servicePage){
-			viewScopes |= agentinodata::IServiceVersionUpdates::VS_SERVICE_PAGE;
-		}
-		if (arguments.input->addDialog.has_value() && *arguments.input->addDialog){
-			viewScopes |= agentinodata::IServiceVersionUpdates::VS_ADD_DIALOG;
 		}
 	}
 
@@ -387,7 +386,7 @@ sdl::V1_0::agentino::CServiceVersionUpdateList CServiceUpdateControllerComp::OnS
 	}
 
 	// The state is stored by its auto persistence on the change.
-	m_serviceVersionUpdatesCompPtr->SetUpdatesViewed(serviceTypeId, operatingSystem, viewScopes);
+	m_serviceVersionUpdatesCompPtr->SetUpdatesViewed(serviceTypeId, operatingSystem);
 
 	return GetServiceVersionUpdateList();
 }
@@ -1240,8 +1239,6 @@ sdl::V1_0::agentino::CServiceVersionUpdateList CServiceUpdateControllerComp::Get
 			item.operatingSystem = update.operatingSystem;
 			item.newVersions.Emplace();
 			item.newVersions->FromList(update.newVersions);
-			item.newAddDialogVersions.Emplace();
-			item.newAddDialogVersions->FromList(update.newAddDialogVersions);
 
 			items << item;
 		}
@@ -1252,6 +1249,55 @@ sdl::V1_0::agentino::CServiceVersionUpdateList CServiceUpdateControllerComp::Get
 	payload.items->FromList(items);
 
 	return payload;
+}
+
+
+QStringList CServiceUpdateControllerComp::GetNotAddedVersions(
+			const QByteArray& serviceTypeId,
+			const QString& operatingSystem,
+			const QString& folderPath) const
+{
+	QStringList retVal;
+
+	if (serviceTypeId.isEmpty() || operatingSystem.isEmpty() || folderPath.isEmpty()){
+		return retVal;
+	}
+
+	const QDir folder(folderPath);
+	if (!folder.exists() || !folder.isReadable()){
+		return retVal;
+	}
+
+	// The versions already added for the family. AddServiceVersion refuses a version whose name is there,
+	// the case ignored: the names are compared the same way.
+	QSet<QString> addedVersions;
+	if (m_serviceVersionCollectionCompPtr.IsValid()){
+		const imtbase::ICollectionInfo::Ids versionIds = m_serviceVersionCollectionCompPtr->GetElementIds();
+		for (const imtbase::ICollectionInfo::Id& versionId : versionIds){
+			imtbase::IObjectCollection::DataPtr versionDataPtr;
+			if (!m_serviceVersionCollectionCompPtr->GetObjectData(versionId, versionDataPtr)){
+				continue;
+			}
+
+			const agentinodata::IServiceVersionInfo* versionInfoPtr = dynamic_cast<const agentinodata::IServiceVersionInfo*>(versionDataPtr.GetPtr());
+			if (versionInfoPtr == nullptr
+						|| versionInfoPtr->GetServiceTypeId() != serviceTypeId
+						|| versionInfoPtr->GetOperatingSystem().compare(operatingSystem, Qt::CaseInsensitive) != 0){
+				continue;
+			}
+
+			addedVersions.insert(versionInfoPtr->GetVersion().trimmed().toLower());
+		}
+	}
+
+	const QStringList folderNames = folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
+	for (const QString& folderName : folderNames){
+		if (!addedVersions.contains(folderName.toLower())){
+			retVal << folderName;
+		}
+	}
+
+	return retVal;
 }
 
 
