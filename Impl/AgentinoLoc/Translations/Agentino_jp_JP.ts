@@ -3346,6 +3346,14 @@
         <translation>新規</translation>
     </message>
     <message>
+        <source>Show only new versions</source>
+        <translation>新しいバージョンのみ表示</translation>
+    </message>
+    <message>
+        <source>No new versions</source>
+        <translation>新しいバージョンはありません</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>サービスのバージョンフォルダーを選択</translation>
     </message>

@@ -93,6 +93,10 @@ type ServiceVersionFolder {
 	operatingSystem: String
 	# Empty if the folder is not set
 	path: String
+	# Names of the folders in it not added as versions of the service type for the family yet (compared as
+	# AddServiceVersion does: by the name, the case ignored): the dialog of "Add" highlights them as new.
+	# Empty if the folder is not set or cannot be read.
+	notAddedVersions: [String]
 }
 
 input ServiceVersionFolderInput {
@@ -118,11 +122,8 @@ type ServiceVersionUpdate {
 	# Operating system family (one of AgentOperatingSystemList.names)
 	operatingSystem: String!
 	# New versions not seen on the versions page of the service yet (names of the folders):
-	# the service, its family and the "Update" page in the menu are marked
+	# the service, its family and the "Installations" page in the menu are marked
 	newVersions: [String]
-	# New versions not seen in the dialog of "Add" of the versions page yet (names of the folders):
-	# they are highlighted there
-	newAddDialogVersions: [String]
 }
 
 type ServiceVersionUpdateList {
@@ -137,15 +138,11 @@ input ServiceVersionUpdateListInput {
 	operatingSystem: String
 }
 
-# The new versions of a service type are seen: they are forgotten where they were seen.
+# The new versions of a service type are seen (its versions page is opened): they are forgotten.
 input ServiceVersionUpdatesViewedInput {
 	serviceTypeId: ID!
 	# Family the versions are seen for (absent or empty: all of them - the versions page of all families)
 	operatingSystem: String
-	# The versions page of the service is opened
-	servicePage: Boolean
-	# The dialog of "Add" of the versions page is opened
-	addDialog: Boolean
 }
 
 # "Install" of the versions page: the version is installed on the services of its type on the chosen agents.

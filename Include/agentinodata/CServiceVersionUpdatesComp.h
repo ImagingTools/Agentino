@@ -63,7 +63,7 @@ public:
 
 	// reimplemented (agentinodata::IServiceVersionUpdates)
 	virtual QList<ServiceUpdate> GetServiceUpdates() const override;
-	virtual void SetUpdatesViewed(const QByteArray& serviceTypeId, const QString& operatingSystem, int viewScopes) override;
+	virtual void SetUpdatesViewed(const QByteArray& serviceTypeId, const QString& operatingSystem) override;
 	virtual void CheckUpdates() override;
 
 	// reimplemented (iser::ISerializable)
@@ -94,9 +94,8 @@ private:
 		QString path;
 		// Names of the folders found in it
 		QStringList knownVersions;
-		// New versions not seen on the versions page / in the dialog of "Add" yet
+		// New versions not seen on the versions page yet
 		QStringList newVersions;
-		QStringList newAddDialogVersions;
 
 		bool operator==(const FolderState& other) const;
 		bool operator!=(const FolderState& other) const;
@@ -140,7 +139,7 @@ private:
 		Forget the new versions of the service type as seen.
 		\return	true if some were forgotten.
 	*/
-	static bool SetViewed(FolderStates& states, const QByteArray& serviceTypeId, const QString& operatingSystem, int viewScopes);
+	static bool SetViewed(FolderStates& states, const QByteArray& serviceTypeId, const QString& operatingSystem);
 
 	/**
 		The names in the list that are also in the other list, in the order of the list.

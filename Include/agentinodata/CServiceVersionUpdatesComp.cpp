@@ -40,7 +40,7 @@ QList<IServiceVersionUpdates::ServiceUpdate> CServiceVersionUpdatesComp::GetServ
 	QList<ServiceUpdate> retVal;
 	for (FolderStates::ConstIterator iter = m_states.constBegin(); iter != m_states.constEnd(); ++iter){
 		const FolderState& state = iter.value();
-		if (state.newVersions.isEmpty() && state.newAddDialogVersions.isEmpty()){
+		if (state.newVersions.isEmpty()){
 			continue;
 		}
 
@@ -48,7 +48,6 @@ QList<IServiceVersionUpdates::ServiceUpdate> CServiceVersionUpdatesComp::GetServ
 		update.serviceTypeId = iter.key().first;
 		update.operatingSystem = iter.key().second;
 		update.newVersions = state.newVersions;
-		update.newAddDialogVersions = state.newAddDialogVersions;
 
 		retVal << update;
 	}
@@ -57,9 +56,9 @@ QList<IServiceVersionUpdates::ServiceUpdate> CServiceVersionUpdatesComp::GetServ
 }
 
 
-void CServiceVersionUpdatesComp::SetUpdatesViewed(const QByteArray& serviceTypeId, const QString& operatingSystem, int viewScopes)
+void CServiceVersionUpdatesComp::SetUpdatesViewed(const QByteArray& serviceTypeId, const QString& operatingSystem)
 {
-	if (serviceTypeId.isEmpty() || (viewScopes & (VS_SERVICE_PAGE | VS_ADD_DIALOG)) == 0){
+	if (serviceTypeId.isEmpty()){
 		return;
 	}
 
@@ -67,7 +66,7 @@ void CServiceVersionUpdatesComp::SetUpdatesViewed(const QByteArray& serviceTypeI
 		QMutexLocker locker(&m_mutex);
 
 		FolderStates states = m_states;
-		if (!SetViewed(states, serviceTypeId, operatingSystem, viewScopes)){
+		if (!SetViewed(states, serviceTypeId, operatingSystem)){
 			return;
 		}
 	}
@@ -76,7 +75,7 @@ void CServiceVersionUpdatesComp::SetUpdatesViewed(const QByteArray& serviceTypeI
 	istd::CChangeNotifier changeNotifier(this);
 	QMutexLocker locker(&m_mutex);
 
-	SetViewed(m_states, serviceTypeId, operatingSystem, viewScopes);
+	SetViewed(m_states, serviceTypeId, operatingSystem);
 }
 
 
@@ -167,7 +166,6 @@ bool CServiceVersionUpdatesComp::Serialize(iser::IArchive& archive)
 
 			retVal = retVal && SerializeNames(archive, "KnownVersions", "Folders found in the folder", &folderTag, state.knownVersions);
 			retVal = retVal && SerializeNames(archive, "NewVersions", "New versions not seen on the versions page yet", &folderTag, state.newVersions);
-			retVal = retVal && SerializeNames(archive, "NewAddDialogVersions", "New versions not seen in the dialog of \"Add\" yet", &folderTag, state.newAddDialogVersions);
 
 			retVal = retVal && archive.EndTag(folderTag);
 		}
@@ -193,8 +191,8 @@ bool CServiceVersionUpdatesComp::Serialize(iser::IArchive& archive)
 			retVal = retVal && archive.EndTag(pathTag);
 
 			retVal = retVal && SerializeNames(archive, "KnownVersions", "Folders found in the folder", &folderTag, state.knownVersions);
+			// The tag "NewAddDialogVersions" of the former versions is ignored (the tags are found by their names).
 			retVal = retVal && SerializeNames(archive, "NewVersions", "New versions not seen on the versions page yet", &folderTag, state.newVersions);
-			retVal = retVal && SerializeNames(archive, "NewAddDialogVersions", "New versions not seen in the dialog of \"Add\" yet", &folderTag, state.newAddDialogVersions);
 
 			retVal = retVal && archive.EndTag(folderTag);
 
@@ -394,7 +392,6 @@ CServiceVersionUpdatesComp::FolderStates CServiceVersionUpdatesComp::GetCheckedS
 		// so the added ones are not among them.
 		state.path = folderContents.path;
 		state.newVersions = GetIntersection(state.newVersions, folderContents.versions) + addedVersions;
-		state.newAddDialogVersions = GetIntersection(state.newAddDialogVersions, folderContents.versions) + addedVersions;
 		state.knownVersions = folderContents.versions;
 
 		retVal.insert(key, state);
@@ -408,7 +405,7 @@ CServiceVersionUpdatesComp::FolderStates CServiceVersionUpdatesComp::GetCheckedS
 }
 
 
-bool CServiceVersionUpdatesComp::SetViewed(FolderStates& states, const QByteArray& serviceTypeId, const QString& operatingSystem, int viewScopes)
+bool CServiceVersionUpdatesComp::SetViewed(FolderStates& states, const QByteArray& serviceTypeId, const QString& operatingSystem)
 {
 	bool retVal = false;
 
@@ -423,14 +420,8 @@ bool CServiceVersionUpdatesComp::SetViewed(FolderStates& states, const QByteArra
 
 		FolderState& state = iter.value();
 
-		if ((viewScopes & VS_SERVICE_PAGE) != 0 && !state.newVersions.isEmpty()){
+		if (!state.newVersions.isEmpty()){
 			state.newVersions.clear();
-
-			retVal = true;
-		}
-
-		if ((viewScopes & VS_ADD_DIALOG) != 0 && !state.newAddDialogVersions.isEmpty()){
-			state.newAddDialogVersions.clear();
 
 			retVal = true;
 		}
@@ -512,8 +503,7 @@ bool CServiceVersionUpdatesComp::FolderState::operator==(const FolderState& othe
 {
 	return (path == other.path)
 				&& (knownVersions == other.knownVersions)
-				&& (newVersions == other.newVersions)
-				&& (newAddDialogVersions == other.newAddDialogVersions);
+				&& (newVersions == other.newVersions);
 }
 
 

@@ -1489,6 +1489,14 @@
         <translation>Neu</translation>
     </message>
     <message>
+        <source>Show only new versions</source>
+        <translation>Nur neue Versionen anzeigen</translation>
+    </message>
+    <message>
+        <source>No new versions</source>
+        <translation>Keine neuen Versionen</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>Ordner der Dienstversionen auswählen</translation>
     </message>

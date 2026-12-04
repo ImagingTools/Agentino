@@ -3346,6 +3346,14 @@
         <translation>Nuovo</translation>
     </message>
     <message>
+        <source>Show only new versions</source>
+        <translation>Mostra solo le nuove versioni</translation>
+    </message>
+    <message>
+        <source>No new versions</source>
+        <translation>Nessuna nuova versione</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>Seleziona la cartella delle versioni del servizio</translation>
     </message>

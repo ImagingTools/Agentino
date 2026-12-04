@@ -36,8 +36,9 @@ namespace agentinogql
 
 	New versions of the services (ServiceVersionUpdatesList, SetServiceVersionUpdatesViewed): the folders that
 	have appeared in the folders of the versions, found by ServiceVersionUpdates, which looks into the folders
-	periodically. The web client marks the services having them on the "Update" page and highlights them in
-	the dialog of "Add" of the versions page, until it reports them seen there.
+	periodically. The web client marks the services having them on the "Installations" page until it reports
+	the versions page of the service opened. The dialog of "Add" of the versions page highlights every folder
+	not added as a version yet instead (GetServiceVersionFolder, notAddedVersions).
 
 	"Install" of the versions page (InstallServiceVersion): the server sends the URLs of the archives
 	of the version (the *.zip files of its folder) to the chosen agents - an UpdateServiceVersion request
@@ -218,6 +219,13 @@ private:
 	sdl::V1_0::agentino::CServiceVersionUpdateList GetServiceVersionUpdateList(
 				const QByteArray& serviceTypeId = QByteArray(),
 				const QString& operatingSystem = QString()) const;
+
+	/**
+		Get the names of the folders in the folder of the versions not added as versions of the service type
+		for the family yet (the versions are compared by the name, the case ignored, as AddServiceVersion does).
+		\param folderPath	the folder of the versions; empty or unreadable - no names.
+	*/
+	QStringList GetNotAddedVersions(const QByteArray& serviceTypeId, const QString& operatingSystem, const QString& folderPath) const;
 
 	/**
 		Whether the name is the name of an archive (*.zip) without a path.
