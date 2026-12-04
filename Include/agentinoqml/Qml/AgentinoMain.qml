@@ -45,13 +45,22 @@ ApplicationMain{
 		// The pages of the application are registered first, so the page stays after them at every login
 		window.thumbnailDecoratorGui.fillPreferenceParamsSet()
 		window.thumbnailDecoratorGui.settingsController.registerParamsSetController("VersionRepository", qsTr("Version repository"), versionRepositorySettingsController)
+		versionRepositorySettingsController.active = true
 		versionRepositorySettingsController.getSettings()
 	}
 
 	// The settings of the previous user, the password among them, do not stay in the client
 	function removeVersionRepositorySettingsPage(){
+		versionRepositorySettingsController.active = false
 		delete window.thumbnailDecoratorGui.settingsController.registeredControllers["VersionRepository"]
 		versionRepositorySettingsController.clearParamsSet()
+	}
+
+	// A session restored before this window was created has already been signed in
+	Component.onCompleted: {
+		if (AuthorizationController.isLoggedIn()){
+			window.updateVersionRepositorySettingsPage()
+		}
 	}
 }
 
