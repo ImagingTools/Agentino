@@ -24,6 +24,7 @@ private slots:
 	void NoConnectionTest();
 	void RefusedSignInTest();
 	void NotFoundTest();
+	void EntryInListingTest();
 	void RepositoryErrorTest();
 	void ListingErrorTest();
 	void ProbeWithoutTokenTest();

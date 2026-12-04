@@ -16,6 +16,10 @@ ParamsSetController {
 	signal settingsSaved()
 	signal settingsSaveFailed()
 
+	// The page is registered for the signed-in user. The settings that come after it is removed (an answer to the
+	// request of the user who has signed out) are dropped: the password does not stay in the client.
+	property bool active: false
+
 	function getSettings(){
 		getSettingsQuery.send()
 	}
@@ -30,6 +34,10 @@ ParamsSetController {
 		sdlObjectComp: Component {
 			ParamsSet {
 				onFinished: {
+					if (!root.active){
+						return
+					}
+
 					root.createParamFromJson(this.toJson())
 					root.settingsReceived()
 				}
