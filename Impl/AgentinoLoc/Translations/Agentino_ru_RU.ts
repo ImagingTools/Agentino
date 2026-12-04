@@ -1547,20 +1547,12 @@
         <translation>Установка версии %1 начата</translation>
     </message>
     <message>
-        <source>All agents have been updated to the version %1</source>
-        <translation>Все агенты обновлены до версии %1</translation>
-    </message>
-    <message>
-        <source>The version %1 is installed on %2 of %3 agents</source>
-        <translation>Версия %1 установлена на %2 из %3 агентов</translation>
-    </message>
-    <message>
-        <source>The state of the installation is not known: %1</source>
-        <translation>Состояние установки неизвестно: %1</translation>
-    </message>
-    <message>
         <source>The version %1 is not installed on any agent</source>
         <translation>Версия %1 не установлена ни на одном агенте</translation>
+    </message>
+    <message>
+        <source>Installation: %1</source>
+        <translation>Установка: %1</translation>
     </message>
 </context>
 <context>
@@ -1668,10 +1660,58 @@
     </message>
 </context>
 <context>
-    <name>ServiceVersionInstallationPopup</name>
+    <name>ServiceVersionInstallationView</name>
+    <message>
+        <source>Downloading</source>
+        <translation>Скачивание</translation>
+    </message>
+    <message>
+        <source>Stopping the service</source>
+        <translation>Остановка сервиса</translation>
+    </message>
+    <message>
+        <source>Unpacking the archive</source>
+        <translation>Распаковка архива</translation>
+    </message>
+    <message>
+        <source>Copying the files</source>
+        <translation>Копирование файлов</translation>
+    </message>
+    <message>
+        <source>Starting the service</source>
+        <translation>Запуск сервиса</translation>
+    </message>
+    <message>
+        <source>All agents have been updated to the version %1</source>
+        <translation>Все агенты обновлены до версии %1</translation>
+    </message>
+    <message>
+        <source>The version %1 is installed on %2 of %3 agents</source>
+        <translation>Версия %1 установлена на %2 из %3 агентов</translation>
+    </message>
+    <message>
+        <source>The state of the installation is not known: %1</source>
+        <translation>Состояние установки неизвестно: %1</translation>
+    </message>
     <message>
         <source>Installation of the version %1</source>
         <translation>Установка версии %1</translation>
+    </message>
+    <message>
+        <source>Installation</source>
+        <translation>Установка</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Загрузка...</translation>
+    </message>
+    <message>
+        <source>The installation was started on no agent</source>
+        <translation>Установка не запущена ни на одном агенте</translation>
+    </message>
+    <message>
+        <source>Waiting for the agent</source>
+        <translation>Ожидание агента</translation>
     </message>
 </context>
 <context>

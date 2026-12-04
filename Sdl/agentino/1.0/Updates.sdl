@@ -166,6 +166,13 @@ type ServiceVersionInstallation {
 	started: Boolean
 	# State of a started installation: "Running", "Succeeded" or "Failed"; empty if it was not started
 	state: String
+	# Stage of a started installation on the agent, reported by the agent (ReportServiceVersionInstallationStage),
+	# in this order: "Download" (the archives are downloaded), "Stop" (the service is stopped), "Unpack" (an
+	# archive is unpacked), "Copy" (the install script of the archive copies its files into the folder of the
+	# service), "Start" (the service is started). "Unpack" and "Copy" are repeated for every archive.
+	# A failed installation keeps the stage it failed at. Empty until the agent reports the first stage
+	# (the agent updates another service yet, or it does not report the stages).
+	stage: String
 	# Why the installation was not started or failed
 	message: String
 }
@@ -242,6 +249,16 @@ type ServiceVersionInstallationReportResponse {
 	accepted: Boolean!
 }
 
+# The stage the installation of a version on a service has reached, reported by the agent (header "clientid":
+# the agent the service belongs to) when the stage begins.
+input ServiceVersionInstallationStageInput {
+	# ID of the installation, as sent to the agent (UpdateServiceVersionInput.installationId)
+	installationId: ID!
+	serviceId: ID!
+	# One of ServiceVersionInstallation.stage: "Download", "Stop", "Unpack", "Copy", "Start"
+	stage: String!
+}
+
 type Query {
 	ServiceUpdatesList (input: ServiceUpdateListInput): ServiceUpdateListPayload!
 	AgentOperatingSystemsList: AgentOperatingSystemList!
@@ -266,6 +283,8 @@ type Mutation {
 	InstallServiceVersion (input: InstallServiceVersionInput): InstallServiceVersionPayload!
 	# Sent by an agent when the installation of a version on its service has ended (header "clientid")
 	ReportServiceVersionInstallation (input: ServiceVersionInstallationReportInput): ServiceVersionInstallationReportResponse!
+	# Sent by an agent when the installation of a version on its service begins a stage (header "clientid")
+	ReportServiceVersionInstallationStage (input: ServiceVersionInstallationStageInput): ServiceVersionInstallationReportResponse!
 }
 
 collectionSchema {

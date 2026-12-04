@@ -3374,20 +3374,12 @@
         <translation>Rozpoczęto instalację wersji %1</translation>
     </message>
     <message>
-        <source>All agents have been updated to the version %1</source>
-        <translation>Wszystkie agenty zostały zaktualizowane do wersji %1</translation>
-    </message>
-    <message>
-        <source>The version %1 is installed on %2 of %3 agents</source>
-        <translation>Wersja %1 jest zainstalowana na %2 z %3 agentów</translation>
-    </message>
-    <message>
-        <source>The state of the installation is not known: %1</source>
-        <translation>Stan instalacji jest nieznany: %1</translation>
-    </message>
-    <message>
         <source>The version %1 is not installed on any agent</source>
         <translation>Wersja %1 nie zostanie zainstalowana na żadnym agencie</translation>
+    </message>
+    <message>
+        <source>Installation: %1</source>
+        <translation>Instalacja: %1</translation>
     </message>
 </context>
 <context>
@@ -3495,10 +3487,58 @@
     </message>
 </context>
 <context>
-    <name>ServiceVersionInstallationPopup</name>
+    <name>ServiceVersionInstallationView</name>
+    <message>
+        <source>Downloading</source>
+        <translation>Pobieranie</translation>
+    </message>
+    <message>
+        <source>Stopping the service</source>
+        <translation>Zatrzymywanie usługi</translation>
+    </message>
+    <message>
+        <source>Unpacking the archive</source>
+        <translation>Rozpakowywanie archiwum</translation>
+    </message>
+    <message>
+        <source>Copying the files</source>
+        <translation>Kopiowanie plików</translation>
+    </message>
+    <message>
+        <source>Starting the service</source>
+        <translation>Uruchamianie usługi</translation>
+    </message>
+    <message>
+        <source>All agents have been updated to the version %1</source>
+        <translation>Wszystkie agenty zostały zaktualizowane do wersji %1</translation>
+    </message>
+    <message>
+        <source>The version %1 is installed on %2 of %3 agents</source>
+        <translation>Wersja %1 jest zainstalowana na %2 z %3 agentów</translation>
+    </message>
+    <message>
+        <source>The state of the installation is not known: %1</source>
+        <translation>Stan instalacji jest nieznany: %1</translation>
+    </message>
     <message>
         <source>Installation of the version %1</source>
         <translation>Instalacja wersji %1</translation>
+    </message>
+    <message>
+        <source>Installation</source>
+        <translation>Instalacja</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Wczytywanie...</translation>
+    </message>
+    <message>
+        <source>The installation was started on no agent</source>
+        <translation>Instalacja nie została uruchomiona na żadnym agencie</translation>
+    </message>
+    <message>
+        <source>Waiting for the agent</source>
+        <translation>Oczekiwanie na agenta</translation>
     </message>
 </context>
 <context>

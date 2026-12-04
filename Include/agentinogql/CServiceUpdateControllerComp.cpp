@@ -598,6 +598,7 @@ sdl::V1_0::agentino::CInstallServiceVersionPayload CServiceUpdateControllerComp:
 		item.serviceName = service.serviceName;
 		item.started = true;
 		item.state = GetInstallationStateName(service.state);
+		item.stage = service.stage;
 		item.message = service.message;
 
 		installations << item;
@@ -805,6 +806,79 @@ sdl::V1_0::agentino::CServiceVersionInstallationReportResponse CServiceUpdateCon
 					QStringLiteral("The agent '%1' has not installed the version on the service '%2'. Error: %3")
 								.arg(QString::fromUtf8(agentId), QString::fromUtf8(serviceId), message),
 					"CServiceUpdateControllerComp");
+	}
+
+	response.accepted = true;
+
+	return response;
+}
+
+
+sdl::V1_0::agentino::CServiceVersionInstallationReportResponse CServiceUpdateControllerComp::OnReportServiceVersionInstallationStage(
+			const sdl::V1_0::agentino::CReportServiceVersionInstallationStageGqlRequest& reportServiceVersionInstallationStageRequest,
+			const ::imtgql::CGqlRequest& gqlRequest,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::CServiceVersionInstallationReportResponse response;
+	response.accepted = false;
+
+	if (!m_installationTrackerCompPtr.IsValid()){
+		errorMessage = QStringLiteral("Unable to accept the stage of the installation. Error: Component reference 'InstallationTracker' was not set");
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return response;
+	}
+
+	// The stage is reported by the agent the service belongs to.
+	const QByteArray agentId = GetRequestAgentId(gqlRequest);
+	if (agentId.isEmpty()){
+		errorMessage = QStringLiteral("Unable to accept the stage of the installation. Error: The request is not sent by an agent (header 'clientid')");
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return response;
+	}
+
+	if (m_enrollmentControllerCompPtr.IsValid() && m_enrollmentControllerCompPtr->Get(agentId).status != EnrollmentStatus::Approved){
+		errorMessage = QStringLiteral("Unable to accept the stage of the installation. Error: The agent '%1' is not approved").arg(QString::fromUtf8(agentId));
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return response;
+	}
+
+	const sdl::V1_0::agentino::ReportServiceVersionInstallationStageRequestArguments arguments = reportServiceVersionInstallationStageRequest.GetRequestedArguments();
+
+	QByteArray installationId;
+	QByteArray serviceId;
+	QString stage;
+	if (arguments.input.has_value()){
+		if (arguments.input->installationId.has_value()){
+			installationId = *arguments.input->installationId;
+		}
+		if (arguments.input->serviceId.has_value()){
+			serviceId = *arguments.input->serviceId;
+		}
+		if (arguments.input->stage.has_value()){
+			stage = *arguments.input->stage;
+		}
+	}
+
+	// The stages the web client knows (ServiceVersionInstallation.stage of Updates.sdl).
+	static const QStringList stages = {
+		QStringLiteral("Download"), QStringLiteral("Stop"), QStringLiteral("Unpack"), QStringLiteral("Copy"), QStringLiteral("Start")
+	};
+	if (!stages.contains(stage)){
+		errorMessage = QStringLiteral("Unable to accept the stage of the installation. Error: Unknown stage '%1'").arg(stage);
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return response;
+	}
+
+	if (!m_installationTrackerCompPtr->SetServiceInstallationStage(installationId, agentId, serviceId, stage)){
+		errorMessage = QStringLiteral("Unable to accept the stage of the installation. Error: The installation '%1' has no service '%2' of the agent '%3'")
+					.arg(QString::fromUtf8(installationId), QString::fromUtf8(serviceId), QString::fromUtf8(agentId));
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return response;
 	}
 
 	response.accepted = true;

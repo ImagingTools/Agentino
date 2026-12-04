@@ -151,6 +151,11 @@ ViewBase {
 			// the ID of the version).
 			updatePage.documentManager.registerDocumentView("ServiceVersionInfo", serviceVersionInfoViewComp)
 			updatePage.documentManager.registerDocumentDataController("ServiceVersionInfo", serviceVersionsDataControllerComp)
+
+			// The tab of an installation, opened by "Install" of a versions page (the document ID is the ID of
+			// the installation).
+			updatePage.documentManager.registerDocumentView("ServiceVersionInstallation", serviceVersionInstallationViewComp)
+			updatePage.documentManager.registerDocumentDataController("ServiceVersionInstallation", serviceVersionsDataControllerComp)
 		}
 
 		collectionTableStyle.apply(servicesTable)
@@ -158,10 +163,15 @@ ViewBase {
 		updatePage.loadOperatingSystems()
 	}
 
+	// An installation tab has seen an agent install a version: the versions pages request the installations again.
+	signal serviceVersionInstalled()
+
 	Component {
 		id: serviceVersionsViewComp
 
-		ServiceVersionsView {}
+		ServiceVersionsView {
+			installationNotifier: updatePage
+		}
 	}
 
 	Component {
@@ -170,7 +180,17 @@ ViewBase {
 		ServiceVersionInfoView {}
 	}
 
-	// The versions page and the tab of a version edit nothing: an empty model is enough for the document service.
+	Component {
+		id: serviceVersionInstallationViewComp
+
+		ServiceVersionInstallationView {
+			onVersionInstalled: {
+				updatePage.serviceVersionInstalled()
+			}
+		}
+	}
+
+	// The versions page, the tab of a version and the tab of an installation edit nothing: an empty model is enough for the document service.
 	Component {
 		id: serviceVersionsDataControllerComp
 

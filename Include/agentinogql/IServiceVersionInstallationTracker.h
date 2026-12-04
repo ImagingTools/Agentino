@@ -43,6 +43,10 @@ public:
 		QByteArray serviceId;
 		QString serviceName;
 		InstallationState state = IS_RUNNING;
+		// Stage the agent has reported last (ServiceVersionInstallation.stage of Updates.sdl: "Download",
+		// "Stop", "Unpack", "Copy", "Start"); a failed installation keeps the stage it failed at. Empty until
+		// the agent reports the first one.
+		QString stage;
 		// Why the installation failed
 		QString message;
 	};
@@ -79,6 +83,17 @@ public:
 				const QByteArray& serviceId,
 				bool succeeded,
 				const QString& message) = 0;
+
+	/**
+		Set the stage the installation on a service of an agent has reached. The stage of an ended
+		installation is not changed.
+		\return false if the installation has no such service of the agent.
+	*/
+	virtual bool SetServiceInstallationStage(
+				const QByteArray& installationId,
+				const QByteArray& agentId,
+				const QByteArray& serviceId,
+				const QString& stage) = 0;
 };
 
 

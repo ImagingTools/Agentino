@@ -2,6 +2,9 @@
 #pragma once
 
 
+// STL includes
+#include <functional>
+
 // Qt includes
 #include <QtCore/QDeadlineTimer>
 #include <QtCore/QFile>
@@ -61,9 +64,12 @@ namespace agentgql
 	5. removes the temporary folder (what the scripts have left of it) and sets the version of the service
 	   (IServiceInfo::GetServiceVersion), so the server counts the installation of the version.
 	Examples of the scripts: Docs/ServiceUpdateScripts.
-	The result is reported to the log of the agent and to the server (ReportServiceVersionInstallation of
-	Updates.sdl, sent over the WebSocket client of the agent with the ID of the installation the server sent):
-	the page of the server shows the progress of the installation with it. A failed update (no script in
+	The stages of the update - "Download" (1), "Stop" (2), "Unpack" and "Copy" (3, the unpacking and the
+	install script of every archive), "Start" (4) - are reported to the server when they begin
+	(ReportServiceVersionInstallationStage of Updates.sdl), the result is reported to the log of the agent and
+	to the server (ReportServiceVersionInstallation); both are sent over the WebSocket client of the agent with
+	the ID of the installation the server sent, one after another: the installation tab of the server shows the
+	progress of the installation with them. A failed update (no script in
 	an archive, the script failed or did not end within InstallScriptTimeout) removes the temporary folder
 	and starts the service again if it was running; the files the script has copied so far stay.
 
@@ -177,10 +183,15 @@ private:
 	void CheckServiceStopped();
 
 	/**
-		Unpack the next archive in the temporary folder and run its install script; when all archives are
-		installed, start the service (CompleteInstallation).
+		Install the next archive (UnpackArchive); when all archives are installed, start the service
+		(CompleteInstallation).
 	*/
 	void InstallNextArchive();
+
+	/**
+		Unpack the archive being installed in the temporary folder and run its install script.
+	*/
+	void UnpackArchive();
 
 	/**
 		Collect the output of the running install script.
@@ -209,9 +220,55 @@ private:
 	void FinishUpdate();
 
 	/**
+		A report of an update to the server.
+	*/
+	struct Report
+	{
+		QByteArray installationId;
+		QByteArray serviceId;
+		QString serviceName;
+		// The result (ReportServiceVersionInstallation), otherwise a stage (ReportServiceVersionInstallationStage)
+		bool isResult = false;
+		QString stage;
+		bool succeeded = false;
+		QString message;
+	};
+
+	/**
+		Report the stage the current update begins to the server (ReportServiceVersionInstallationStage):
+		"Download", "Stop", "Unpack", "Copy" or "Start".
+	*/
+	void ReportStage(const QString& stage);
+
+	/**
 		Report the result of the current update to the server (ReportServiceVersionInstallation).
 	*/
 	void ReportResult(bool succeeded, const QString& message);
+
+	/**
+		Whether the current update is reported to the server: the server has sent the ID of its installation.
+	*/
+	bool IsReported();
+
+	/**
+		Queue the report: the reports are sent one after another, in their order.
+	*/
+	void EnqueueReport(const Report& report);
+
+	/**
+		Call the function when the reports queued so far have been sent (at once if there are none).
+	*/
+	void RunAfterReports(const std::function<void()>& function);
+
+	/**
+		Send the next queued report; when there are none, call the functions waiting for them.
+	*/
+	void SendNextReport();
+
+	/**
+		Send the report and wait for the answer of the server (in a local event loop of the GQL client).
+	*/
+	void SendReport(const Report& report);
 
 	/**
 		Get the URL of an archive sent by the server (see the class description) and the name of its file.
@@ -298,6 +355,12 @@ private:
 	QString m_scriptPath;
 	QByteArray m_scriptOutput;
 	QTimer* m_scriptTimerPtr = nullptr;
+
+	// The reports waiting to be sent to the server, the one being sent, and the steps of the update waiting
+	// for them (on the thread of the component)
+	QList<Report> m_reports;
+	bool m_isReporting = false;
+	QList<std::function<void()>> m_afterReportsFunctions;
 
 	// The services being updated or waiting for it (StartServiceVersionUpdate is called on the GQL worker threads)
 	mutable QMutex m_servicesMutex;
