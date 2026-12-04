@@ -147,7 +147,7 @@ page shows the password of the repository account, so the right is granted
 to administrators only.
 
 Choosing files and folders with the browse button — the path to the program
-of a service on an agent and the version folders on the **Update** page —
+of a service on an agent and the version folders on the **Installations** page —
 requires the *Change Service* right.
 
 ## 7. Agentino server interface
@@ -157,7 +157,7 @@ The main window consists of:
 * **The left navigation panel** with the pages:
   * **Topology** — a diagram of all services;
   * **Agents** — the list of agents;
-  * **Update** — the service types installed on the agents: **Name** (service
+  * **Installations** — the service types installed on the agents: **Name** (service
     type), **Number of agents** (how many agents have a service of this type),
     **Latest version** and **Auto-update** (a check mark when the service type
     is updated automatically); the last two are not filled in yet. The **Operating System** panel
@@ -215,19 +215,21 @@ The main window consists of:
     set the server looks through the service folders: the folders that have
     appeared there since the last check are new versions (the folders found
     when a folder is checked for the first time are not new). The number of
-    new versions is shown in an accent mark on the **Updates** entry of the
-    menu, on the operating system family in the panel of the page and on the
-    name of the service in the table; in the folder choice of **Add** the
-    new folders are marked as *New*. The marks go away: in the folder
-    choice — after it has been opened once for the service and the family;
-    on the service — when its versions page is opened (with **Unknown**
-    selected — for every family of the service); on the family
-    — when every service of the family with new versions has been opened;
-    on **Updates** — when every family with new versions has been viewed in
-    this way. The marks are common to all users of the server; the page
-    asks the server for them once a minute. New versions are looked for only
-    in the folders on the disk of the server, not yet in the folders of the
-    version repository. **Remove** (after a
+    new versions is shown in an accent mark on the **Installations** entry of
+    the menu, on the operating system family in the panel of the page and on
+    the name of the service in the table. The marks go away: on the service
+    — when its versions page is opened (with **Unknown** selected — for
+    every family of the service); on the family — when every service of the
+    family with new versions has been opened; on **Installations** — when
+    every family with new versions has been viewed in this way. The marks
+    are common to all users of the server; the page asks the server for
+    them once a minute. In the folder choice of **Add** every folder not
+    added as a version of the service for the family yet is marked as
+    *New*, each time it is opened; **Show only new versions** in its
+    toolbar lists only those folders. The **Size** column shows the total
+    size of the files of each folder. New versions and the folders marked
+    as *New* are looked for only in the folders on the disk of the server,
+    not yet in the folders of the version repository. **Remove** (after a
     confirmation) removes the selected versions from the list; their folders
     are kept. **Install** installs only the versions whose folders are on
     the disk of the server: the versions of the version repository cannot
