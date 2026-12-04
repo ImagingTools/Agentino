@@ -3382,6 +3382,14 @@
         <translation>Ny</translation>
     </message>
     <message>
+        <source>Show only new versions</source>
+        <translation>Visa endast nya versioner</translation>
+    </message>
+    <message>
+        <source>No new versions</source>
+        <translation>Inga nya versioner</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>Välj mappen med tjänstversioner</translation>
     </message>

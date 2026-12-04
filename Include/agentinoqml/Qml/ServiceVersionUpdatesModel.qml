@@ -9,13 +9,12 @@ import agentinoUpdatesSdl 1.0
 // the folders every 5 minutes; the model asks the server for the new versions every pollInterval while it is
 // active, and at once when another instance of the model has changed them (event "ServiceVersionUpdatesChanged").
 //
-// A new version is shown until it is seen:
-// - on the "Update" page (the service in the table, its operating system family, the page in the menu) - until
-//   the versions page of the service is opened: setViewed(serviceTypeId, family, true, false);
-// - in the dialog of "Add" of the versions page - until the dialog is opened: setViewed(..., false, true).
+// A new version is shown on the "Installations" page (the service in the table, its operating system family,
+// the page in the menu) until the versions page of the service is opened: setViewed(serviceTypeId, family).
+// The dialog of "Add" of the versions page does not use them: it highlights every folder not added as a
+// version yet (ServiceVersionsView.qml, GetServiceVersionFolder).
 //
-// Instances: the menu entry of the "Update" page (ServiceVersionUpdatesBadge), the "Update" page and the
-// versions page (no polling there, it only reports the dialog of "Add" opened).
+// Instances: the menu entry of the "Installations" page (ServiceVersionUpdatesBadge) and the page itself.
 Item {
 	id: root
 
@@ -29,7 +28,7 @@ Item {
 	property int pollInterval: 60000
 
 	// The service types and families having new versions:
-	// [{serviceTypeId, operatingSystem, newVersions: [], newAddDialogVersions: []}]
+	// [{serviceTypeId, operatingSystem, newVersions: []}]
 	property var updates: []
 	// Changed with the new versions: bindings of the counts depend on it
 	property int revision: 0
@@ -127,11 +126,10 @@ Item {
 		return count > 99 ? "99+" : count > 0 ? String(count) : ""
 	}
 
-	// The new versions of the service type are seen: on its versions page (servicePage) and/or in the dialog
-	// of "Add" (addDialog). An empty family: all the families of the service type. They are forgotten here
-	// at once; the server answers with the new versions left.
-	function setViewed(serviceTypeId, operatingSystem, servicePage, addDialog){
-		if (!root.active || serviceTypeId === "" || (!servicePage && !addDialog)){
+	// The new versions of the service type are seen (its versions page is opened). An empty family: all the
+	// families of the service type. They are forgotten here at once; the server answers with the new versions left.
+	function setViewed(serviceTypeId, operatingSystem){
+		if (!root.active || serviceTypeId === ""){
 			return
 		}
 
@@ -140,21 +138,12 @@ Item {
 		for (let i = 0; i < root.updates.length; ++i){
 			let update = root.updates[i]
 			if (update.serviceTypeId === serviceTypeId && (operatingSystem === "" || update.operatingSystem === operatingSystem)){
-				let newVersions = servicePage ? [] : update.newVersions
-				let newAddDialogVersions = addDialog ? [] : update.newAddDialogVersions
-				isChanged = isChanged || newVersions.length !== update.newVersions.length
-						|| newAddDialogVersions.length !== update.newAddDialogVersions.length
-				update = {
-					"serviceTypeId": update.serviceTypeId,
-					"operatingSystem": update.operatingSystem,
-					"newVersions": newVersions,
-					"newAddDialogVersions": newAddDialogVersions
-				}
+				isChanged = true
+
+				continue
 			}
 
-			if (update.newVersions.length > 0 || update.newAddDialogVersions.length > 0){
-				updates.push(update)
-			}
+			updates.push(update)
 		}
 
 		if (isChanged){
@@ -164,8 +153,6 @@ Item {
 		viewedRequestSender.inputParams = Gql.GqlObject("input")
 		viewedRequestSender.addInputParam("serviceTypeId", serviceTypeId)
 		viewedRequestSender.addInputParam("operatingSystem", operatingSystem)
-		viewedRequestSender.addInputParam("servicePage", servicePage === true)
-		viewedRequestSender.addInputParam("addDialog", addDialog === true)
 		viewedRequestSender.send()
 	}
 
@@ -201,11 +188,10 @@ Item {
 			let update = {
 				"serviceTypeId": item.m_serviceTypeId ? String(item.m_serviceTypeId) : "",
 				"operatingSystem": item.m_operatingSystem ? String(item.m_operatingSystem) : "",
-				"newVersions": root.toStringList(item.m_newVersions),
-				"newAddDialogVersions": root.toStringList(item.m_newAddDialogVersions)
+				"newVersions": root.toStringList(item.m_newVersions)
 			}
 
-			if (update.serviceTypeId !== "" && (update.newVersions.length > 0 || update.newAddDialogVersions.length > 0)){
+			if (update.serviceTypeId !== "" && update.newVersions.length > 0){
 				updates.push(update)
 			}
 		}
@@ -220,7 +206,6 @@ Item {
 		itemsFields.InsertField("serviceTypeId")
 		itemsFields.InsertField("operatingSystem")
 		itemsFields.InsertField("newVersions")
-		itemsFields.InsertField("newAddDialogVersions")
 		payloadFields.InsertFieldObject(itemsFields)
 
 		return payloadFields

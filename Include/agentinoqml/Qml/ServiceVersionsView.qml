@@ -217,24 +217,25 @@ ViewBase {
 		return /^[A-Za-z]:$/.test(name) ? "" : name
 	}
 
-	// "Add": the new versions of the service for the family (found by the server in the folder of the versions,
-	// not seen in this dialog yet) are asked for first, the dialog highlights them. Once it is open they are seen.
+	// "Add": the folders of the folder of the versions not added as versions of the service for the family yet
+	// are asked for first (GetServiceVersionFolder, notAddedVersions), the dialog highlights them as new each
+	// time it is opened; its check box lists only them.
 	function openAddVersionDialog(){
 		// "Add" is disabled until the folder of the service versions is set.
-		if (serviceVersionsView.serviceFolder === "" || addDialogNewVersionsRequestSender.pending){
+		if (serviceVersionsView.serviceFolder === "" || notAddedVersionsRequestSender.pending){
 			return
 		}
 
-		addDialogNewVersionsRequestSender.pending = true
-		addDialogNewVersionsRequestSender.inputParams = Gql.GqlObject("input")
-		addDialogNewVersionsRequestSender.addInputParam("serviceTypeId", serviceVersionsView.serviceTypeId)
-		addDialogNewVersionsRequestSender.addInputParam("operatingSystem", serviceVersionsView.operatingSystem)
-		addDialogNewVersionsRequestSender.send()
+		notAddedVersionsRequestSender.pending = true
+		notAddedVersionsRequestSender.inputParams = Gql.GqlObject("input")
+		notAddedVersionsRequestSender.addInputParam("serviceTypeId", serviceVersionsView.serviceTypeId)
+		notAddedVersionsRequestSender.addInputParam("operatingSystem", serviceVersionsView.operatingSystem)
+		notAddedVersionsRequestSender.send()
 	}
 
-	// \param newVersions	names of the folders of the new versions to highlight.
+	// \param newVersions	names of the folders not added as versions yet: highlighted as new.
 	function showAddVersionDialog(newVersions){
-		addDialogNewVersionsRequestSender.pending = false
+		notAddedVersionsRequestSender.pending = false
 
 		if (serviceVersionsView.serviceFolder === ""){
 			return
@@ -257,12 +258,13 @@ ViewBase {
 			"showOnlyFolders": true,
 			"titleText": qsTr("Select the folder of a service version"),
 			"highlightedPaths": highlightedPaths,
-			"highlightText": qsTr("New")
+			"highlightText": qsTr("New"),
+			"showOnlyHighlightedVisible": true,
+			"showOnlyHighlightedText": qsTr("Show only new versions"),
+			"showOnlyHighlightedEmptyText": qsTr("No new versions"),
+			// The size of a version folder: the total of its files
+			"showFolderSizes": true
 		})
-
-		if (newVersions.length > 0){
-			versionUpdates.setViewed(serviceVersionsView.serviceTypeId, serviceVersionsView.operatingSystem, false, true)
-		}
 	}
 
 	function addVersion(path){
@@ -366,39 +368,35 @@ ViewBase {
 		}
 	}
 
-	// Reports the new versions seen in the dialog of "Add"; the page does not ask for them periodically.
-	ServiceVersionUpdatesModel {
-		id: versionUpdates
-
-		pollingEnabled: false
-	}
-
-	// The new versions of the service for the family not seen in the dialog of "Add" yet.
+	// The folders of the folder of the versions not added as versions of the service for the family yet.
 	GqlSdlRequestSender {
-		id: addDialogNewVersionsRequestSender
+		id: notAddedVersionsRequestSender
 
 		// A request is in flight: "Add" does not send another one.
 		property bool pending: false
 
 		// Wire name (same as AgentinoUpdatesSdlCommandIds) - a string literal so JQML
 		// never starts a send with an unresolved singleton property.
-		gqlCommandId: "ServiceVersionUpdatesList"
+		gqlCommandId: "GetServiceVersionFolder"
 
 		function getRequestedFields(){
-			return versionUpdates.getRequestedListFields()
+			let payloadFields = Gql.GqlObject("payload")
+			payloadFields.InsertField("path")
+			payloadFields.InsertField("notAddedVersions")
+
+			return payloadFields
 		}
 
 		sdlObjectComp: Component {
-			ServiceVersionUpdateList {
-				id: addDialogNewVersionsPayload
-
+			ServiceVersionFolder {
 				onFinished: {
 					let newVersions = []
-					let updates = versionUpdates.getUpdatesFromList(addDialogNewVersionsPayload)
-					for (let i = 0; i < updates.length; ++i){
-						if (updates[i].serviceTypeId === serviceVersionsView.serviceTypeId
-								&& updates[i].operatingSystem === serviceVersionsView.operatingSystem){
-							newVersions = newVersions.concat(updates[i].newAddDialogVersions)
+					if (m_notAddedVersions){
+						let count = m_notAddedVersions.length !== undefined ? m_notAddedVersions.length : 0
+						for (let i = 0; i < count; ++i){
+							if (m_notAddedVersions[i] !== undefined && m_notAddedVersions[i] !== null){
+								newVersions.push("" + m_notAddedVersions[i])
+							}
 						}
 					}
 

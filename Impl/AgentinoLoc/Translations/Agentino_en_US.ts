@@ -3382,6 +3382,14 @@
         <translation>New</translation>
     </message>
     <message>
+        <source>Show only new versions</source>
+        <translation>Show only new versions</translation>
+    </message>
+    <message>
+        <source>No new versions</source>
+        <translation>No new versions</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>Select the folder of the service versions</translation>
     </message>

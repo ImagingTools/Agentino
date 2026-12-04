@@ -139,7 +139,7 @@ ViewBase {
 
 		// The new versions of the service are seen: for its family, or for all of them from "Unknown"
 		// (the page then lists the versions of every family).
-		versionUpdates.setViewed(String(item.m_id), operatingSystem, true, false)
+		versionUpdates.setViewed(String(item.m_id), operatingSystem)
 	}
 
 	Component.onCompleted: {

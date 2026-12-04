@@ -3346,6 +3346,14 @@
         <translation>新</translation>
     </message>
     <message>
+        <source>Show only new versions</source>
+        <translation>仅显示新版本</translation>
+    </message>
+    <message>
+        <source>No new versions</source>
+        <translation>没有新版本</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>选择服务版本所在文件夹</translation>
     </message>

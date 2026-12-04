@@ -1519,6 +1519,14 @@
         <translation>Новая</translation>
     </message>
     <message>
+        <source>Show only new versions</source>
+        <translation>Показать только новые версии</translation>
+    </message>
+    <message>
+        <source>No new versions</source>
+        <translation>Нет новых версий</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>Выберите папку с версиями сервиса</translation>
     </message>
