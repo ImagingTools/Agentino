@@ -3540,6 +3540,18 @@
         <source>Waiting for the agent</source>
         <translation>等待代理</translation>
     </message>
+    <message>
+        <source>Terminal: %1</source>
+        <translation>终端：%1</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>终端</translation>
+    </message>
+    <message>
+        <source>Select an agent to open its terminal</source>
+        <translation>选择一个代理以打开其终端</translation>
+    </message>
 </context>
 <context>
     <name>InstallServiceVersionDialog</name>
