@@ -54,8 +54,9 @@ namespace agentinogql
 
 	The installation is kept by the installation tracker (IServiceVersionInstallationTracker, shared by the
 	handlers of all worker threads): its ID is sent to the agents with UpdateServiceVersion, the agent
-	reports the result of the update with it (ReportServiceVersionInstallation), the web client asks for the
-	state of the installation (GetServiceVersionInstallation) until it has ended on every service.
+	reports the stages of the update (ReportServiceVersionInstallationStage: download, stop, unpack, copy,
+	start) and its result (ReportServiceVersionInstallation) with it, the web client asks for the state of the
+	installation (GetServiceVersionInstallation) until it has ended on every service.
 
 	The information of a version (GetServiceVersionManifest) is read from the file version.info of the
 	archive of the version, without unpacking the archive (CVersionInfoFile).
@@ -135,6 +136,10 @@ protected:
 				QString& errorMessage) const override;
 	virtual sdl::V1_0::agentino::CServiceVersionInstallationReportResponse OnReportServiceVersionInstallation(
 				const sdl::V1_0::agentino::CReportServiceVersionInstallationGqlRequest& reportServiceVersionInstallationRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceVersionInstallationReportResponse OnReportServiceVersionInstallationStage(
+				const sdl::V1_0::agentino::CReportServiceVersionInstallationStageGqlRequest& reportServiceVersionInstallationStageRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
 				QString& errorMessage) const override;
 

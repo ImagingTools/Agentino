@@ -3410,20 +3410,12 @@
         <translation>Installationen av version %1 har startat</translation>
     </message>
     <message>
-        <source>All agents have been updated to the version %1</source>
-        <translation>Alla agenter har uppdaterats till version %1</translation>
-    </message>
-    <message>
-        <source>The version %1 is installed on %2 of %3 agents</source>
-        <translation>Version %1 är installerad på %2 av %3 agenter</translation>
-    </message>
-    <message>
-        <source>The state of the installation is not known: %1</source>
-        <translation>Installationens status är okänd: %1</translation>
-    </message>
-    <message>
         <source>The version %1 is not installed on any agent</source>
         <translation>Version %1 installeras inte på någon agent</translation>
+    </message>
+    <message>
+        <source>Installation: %1</source>
+        <translation>Installation: %1</translation>
     </message>
 </context>
 <context>
@@ -3531,10 +3523,58 @@
     </message>
 </context>
 <context>
-    <name>ServiceVersionInstallationPopup</name>
+    <name>ServiceVersionInstallationView</name>
+    <message>
+        <source>Downloading</source>
+        <translation>Nedladdning</translation>
+    </message>
+    <message>
+        <source>Stopping the service</source>
+        <translation>Stopp av tjänsten</translation>
+    </message>
+    <message>
+        <source>Unpacking the archive</source>
+        <translation>Uppackning av arkivet</translation>
+    </message>
+    <message>
+        <source>Copying the files</source>
+        <translation>Kopiering av filerna</translation>
+    </message>
+    <message>
+        <source>Starting the service</source>
+        <translation>Start av tjänsten</translation>
+    </message>
+    <message>
+        <source>All agents have been updated to the version %1</source>
+        <translation>Alla agenter har uppdaterats till version %1</translation>
+    </message>
+    <message>
+        <source>The version %1 is installed on %2 of %3 agents</source>
+        <translation>Version %1 är installerad på %2 av %3 agenter</translation>
+    </message>
+    <message>
+        <source>The state of the installation is not known: %1</source>
+        <translation>Installationens status är okänd: %1</translation>
+    </message>
     <message>
         <source>Installation of the version %1</source>
         <translation>Installation av version %1</translation>
+    </message>
+    <message>
+        <source>Installation</source>
+        <translation>Installation</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Laddar...</translation>
+    </message>
+    <message>
+        <source>The installation was started on no agent</source>
+        <translation>Installationen startades inte på någon agent</translation>
+    </message>
+    <message>
+        <source>Waiting for the agent</source>
+        <translation>Väntar på agenten</translation>
     </message>
 </context>
 <context>

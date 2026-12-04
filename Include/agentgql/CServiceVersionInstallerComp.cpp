@@ -58,6 +58,13 @@ static const int s_maxScriptOutputSize = 256 * 1024;
 // Lines of the output of an install script shown in the error of a failed update.
 static const int s_scriptErrorLineCount = 20;
 
+// Stages of an update reported to the server (ServiceVersionInstallation.stage of Updates.sdl), in this order.
+static const QString s_stageDownload = QStringLiteral("Download");
+static const QString s_stageStop = QStringLiteral("Stop");
+static const QString s_stageUnpack = QStringLiteral("Unpack");
+static const QString s_stageCopy = QStringLiteral("Copy");
+static const QString s_stageStart = QStringLiteral("Start");
+
 
 // reimplemented (IServiceVersionInstaller)
 
@@ -228,6 +235,8 @@ void CServiceVersionInstallerComp::StartNextUpdate()
 
 	workDir.setAutoRemove(false);
 	m_currentUpdate.workFolder = QDir::cleanPath(workDir.path());
+
+	ReportStage(s_stageDownload);
 
 	QTimer::singleShot(0, this, [this](){ DownloadNextArchive(); });
 }
@@ -403,6 +412,8 @@ void CServiceVersionInstallerComp::OnDownloadFinished()
 void CServiceVersionInstallerComp::StopService()
 {
 	// 2. Stop the service.
+	ReportStage(s_stageStop);
+
 	const QByteArray& serviceId = m_currentUpdate.serviceId;
 	m_currentUpdate.wasRunning = !IsServiceStopped(serviceId);
 	if (m_currentUpdate.wasRunning){
@@ -448,7 +459,20 @@ void CServiceVersionInstallerComp::InstallNextArchive()
 		return;
 	}
 
-	// 3. Unpack the archive in the temporary folder.
+	// 3. Unpack the archive in the temporary folder. The unpacking blocks the thread: it begins when the
+	// server knows the stage, so the page of the server shows it while the archive is unpacked.
+	ReportStage(s_stageUnpack);
+
+	RunAfterReports([this](){ UnpackArchive(); });
+}
+
+
+void CServiceVersionInstallerComp::UnpackArchive()
+{
+	if (!m_isUpdateRunning || m_currentUpdate.installIndex >= m_currentUpdate.archivePaths.count()){
+		return;
+	}
+
 	const QString archivePath = m_currentUpdate.archivePaths[m_currentUpdate.installIndex];
 	const QString unpackFolder = QDir(m_currentUpdate.workFolder).filePath(s_unpackFolderPrefix + QString::number(m_currentUpdate.installIndex + 1));
 
@@ -480,6 +504,9 @@ void CServiceVersionInstallerComp::InstallNextArchive()
 							.arg(QDir::toNativeSeparators(scriptPath), QFileInfo(archivePath).fileName(), m_currentUpdate.version,
 								 QDir::toNativeSeparators(m_currentUpdate.serviceFolder)),
 				"CServiceVersionInstallerComp");
+
+	// 4. The install script copies the content of the archive into the folder of the service.
+	ReportStage(s_stageCopy);
 
 	QString errorMessage;
 	if (!StartInstallScript(scriptPath, errorMessage)){
@@ -550,7 +577,9 @@ void CServiceVersionInstallerComp::OnInstallScriptFinished(int exitCode, QProces
 
 void CServiceVersionInstallerComp::CompleteInstallation()
 {
-	// 4. Start the service.
+	// 5. Start the service.
+	ReportStage(s_stageStart);
+
 	const bool isStarted = m_serviceControllerCompPtr->StartService(m_currentUpdate.serviceId);
 	if (!isStarted){
 		SendErrorMessage(
@@ -560,7 +589,7 @@ void CServiceVersionInstallerComp::CompleteInstallation()
 					"CServiceVersionInstallerComp");
 	}
 
-	// 5. Remove the temporary folder (what the install scripts have left of it).
+	// 6. Remove the temporary folder (what the install scripts have left of it).
 	RemoveWorkFolder();
 
 	// The version is installed: the server counts the installation by the version of the service.
@@ -612,66 +641,176 @@ void CServiceVersionInstallerComp::FailUpdate(const QString& errorMessage, bool 
 }
 
 
+void CServiceVersionInstallerComp::ReportStage(const QString& stage)
+{
+	if (!IsReported()){
+		return;
+	}
+
+	Report report;
+	report.installationId = m_currentUpdate.installationId;
+	report.serviceId = m_currentUpdate.serviceId;
+	report.serviceName = m_currentUpdate.serviceName;
+	report.stage = stage;
+
+	EnqueueReport(report);
+}
+
+
 void CServiceVersionInstallerComp::ReportResult(bool succeeded, const QString& message)
 {
-	if (m_currentUpdate.installationId.isEmpty()){
+	if (!IsReported()){
 		return;
+	}
+
+	Report report;
+	report.installationId = m_currentUpdate.installationId;
+	report.serviceId = m_currentUpdate.serviceId;
+	report.serviceName = m_currentUpdate.serviceName;
+	report.isResult = true;
+	report.succeeded = succeeded;
+	report.message = message;
+
+	EnqueueReport(report);
+}
+
+
+bool CServiceVersionInstallerComp::IsReported()
+{
+	if (m_currentUpdate.installationId.isEmpty()){
+		return false;
 	}
 
 	if (!m_gqlClientCompPtr.IsValid()){
-		SendWarningMessage(0, QStringLiteral("The result of the update is not reported to the server: component reference 'GqlClient' was not set"), "CServiceVersionInstallerComp");
+		SendWarningMessage(0, QStringLiteral("The update is not reported to the server: component reference 'GqlClient' was not set"), "CServiceVersionInstallerComp");
+
+		return false;
+	}
+
+	return true;
+}
+
+
+void CServiceVersionInstallerComp::EnqueueReport(const Report& report)
+{
+	m_reports.append(report);
+
+	// Sent after the current signal handler: SendRequest waits for the answer in a local event loop.
+	if (!m_isReporting){
+		QTimer::singleShot(0, this, [this](){ SendNextReport(); });
+	}
+}
+
+
+void CServiceVersionInstallerComp::RunAfterReports(const std::function<void()>& function)
+{
+	if (!m_isReporting && m_reports.isEmpty()){
+		QTimer::singleShot(0, this, function);
 
 		return;
 	}
 
-	const QByteArray installationId = m_currentUpdate.installationId;
-	const QByteArray serviceId = m_currentUpdate.serviceId;
-	const QString serviceName = m_currentUpdate.serviceName;
+	m_afterReportsFunctions.append(function);
+}
+
+
+void CServiceVersionInstallerComp::SendNextReport()
+{
+	// A report is being sent (this is called from the local event loop of its request): the next one
+	// is sent when it has been answered.
+	if (m_isReporting){
+		return;
+	}
+
+	if (m_reports.isEmpty()){
+		// Everything reported so far is known to the server: the steps waiting for it go on.
+		const QList<std::function<void()>> functions = m_afterReportsFunctions;
+		m_afterReportsFunctions.clear();
+
+		for (const std::function<void()>& function : functions){
+			function();
+		}
+
+		return;
+	}
+
+	m_isReporting = true;
+
+	const Report report = m_reports.takeFirst();
+	SendReport(report);
+
+	m_isReporting = false;
+
+	QTimer::singleShot(0, this, [this](){ SendNextReport(); });
+}
+
+
+void CServiceVersionInstallerComp::SendReport(const Report& report)
+{
 	const QByteArray clientId = m_clientIdCompPtr.IsValid() ? m_clientIdCompPtr->GetText().toUtf8() : QByteArray();
 
-	// Sent after the current signal handler: SendRequest waits for the answer in a local event loop.
-	QTimer::singleShot(0, this, [this, installationId, serviceId, serviceName, clientId, succeeded, message](){
+	imtgql::CGqlRequest* gqlRequestPtr = new imtgql::CGqlRequest(imtgql::IGqlRequest::RT_MUTATION);
+	imtclientgql::IGqlClient::GqlRequestPtr requestPtr(gqlRequestPtr);
+
+	// The server accepts the reports on the installations on the services of the agent that sends them.
+	if (!clientId.isEmpty()){
+		imtgql::CGqlContext* gqlContextPtr = new imtgql::CGqlContext();
+		imtgql::IGqlContext::Headers headers;
+		headers.insert(QByteArrayLiteral("clientid"), clientId);
+		gqlContextPtr->SetHeaders(headers);
+		gqlRequestPtr->SetGqlContext(gqlContextPtr);
+	}
+
+	QByteArray commandId;
+	bool isRequestCreated = false;
+	if (report.isResult){
+		commandId = sdl::V1_0::agentino::CReportServiceVersionInstallationGqlRequest::GetCommandId();
+
 		sdl::V1_0::agentino::ReportServiceVersionInstallationRequestArguments arguments;
 		arguments.input.emplace();
-		arguments.input->installationId = installationId;
-		arguments.input->serviceId = serviceId;
-		arguments.input->succeeded = succeeded;
-		if (!message.isEmpty()){
-			arguments.input->message = message;
+		arguments.input->installationId = report.installationId;
+		arguments.input->serviceId = report.serviceId;
+		arguments.input->succeeded = report.succeeded;
+		if (!report.message.isEmpty()){
+			arguments.input->message = report.message;
 		}
 
-		imtgql::CGqlRequest* gqlRequestPtr = new imtgql::CGqlRequest(imtgql::IGqlRequest::RT_MUTATION);
-		imtclientgql::IGqlClient::GqlRequestPtr requestPtr(gqlRequestPtr);
+		isRequestCreated = sdl::V1_0::agentino::CReportServiceVersionInstallationGqlRequest::SetupGqlRequest(*gqlRequestPtr, arguments);
+	}
+	else{
+		commandId = sdl::V1_0::agentino::CReportServiceVersionInstallationStageGqlRequest::GetCommandId();
 
-		// The server accepts the results of the installations on the services of the agent that reports them.
-		if (!clientId.isEmpty()){
-			imtgql::CGqlContext* gqlContextPtr = new imtgql::CGqlContext();
-			imtgql::IGqlContext::Headers headers;
-			headers.insert(QByteArrayLiteral("clientid"), clientId);
-			gqlContextPtr->SetHeaders(headers);
-			gqlRequestPtr->SetGqlContext(gqlContextPtr);
-		}
+		sdl::V1_0::agentino::ReportServiceVersionInstallationStageRequestArguments arguments;
+		arguments.input.emplace();
+		arguments.input->installationId = report.installationId;
+		arguments.input->serviceId = report.serviceId;
+		arguments.input->stage = report.stage;
 
-		if (!sdl::V1_0::agentino::CReportServiceVersionInstallationGqlRequest::SetupGqlRequest(*gqlRequestPtr, arguments)){
-			SendErrorMessage(0, QStringLiteral("Unable to create the request 'ReportServiceVersionInstallation'"), "CServiceVersionInstallerComp");
+		isRequestCreated = sdl::V1_0::agentino::CReportServiceVersionInstallationStageGqlRequest::SetupGqlRequest(*gqlRequestPtr, arguments);
+	}
 
-			return;
-		}
+	if (!isRequestCreated){
+		SendErrorMessage(0, QStringLiteral("Unable to create the request '%1'").arg(QString::fromUtf8(commandId)), "CServiceVersionInstallerComp");
 
-		gqlRequestPtr->AddSimpleField(QByteArrayLiteral("accepted"));
+		return;
+	}
 
-		const imtclientgql::IGqlClient::GqlModelResult<sdl::V1_0::agentino::CServiceVersionInstallationReportResponse> result =
-					imtclientgql::CClientRequestModelHelpers::ParseModelResult<sdl::V1_0::agentino::CServiceVersionInstallationReportResponse>(
-								m_gqlClientCompPtr->SendRequest(requestPtr),
-								sdl::V1_0::agentino::CReportServiceVersionInstallationGqlRequest::GetCommandId());
-		if (!result || !result.model.accepted.has_value() || !*result.model.accepted){
-			SendWarningMessage(
-						0,
-						QStringLiteral("The result of the update of the service '%1' was not accepted by the server: %2")
-									.arg(serviceName, result.errorMessage.isEmpty() ? QStringLiteral("unknown installation") : result.errorMessage),
-						"CServiceVersionInstallerComp");
-		}
-	});
+	gqlRequestPtr->AddSimpleField(QByteArrayLiteral("accepted"));
+
+	const imtclientgql::IGqlClient::GqlModelResult<sdl::V1_0::agentino::CServiceVersionInstallationReportResponse> result =
+				imtclientgql::CClientRequestModelHelpers::ParseModelResult<sdl::V1_0::agentino::CServiceVersionInstallationReportResponse>(
+							m_gqlClientCompPtr->SendRequest(requestPtr),
+							commandId);
+	if (!result || !result.model.accepted.has_value() || !*result.model.accepted){
+		const QString reason = result.errorMessage.isEmpty() ? QStringLiteral("unknown installation") : result.errorMessage;
+
+		SendWarningMessage(
+					0,
+					report.isResult
+								? QStringLiteral("The result of the update of the service '%1' was not accepted by the server: %2").arg(report.serviceName, reason)
+								: QStringLiteral("The stage '%1' of the update of the service '%2' was not accepted by the server: %3").arg(report.stage, report.serviceName, reason),
+					"CServiceVersionInstallerComp");
+	}
 }
 
 

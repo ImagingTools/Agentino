@@ -617,6 +617,7 @@
                                             <Value>InstallServiceVersion</Value>
                                             <Value>GetServiceVersionInstallation</Value>
                                             <Value>ReportServiceVersionInstallation</Value>
+                                            <Value>ReportServiceVersionInstallationStage</Value>
                                             <Value>GetServiceVersionManifest</Value>
                                             <Value>ServiceVersionUpdatesList</Value>
                                             <Value>SetServiceVersionUpdatesViewed</Value>

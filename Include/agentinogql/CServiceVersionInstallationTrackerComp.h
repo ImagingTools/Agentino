@@ -44,6 +44,11 @@ public:
 				const QByteArray& serviceId,
 				bool succeeded,
 				const QString& message) override;
+	virtual bool SetServiceInstallationStage(
+				const QByteArray& installationId,
+				const QByteArray& agentId,
+				const QByteArray& serviceId,
+				const QString& stage) override;
 
 private:
 	struct InstallationRecord

@@ -27,6 +27,7 @@ QByteArray CServiceVersionInstallationTrackerComp::CreateInstallation(const QStr
 
 	for (ServiceInstallation& service : record.installation.services){
 		service.state = IS_RUNNING;
+		service.stage.clear();
 		service.message.clear();
 	}
 
@@ -88,6 +89,36 @@ bool CServiceVersionInstallationTrackerComp::FinishServiceInstallation(
 		if (service.state == IS_RUNNING){
 			service.state = succeeded ? IS_SUCCEEDED : IS_FAILED;
 			service.message = message;
+		}
+
+		return true;
+	}
+
+	return false;
+}
+
+
+bool CServiceVersionInstallationTrackerComp::SetServiceInstallationStage(
+			const QByteArray& installationId,
+			const QByteArray& agentId,
+			const QByteArray& serviceId,
+			const QString& stage)
+{
+	QMutexLocker locker(&m_mutex);
+
+	auto iter = m_installations.find(installationId);
+	if (iter == m_installations.end()){
+		return false;
+	}
+
+	for (ServiceInstallation& service : iter->installation.services){
+		if (service.agentId != agentId || service.serviceId != serviceId){
+			continue;
+		}
+
+		// A late report does not change an ended installation: it keeps the stage it ended at.
+		if (service.state == IS_RUNNING){
+			service.stage = stage;
 		}
 
 		return true;

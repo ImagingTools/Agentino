@@ -241,16 +241,24 @@ The main window consists of:
     plugin loaded by the agent, to `<name>.old`). A
     warning lists each agent the installation did not start on (another
     operating system family, no service of the type, agent not approved).
-    The progress on the other agents is shown in a popup in the bottom
-    right corner: the list of the agents with a loading indicator next to
-    each while the agent installs the version, then a success icon (or an
-    error icon with the reason). The popup stays open until the
-    installation has ended on every agent; when all agents have been
-    updated it says so and closes by itself. If the installation failed on
-    some agents, the popup shows on how many agents the version is
-    installed and is closed with its button. The agent reports the result
-    to the server and to its log; an agent that has not reported within an
-    hour counts as not updated. If the update fails the downloaded archive is removed and a service stopped
+    The progress on the other agents is shown in a new tab
+    *Installation: &lt;service&gt; &lt;version&gt;*, which opens as soon as the
+    installation has started: the list of the agents (an agent with several
+    services of the type has a row for each of them), each with the stages
+    of the installation in their order — *Downloading*, *Stopping the
+    service*, *Unpacking the archive*, *Copying the files* (the install
+    script), *Starting the service*. A finished stage is marked with a
+    success icon, the running one with a spinner, the stage the
+    installation failed at with an error icon and the reason below
+    (*Unpacking* and *Copying* repeat for every archive). Until the agent
+    reports the first stage (e.g. it is updating another service first) the
+    row says *Waiting for the agent*. When the agent has installed the
+    version, a success icon appears next to it (an error icon if it
+    failed). When the installation has ended on every agent, the tab says
+    that all agents have been updated, or on how many agents the version is
+    installed. The tab is closed like any other tab. The agent reports the
+    stages and the result to the server and the result to its log; an agent
+    that has not reported the result within an hour counts as not updated. If the update fails the downloaded archive is removed and a service stopped
     for it is started again. Requires the *View Services* right.
 * **The command panel** (toolbar) above the work area: New, Edit, Remove,
   Start, Stop, Approve, etc. The set of commands depends on the page, and
