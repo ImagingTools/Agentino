@@ -4,6 +4,7 @@
 
 
 // STL includes
+#include <algorithm>
 #include <utility>
 
 // ImtCore includes
@@ -16,6 +17,31 @@
 
 namespace agentinogql
 {
+
+
+namespace
+{
+
+
+/**
+	Whether the listing has the entry of the path. The path is compared as the remote file system compares it in Stat:
+	whole and with the letter case, a trailing '/' ignored.
+*/
+bool HasEntry(const imtfile::IFileSystemStructureProvider::FileSystemListing& listing, const QString& path)
+{
+	QString entryPath = path;
+	while (entryPath.size() > 1 && entryPath.endsWith(QLatin1Char('/'))){
+		entryPath.chop(1);
+	}
+
+	return std::any_of(listing.entries.cbegin(), listing.entries.cend(),
+				[&entryPath](const imtfile::IFileSystemStructureProvider::FileSystemEntry& entry){
+					return entry.path == entryPath;
+				});
+}
+
+
+} // namespace
 
 
 // public methods
@@ -82,14 +108,17 @@ QString CVersionRepositoryFileSystemComp::DescribeFailure(const QString& path, c
 		return QStringLiteral("The version repository did not accept the sign-in of this server: check the login and the password in the settings");
 	}
 
-	// The repository answers this server: an entry missing from the listing of its folder is not found
+	// The repository answers this server: an entry missing from the listing of its folder is not found.
+	// An entry the listing has is there: the request failed for another reason (e.g. a passing failure).
 	if (isEntryAsked){
 		FileSystemQuery folderQuery;
 		folderQuery.path = CServiceVersionPaths::GetParentPath(path);
 
 		FileSystemListing folderListing;
 		QString folderError;
-		if (!folderQuery.path.isEmpty() && m_fileSystemCompPtr->GetEntries(folderQuery, folderListing, folderError)){
+		if (!folderQuery.path.isEmpty()
+					&& m_fileSystemCompPtr->GetEntries(folderQuery, folderListing, folderError)
+					&& !HasEntry(folderListing, path)){
 			return QStringLiteral("'%1' was not found in the version repository").arg(path);
 		}
 	}

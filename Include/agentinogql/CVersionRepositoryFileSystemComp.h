@@ -23,7 +23,7 @@ namespace agentinogql
 	component finds out the reason itself and gives one of:
 	- the repository does not answer: the address and the ports of its server in the settings, or the network;
 	- the repository did not accept the sign-in of this server: the login and the password in the settings;
-	- the path was not found: only when the folder of the path could be listed;
+	- the path was not found: only when the folder of the path could be listed and has no such entry;
 	- the repository returned an error: with its message.
 	The error of the remote file system goes to the log. To tell the reasons apart the component asks the server of the
 	repository without signing in ('Client': any answer, a refusal too, means the server answers), then the session

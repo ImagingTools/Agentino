@@ -42,6 +42,8 @@ public:
 	bool isEntryFound = false;
 	QString entryError = QStringLiteral("Unable to get the entry");
 	QSet<QString> listedFolders;
+	// Paths of the entries (folders) every listed folder has
+	QStringList listedEntries;
 	QString listingError = QStringLiteral("Unable to get the entries");
 	mutable int listingCount = 0;
 
@@ -57,6 +59,15 @@ public:
 		}
 
 		result.resolvedPath = query.path;
+
+		for (const QString& entryPath : listedEntries){
+			FileSystemEntry entry;
+			entry.name = entryPath.section(QLatin1Char('/'), -1);
+			entry.path = entryPath;
+			entry.type = FileSystemEntry::Type::Dir;
+
+			result.entries << entry;
+		}
 
 		return true;
 	}
@@ -252,6 +263,27 @@ void CVersionRepositoryFileSystemTest::NotFoundTest()
 	repository.remoteFileSystem->listedFolders = {QStringLiteral("/Releases/Windows")};
 
 	QCOMPARE(repository.StatError(QStringLiteral("/Releases/Windows/Puma")), QStringLiteral("'/Releases/Windows/Puma' was not found in the version repository"));
+
+	// Another entry of the folder, and the same name in another letter case, are not the entry
+	repository.remoteFileSystem->listedEntries = {QStringLiteral("/Releases/Windows/Lisa"), QStringLiteral("/Releases/Windows/puma")};
+	QCOMPARE(repository.StatError(QStringLiteral("/Releases/Windows/Puma")), QStringLiteral("'/Releases/Windows/Puma' was not found in the version repository"));
+}
+
+
+void CVersionRepositoryFileSystemTest::EntryInListingTest()
+{
+	// The entry failed, but the listing of its folder has it (e.g. a passing failure): not "not found"
+	SRepository repository;
+	repository.remoteFileSystem->entryError = QStringLiteral("The request timed out");
+	repository.remoteFileSystem->listedFolders = {QStringLiteral("/Releases/Windows")};
+	repository.remoteFileSystem->listedEntries = {QStringLiteral("/Releases/Windows/Puma")};
+
+	QCOMPARE(repository.StatError(QStringLiteral("/Releases/Windows/Puma")),
+				QStringLiteral("The version repository returned an error: The request timed out"));
+
+	// A trailing '/' of the path is ignored, as the remote file system ignores it
+	QCOMPARE(repository.StatError(QStringLiteral("/Releases/Windows/Puma/")),
+				QStringLiteral("The version repository returned an error: The request timed out"));
 }
 
 
