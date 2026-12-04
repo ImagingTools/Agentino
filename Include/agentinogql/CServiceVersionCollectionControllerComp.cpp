@@ -12,7 +12,6 @@
 // Qt includes
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
-#include <QtCore/QFileInfo>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QUuid>
@@ -30,6 +29,7 @@
 #include <agentinodata/IServiceInfo.h>
 #include <agentinodata/CServiceVersionInfo.h>
 #include <agentinogql/CServiceUpdateControllerComp.h>
+#include <agentinogql/CServiceVersionPaths.h>
 
 
 namespace agentinogql
@@ -151,7 +151,7 @@ bool CServiceVersionCollectionControllerComp::CreateRepresentationFromObject(
 	}
 
 	if (requestInfo.items.isPathRequested){
-		representationObject.path = (versionInfoPtr != nullptr) ? QDir::toNativeSeparators(versionInfoPtr->GetPath()) : QString();
+		representationObject.path = (versionInfoPtr != nullptr) ? CServiceVersionPaths::GetDisplayPath(versionInfoPtr->GetPath()) : QString();
 	}
 
 	if (requestInfo.items.isOperatingSystemRequested){
@@ -188,10 +188,8 @@ istd::IChangeableUniquePtr CServiceVersionCollectionControllerComp::CreateObject
 
 	QString path = serviceVersionDataRepresentation.path ? *serviceVersionDataRepresentation.path : QString();
 	path = QDir::cleanPath(QDir::fromNativeSeparators(path.trimmed()));
-
-	const QFileInfo folderInfo(path);
-	if (path.isEmpty() || !folderInfo.isDir()){
-		errorMessage = QStringLiteral("Unable to add a service version. Error: The folder '%1' does not exist").arg(QDir::toNativeSeparators(path));
+	if (path.isEmpty()){
+		errorMessage = QStringLiteral("Unable to add a service version. Error: The folder of the version is not set");
 		SendErrorMessage(0, errorMessage, "CServiceVersionCollectionControllerComp");
 
 		return nullptr;
@@ -216,23 +214,48 @@ istd::IChangeableUniquePtr CServiceVersionCollectionControllerComp::CreateObject
 			return nullptr;
 		}
 
-		if (!IsPathInsideFolder(path, serviceFolder)){
+		if (!CServiceVersionPaths::IsPathInsideFolder(path, serviceFolder)){
 			errorMessage = QStringLiteral("Unable to add a service version. Error: The folder '%1' is not inside the folder of the service versions '%2'")
-						.arg(QDir::toNativeSeparators(path), QDir::toNativeSeparators(serviceFolder));
+						.arg(CServiceVersionPaths::GetDisplayPath(path), CServiceVersionPaths::GetDisplayPath(serviceFolder));
 			SendErrorMessage(0, errorMessage, "CServiceVersionCollectionControllerComp");
 
 			return nullptr;
 		}
 	}
 
-	// The name of the folder is the version.
+	if (!m_serviceVersionFileSystemCompPtr.IsValid()){
+		errorMessage = QStringLiteral("Unable to add a service version. Error: Component reference 'ServiceVersionFileSystem' was not set");
+		SendErrorMessage(0, errorMessage, "CServiceVersionCollectionControllerComp");
+
+		return nullptr;
+	}
+
+	// The folder is looked up where it was chosen: in the version repository or on the disk of the server
+	imtfile::IFileSystemStructureProvider::FileSystemEntry folderEntry;
+	QString fileSystemError;
+	if (!m_serviceVersionFileSystemCompPtr->Stat(path, folderEntry, fileSystemError)){
+		errorMessage = QStringLiteral("Unable to add a service version. Error: %1").arg(fileSystemError);
+		SendErrorMessage(0, errorMessage, "CServiceVersionCollectionControllerComp");
+
+		return nullptr;
+	}
+
+	if (folderEntry.type != imtfile::IFileSystemStructureProvider::FileSystemEntry::Type::Dir){
+		errorMessage = QStringLiteral("Unable to add a service version. Error: '%1' is not a folder").arg(CServiceVersionPaths::GetDisplayPath(path));
+		SendErrorMessage(0, errorMessage, "CServiceVersionCollectionControllerComp");
+
+		return nullptr;
+	}
+
+	// The name of the folder is the version: the last segment of the path, as chosen. The entry of a folder on the disk
+	// is named after the target of a symbolic link.
 	QString version = serviceVersionDataRepresentation.version ? serviceVersionDataRepresentation.version->trimmed() : QString();
 	if (version.isEmpty()){
-		version = folderInfo.fileName();
+		version = path.section(QLatin1Char('/'), -1);
 	}
 
 	if (version.isEmpty()){
-		errorMessage = QStringLiteral("Unable to add a service version. Error: The folder '%1' has no name to be used as the version").arg(QDir::toNativeSeparators(path));
+		errorMessage = QStringLiteral("Unable to add a service version. Error: The folder '%1' has no name to be used as the version").arg(CServiceVersionPaths::GetDisplayPath(path));
 		SendErrorMessage(0, errorMessage, "CServiceVersionCollectionControllerComp");
 
 		return nullptr;
@@ -564,27 +587,6 @@ int CServiceVersionCollectionControllerComp::CompareVersions(const QString& vers
 	}
 
 	return 0;
-}
-
-
-bool CServiceVersionCollectionControllerComp::IsPathInsideFolder(const QString& path, const QString& folder)
-{
-#ifdef Q_OS_WIN
-	const Qt::CaseSensitivity caseSensitivity = Qt::CaseInsensitive;
-#else
-	const Qt::CaseSensitivity caseSensitivity = Qt::CaseSensitive;
-#endif
-
-	const QString cleanFolder = QDir::cleanPath(QDir::fromNativeSeparators(folder));
-	const QString cleanPath = QDir::cleanPath(QDir::fromNativeSeparators(path));
-	if (cleanFolder.isEmpty() || cleanPath.compare(cleanFolder, caseSensitivity) == 0){
-		return false;
-	}
-
-	// A root ("C:/", "/") already ends with the separator.
-	const QString prefix = cleanFolder.endsWith(QLatin1Char('/')) ? cleanFolder : cleanFolder + QLatin1Char('/');
-
-	return cleanPath.startsWith(prefix, caseSensitivity);
 }
 
 

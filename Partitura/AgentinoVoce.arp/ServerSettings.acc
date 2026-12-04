@@ -116,6 +116,7 @@
                                 <Value>Server</Value>
                                 <Value>LoggingParams</Value>
                                 <Value>FileBasedSslConfiguration</Value>
+                                <Value>VersionRepository</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -125,11 +126,73 @@
                                 <Value>AgentinoServer</Value>
                                 <Value>Log</Value>
                                 <Value>SslConfiguration</Value>
+                                <Value>VersionRepository</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
                     <AttributeInfo Id="TypeId" Type="Id" ExportId="">
                         <Data IsEnabled="true" Value="Default"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="Secrets" PackageId="BasePck" ComponentId="ComposedParamsSet">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Parameters" Type="Reference[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>VersionRepository/Password</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ParametersDescription" Type="Text[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>The password of the account of the server in the version repository</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ParametersId" Type="Id[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>VersionRepositoryPassword</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ParametersName" Type="Text[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>Password of the version repository</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="TypeId" Type="Id" ExportId="">
+                        <Data IsEnabled="true" Value="Default"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="SecretsPersistence" PackageId="AgentinoVoce" ComponentId="PrivateFileAutoPersistence">
+            <Data IsEnabled="true" Flags="1">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="ApplicationInfo" Type="Reference" ExportId="ApplicationInfo">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="DefaultPath" Type="String" ExportId="">
+                        <Data IsEnabled="true" Value="Secrets/AgentinoServerSecrets.xml"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="LocationType" Type="Integer" ExportId="LocationType">
+                        <Data IsEnabled="true" Value="105"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Object" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="Secrets"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="VersionInfo" Type="Reference" ExportId="VersionInfo">
+                        <Data IsEnabled="false"/>
                     </AttributeInfo>
                 </AttributeInfoMap>
             </Data>
@@ -146,6 +209,11 @@
                 </AttributeInfoMap>
             </Data>
         </Element>
+        <Element Id="VersionRepository" PackageId="AgentinoVoce" ComponentId="VersionRepositorySettings">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap/>
+            </Data>
+        </Element>
     </ElementsList>
     <EmbeddedRegistriesList/>
     <ExportedInterfaces>
@@ -158,7 +226,13 @@
         <Component ExportedId="AutoPersistence" ComponentId="FileAutoPersistence/AutoPersistence"/>
         <Component ExportedId="FileBasedSslConfiguration" ComponentId="FileBasedSslConfiguration"/>
         <Component ExportedId="Preferences" ComponentId="Preferences"/>
+        <Component ExportedId="Secrets" ComponentId="Secrets"/>
         <Component ExportedId="ServerConnectionInterface" ComponentId="Server/ServerConnectionInterface"/>
         <Component ExportedId="TracingConfiguration" ComponentId="LoggingParams/TracingConfiguration"/>
+        <Component ExportedId="VersionRepository" ComponentId="VersionRepository/Settings"/>
+        <Component ExportedId="VersionRepositoryConnection" ComponentId="VersionRepository/Connection"/>
+        <Component ExportedId="VersionRepositoryLogin" ComponentId="VersionRepository/Login"/>
+        <Component ExportedId="VersionRepositoryPassword" ComponentId="VersionRepository/Password"/>
+        <Component ExportedId="VersionRepositoryServer" ComponentId="VersionRepository/Server"/>
     </ExportedComponents>
 </Acf>

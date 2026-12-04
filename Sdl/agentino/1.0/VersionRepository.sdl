@@ -1,0 +1,31 @@
+schema {
+	query: Query
+	mutation: Mutation
+	namespace: agentino
+	version: 1.0
+}
+
+import {
+	"../../../../ImtCore/Sdl/imtbase/1.0/ImtBaseTypes.sdl"
+}
+
+# The settings of the remote repository the versions of the services are chosen in, as the parameters of a settings page:
+# the server of the repository (host, HTTP and WebSocket port; no host - the folders of the versions are on the disk of
+# this server), the login and the password of the account of this server there. The password is given out as it is.
+
+input SetVersionRepositorySettingsInput {
+	# The parameters (ParamsSet) as JSON, as GetVersionRepositorySettings gives them, with the changed values
+	settings: String!
+}
+
+type SetVersionRepositorySettingsPayload {
+	ok: Boolean
+}
+
+type Query {
+	GetVersionRepositorySettings: ParamsSet!
+}
+
+type Mutation {
+	SetVersionRepositorySettings (input: SetVersionRepositorySettingsInput): SetVersionRepositorySettingsPayload!
+}

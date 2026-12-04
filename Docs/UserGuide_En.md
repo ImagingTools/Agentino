@@ -137,9 +137,18 @@ the corresponding right — contact your administrator.
 | Group | Rights |
 |-------|--------|
 | Agent management | View Agents, Add Agent, Edit/Change Agent, Remove Agent, Approve Agents |
-| Service management | View Services, Add Service, Edit/Change Service, Remove Service, Start Service, Stop Service |
+| Service management | View Services, Add Service, Edit/Change Service, Remove Service, Start Service, Stop Service, Manage Version Repository |
 | Topology | View Topology |
 | Remote terminal | RemoteTerminal (granted only to trusted operators) |
+
+The *Manage Version Repository* right opens the **Version repository** page
+of the settings dialog (see [section 7](#7-agentino-server-interface)). The
+page shows the password of the repository account, so the right is granted
+to administrators only.
+
+Choosing files and folders with the browse button — the path to the program
+of a service on an agent and the version folders on the **Installations** page —
+requires the *Change Service* right.
 
 ## 7. Agentino server interface
 
@@ -187,9 +196,15 @@ The main window consists of:
     holding the file counts. The file has the sections `[Version]`,
     `[Dependencies]`, `[Dependents]` and `[Changes]` with `key = value`
     lines and `#` comments; an example with a description is
-    `Docs/ServiceUpdateScripts/version.info`. **Set service folder** chooses the folder on the server the
+    `Docs/ServiceUpdateScripts/version.info`. **Set service folder** chooses the folder the
     versions of the service for the selected operating system family are
-    kept in; the server remembers it for the service and the family.
+    kept in; the server remembers it for the service and the family. The
+    folders are chosen in the version repository when its server is set on
+    the **Version repository** page of the settings, otherwise on the disk
+    of the server. The paths of the repository are compared with the letter
+    case. When the repository cannot be reached, does not accept the
+    sign-in of the server or has no such folder, the command says so; the
+    details are in the log of the server.
     **Add** is available once that folder is set: it opens the choice of a
     folder inside it (only folders are shown, going above the service folder
     is not possible); the name of the chosen folder becomes the version of
@@ -212,9 +227,13 @@ The main window consists of:
     added as a version of the service for the family yet is marked as
     *New*, each time it is opened; **Show only new versions** in its
     toolbar lists only those folders. The **Size** column shows the total
-    size of the files of each folder. **Remove** (after a
+    size of the files of each folder. New versions and the folders marked
+    as *New* are looked for only in the folders on the disk of the server,
+    not yet in the folders of the version repository. **Remove** (after a
     confirmation) removes the selected versions from the list; their folders
-    on the server are kept. **Install** opens a dialog
+    are kept. **Install** installs only the versions whose folders are on
+    the disk of the server: the versions of the version repository cannot
+    be installed yet. **Install** opens a dialog
     with the approved agents to install the version on (check boxes and
     **Select all**). The **Install** button of the dialog sends the chosen
     agents the URLs of the version archives: the `*.zip` files of the
@@ -271,6 +290,16 @@ The main window consists of:
   their availability depends on the selected item and its state.
 * **The tabbed work area.** Opened agents and services open in separate
   tabs, so you can work with several objects at once.
+* **The settings dialog** — opened with the gear icon next to the user
+  name. Pages: **General** (appearance and language), **About**, in the
+  desktop client also **Network**, and — only for users with the *Manage
+  Version Repository* right — **Version repository**: the server of the
+  version repository (address, HTTP and WebSocket ports) and the login and
+  password of this Agentino server's account in the repository; without an
+  address the folders of the versions are chosen on the disk of the server.
+  Changes are applied with **Apply** and take effect with the next request.
+  The server keeps the password apart from the other settings, in its
+  secrets file.
 
 ## 8. Working with agents
 
@@ -356,7 +385,7 @@ the current service status (Running, Stopped, Starting, Stopping, Unknown, or
 |-------|-------------|
 | **Name** | Service name; used in lists, the topology and tab titles. Required |
 | **Description** | Description of the service's purpose |
-| **Path** | Path to the executable on the agent machine. The service is started from it and its running process is detected by it. Required. The browse button lets you choose a file in the agent's file system |
+| **Path** | Path to the executable on the agent machine. The service is started from it and its running process is detected by it. Required. The browse button lets you choose a file in the agent's file system (requires the *Change Service* right) |
 | **Arguments** | Command-line arguments passed to the executable |
 
 #### General → Options

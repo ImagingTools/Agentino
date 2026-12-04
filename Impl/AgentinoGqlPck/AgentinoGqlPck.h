@@ -14,6 +14,12 @@
 #include <agentinogql/CConnectionTokenControllerComp.h>
 #include <agentinogql/CTerminalControllerProxyComp.h>
 #include <agentinogql/CFileSystemControllerProxyComp.h>
+#include <agentinogql/CSecretParamRepresentationControllerComp.h>
+#include <agentinogql/CVersionRepositorySettingsControllerComp.h>
+#include <agentinogql/CSynchronizedTextParamComp.h>
+#include <agentinogql/CSynchronizedServerConnectionComp.h>
+#include <agentinogql/CServiceVersionFileSystemComp.h>
+#include <agentinogql/CVersionRepositoryFileSystemComp.h>
 #include <agentinogql/CAgentCollectionControllerComp.h>
 #include <agentinogql/CAgentChangeObserverComp.h>
 #include <agentinogql/CTopologyControllerComp.h>
@@ -43,6 +49,12 @@ typedef agentinogql::CServiceControllerProxyComp ServiceControllerProxy;
 typedef agentinogql::CConnectionTokenControllerComp ConnectionTokenController;
 typedef agentinogql::CTerminalControllerProxyComp TerminalControllerProxy;
 typedef agentinogql::CFileSystemControllerProxyComp FileSystemControllerProxy;
+typedef agentinogql::CSecretParamRepresentationControllerComp SecretParamRepresentationController;
+typedef agentinogql::CVersionRepositorySettingsControllerComp VersionRepositorySettingsController;
+typedef agentinogql::CSynchronizedTextParamComp SynchronizedTextParam;
+typedef agentinogql::CSynchronizedServerConnectionComp SynchronizedServerConnection;
+typedef agentinogql::CServiceVersionFileSystemComp ServiceVersionFileSystem;
+typedef agentinogql::CVersionRepositoryFileSystemComp VersionRepositoryFileSystem;
 typedef agentinogql::CAgentCollectionControllerComp AgentCollectionController;
 typedef icomp::TModelCompWrap<agentinogql::CAgentChangeObserverComp> AgentChangeObserver;
 typedef agentinogql::CTopologyControllerComp TopologyController;

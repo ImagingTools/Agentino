@@ -22,6 +22,7 @@ static void InitializeAgentinoClientResources()
 	Q_INIT_RESOURCE(agentinoEnrollmentSdl);
 	Q_INIT_RESOURCE(agentinoUpdatesSdl);
 	Q_INIT_RESOURCE(agentinoConnectionTokensSdl);
+	Q_INIT_RESOURCE(agentinoVersionRepositorySdl);
 	Q_INIT_RESOURCE(agentino);
 
 	ImtCoreInitLocalizationResources();

@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Acf>
+    <AcfHeader>
+        <VersionInfos>
+            <Version Id="0" Number="6556" Description="ACF"/>
+            <Version Id="1" Number="2449" Description="ACF-Solutions"/>
+            <Version Id="1023" Number="396034" Description="Qt Framework"/>
+        </VersionInfos>
+    </AcfHeader>
+    <Description>The file system the folders of the versions of the services are chosen in: the version repository when the host of its server is set in the settings, otherwise the disk of this server. The repository is asked on behalf of the account of this server there (the login and the password of the settings), its failures are told apart for the administrator; the settings are read through copies that are safe in the worker threads</Description>
+    <Keywords></Keywords>
+    <ElementsList>
+        <Element Id="ApiClient" PackageId="ImtClientVoce" ComponentId="GraphQlApiClient">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="CommunicationTimeout" Type="Real" ExportId="">
+                        <Data IsEnabled="true" Value="10"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServerConnectionInterface" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="Server"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServerPrefix" Type="Id" ExportId="RepositoryServerPrefix">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="FileSystem" PackageId="AgentinoGqlPck" ComponentId="ServiceVersionFileSystem">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="RepositoryFileSystem" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="RepositoryFileSystem"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RepositoryServer" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="Server"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServerFileSystem" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerFileSystem"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="Login" PackageId="AgentinoGqlPck" ComponentId="SynchronizedTextParam">
+            <Data IsEnabled="true" Flags="1">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Source" Type="Reference" ExportId="RepositoryLogin">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="Password" PackageId="AgentinoGqlPck" ComponentId="SynchronizedTextParam">
+            <Data IsEnabled="true" Flags="1">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Source" Type="Reference" ExportId="RepositoryPassword">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="RemoteFileSystem" PackageId="ImtClientGqlPck" ComponentId="RemoteFileSystemStructureProvider">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="ApiClient" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ApiClient"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Session" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="Session"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="RepositoryFileSystem" PackageId="AgentinoGqlPck" ComponentId="VersionRepositoryFileSystem">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Client" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ApiClient"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="FileSystem" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="RemoteFileSystem"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Session" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="Session"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="Server" PackageId="AgentinoGqlPck" ComponentId="SynchronizedServerConnection">
+            <Data IsEnabled="true" Flags="1">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Source" Type="Reference" ExportId="RepositoryServer">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="ServerFileSystem" PackageId="ImtFilePck" ComponentId="FileSystemStructureProvider">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="AllowWholeFileSystem" Type="Boolean" ExportId="">
+                        <Data IsEnabled="true" Value="true"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RootPath" Type="Text" ExportId="">
+                        <Data IsEnabled="true" Value="${DriveRoot}"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ShowFiles" Type="Boolean" ExportId="">
+                        <Data IsEnabled="true" Value="true"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ShowHidden" Type="Boolean" ExportId="">
+                        <Data IsEnabled="true" Value="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="Session" PackageId="ImtAuthGqlPck" ComponentId="RemoteSession">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="ApiClient" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ApiClient"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="LoginParam" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="Login"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="PasswordParam" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="Password"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ProductId" Type="Id" ExportId="RepositoryProductId">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+    </ElementsList>
+    <EmbeddedRegistriesList/>
+    <ExportedInterfaces>
+        <Interface InterfaceId="imtfile::IFileSystemStructureProvider" ComponentId="FileSystem"/>
+    </ExportedInterfaces>
+    <ExportedComponents>
+        <Component ExportedId="FileSystem" ComponentId="FileSystem"/>
+    </ExportedComponents>
+</Acf>

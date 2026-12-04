@@ -13,26 +13,37 @@
         <Element ComponentName="AgentinoHandlers" X="575" Y="225" Note=""/>
         <Element ComponentName="AgentinoLocalization" X="550" Y="450" Note=""/>
         <Element ComponentName="AuthenticationManager" X="1050" Y="125" Note=""/>
+        <Element ComponentName="ConnectionTokenController" X="850" Y="225" Note=""/>
         <Element ComponentName="DatabaseEngine" X="1075" Y="550" Note=""/>
         <Element ComponentName="EnrollmentManager" X="125" Y="625" Note=""/>
         <Element ComponentName="FeatureContainer" X="675" Y="325" Note=""/>
+        <Element ComponentName="GqlClientSyncAdapter" X="200" Y="900" Note=""/>
         <Element ComponentName="HttpServerFramework" X="675" Y="50" Note=""/>
         <Element ComponentName="JwtSessionController" X="1075" Y="375" Note=""/>
         <Element ComponentName="Language" X="425" Y="625" Note=""/>
         <Element ComponentName="Repositories" X="825" Y="525" Note=""/>
+        <Element ComponentName="RoleCollectionDocumentService" X="1300" Y="225" Note=""/>
         <Element ComponentName="ServerSettings" X="125" Y="400" Note=""/>
+        <Element ComponentName="ServerTokenApiClient" X="950" Y="900" Note=""/>
+        <Element ComponentName="ServerTokenClientEngine" X="1200" Y="900" Note=""/>
+        <Element ComponentName="ServerTokenIssuer" X="700" Y="900" Note=""/>
         <Element ComponentName="ServiceControllerProxy" X="200" Y="800" Note=""/>
         <Element ComponentName="ServiceStatusSubscriberController" X="700" Y="800" Note=""/>
-        <Element ComponentName="ServiceVersionCollection" X="700" Y="925" Note=""/>
-        <Element ComponentName="ServiceVersionCollectionPersistence" X="700" Y="1050" Note=""/>
-        <Element ComponentName="ServiceVersionFolders" X="200" Y="925" Note=""/>
-        <Element ComponentName="ServiceVersionFoldersPersistence" X="200" Y="1050" Note=""/>
-        <Element ComponentName="ServiceVersionInfo" X="700" Y="1175" Note=""/>
+        <Element ComponentName="ServiceVersionCollection" X="1200" Y="625" Note=""/>
+        <Element ComponentName="ServiceVersionCollectionPersistence" X="1200" Y="725" Note=""/>
+        <Element ComponentName="ServiceVersionFolders" X="625" Y="625" Note=""/>
+        <Element ComponentName="ServiceVersionFoldersPersistence" X="625" Y="725" Note=""/>
+        <Element ComponentName="ServiceVersionInfo" X="1200" Y="825" Note=""/>
+        <Element ComponentName="ServiceVersionFileSystem" X="125" Y="525" Note=""/>
         <Element ComponentName="ServiceVersionInstallationTracker" X="450" Y="800" Note=""/>
-        <Element ComponentName="ServiceVersionUpdates" X="450" Y="925" Note=""/>
-        <Element ComponentName="ServiceVersionUpdatesPersistence" X="450" Y="1050" Note=""/>
+        <Element ComponentName="ServiceVersionUpdates" X="825" Y="625" Note=""/>
+        <Element ComponentName="ServiceVersionUpdatesPersistence" X="825" Y="725" Note=""/>
         <Element ComponentName="Subscribers" X="425" Y="350" Note=""/>
+        <Element ComponentName="SubscriptionManager" X="450" Y="900" Note=""/>
         <Element ComponentName="SuperuserProvider" X="1000" Y="725" Note=""/>
+        <Element ComponentName="UserCollectionDocumentService" X="1300" Y="350" Note=""/>
+        <Element ComponentName="UserGroupCollectionDocumentService" X="1300" Y="475" Note=""/>
+        <Element ComponentName="VersionRepository" X="300" Y="500" Note=""/>
         <Element ComponentName="WebSocketServerFramework" X="200" Y="125" Note=""/>
     </PositionMap>
     <EmbeddedRegistries>

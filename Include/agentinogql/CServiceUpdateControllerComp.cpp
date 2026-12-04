@@ -17,6 +17,7 @@
 
 // Agentino includes
 #include <agentinodata/IServiceInfo.h>
+#include <agentinogql/CServiceVersionPaths.h>
 #include <agentinogql/CVersionInfoFile.h>
 
 
@@ -237,7 +238,7 @@ sdl::V1_0::agentino::CServiceVersionFolder CServiceUpdateControllerComp::OnGetSe
 
 	payload.serviceTypeId = serviceTypeId;
 	payload.operatingSystem = operatingSystem;
-	payload.path = QDir::toNativeSeparators(folderPath);
+	payload.path = CServiceVersionPaths::GetDisplayPath(folderPath);
 	payload.notAddedVersions.Emplace();
 	payload.notAddedVersions->FromList(GetNotAddedVersions(serviceTypeId, operatingSystem, folderPath));
 
@@ -283,8 +284,33 @@ sdl::V1_0::agentino::CServiceVersionFolder CServiceUpdateControllerComp::OnSetSe
 		return payload;
 	}
 
-	if (path.isEmpty() || !QFileInfo(path).isDir()){
-		errorMessage = QStringLiteral("Unable to set the folder of the service versions. Error: The folder '%1' does not exist").arg(QDir::toNativeSeparators(path));
+	if (path.isEmpty()){
+		errorMessage = QStringLiteral("Unable to set the folder of the service versions. Error: The folder is not set");
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return payload;
+	}
+
+	if (!m_serviceVersionFileSystemCompPtr.IsValid()){
+		errorMessage = QStringLiteral("Unable to set the folder of the service versions. Error: Component reference 'ServiceVersionFileSystem' was not set");
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return payload;
+	}
+
+	// The folder is looked up where it was chosen: in the version repository or on the disk of the server
+	imtfile::IFileSystemStructureProvider::FileSystemEntry folderEntry;
+	QString fileSystemError;
+	if (!m_serviceVersionFileSystemCompPtr->Stat(path, folderEntry, fileSystemError)){
+		errorMessage = QStringLiteral("Unable to set the folder of the service versions. Error: %1").arg(fileSystemError);
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return payload;
+	}
+
+	if (folderEntry.type != imtfile::IFileSystemStructureProvider::FileSystemEntry::Type::Dir
+				&& folderEntry.type != imtfile::IFileSystemStructureProvider::FileSystemEntry::Type::Drive){
+		errorMessage = QStringLiteral("Unable to set the folder of the service versions. Error: '%1' is not a folder").arg(CServiceVersionPaths::GetDisplayPath(path));
 		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
 
 		return payload;
@@ -296,7 +322,7 @@ sdl::V1_0::agentino::CServiceVersionFolder CServiceUpdateControllerComp::OnSetSe
 
 	payload.serviceTypeId = serviceTypeId;
 	payload.operatingSystem = operatingSystem;
-	payload.path = QDir::toNativeSeparators(path);
+	payload.path = CServiceVersionPaths::GetDisplayPath(path);
 	payload.notAddedVersions.Emplace();
 	payload.notAddedVersions->FromList(GetNotAddedVersions(serviceTypeId, operatingSystem, path));
 
@@ -413,7 +439,7 @@ sdl::V1_0::agentino::CInstallServiceVersionPayload CServiceUpdateControllerComp:
 
 	if (path.isEmpty() || !QFileInfo(path).isDir()){
 		errorMessage = QStringLiteral("Unable to install the service version '%1'. Error: The folder '%2' of the version does not exist")
-					.arg(version, QDir::toNativeSeparators(path));
+					.arg(version, CServiceVersionPaths::GetDisplayPath(path));
 		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
 
 		return payload;
@@ -423,7 +449,7 @@ sdl::V1_0::agentino::CInstallServiceVersionPayload CServiceUpdateControllerComp:
 	const QStringList archiveUrls = GetArchiveUrls(versionId, path);
 	if (archiveUrls.isEmpty()){
 		errorMessage = QStringLiteral("Unable to install the service version '%1'. Error: The folder '%2' of the version has no archive (*.zip)")
-					.arg(version, QDir::toNativeSeparators(path));
+					.arg(version, CServiceVersionPaths::GetDisplayPath(path));
 		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
 
 		return payload;
@@ -549,7 +575,7 @@ sdl::V1_0::agentino::CInstallServiceVersionPayload CServiceUpdateControllerComp:
 
 	payload.installationId = installationId;
 	payload.version = version;
-	payload.path = QDir::toNativeSeparators(path);
+	payload.path = CServiceVersionPaths::GetDisplayPath(path);
 	payload.urls.Emplace();
 	payload.urls->FromList(archiveUrls);
 	payload.installations.Emplace();
@@ -654,7 +680,7 @@ sdl::V1_0::agentino::CServiceVersionManifest CServiceUpdateControllerComp::OnGet
 	// The archives of the folder of the version, in the order of their names: the first one with the file counts.
 	const QString folderPath = GetCleanPath(versionInfoPtr->GetPath());
 	if (folderPath.isEmpty() || !QFileInfo(folderPath).isDir()){
-		warnings << QStringLiteral("The folder '%1' of the version does not exist").arg(QDir::toNativeSeparators(folderPath));
+		warnings << QStringLiteral("The folder '%1' of the version does not exist").arg(CServiceVersionPaths::GetDisplayPath(folderPath));
 	}
 
 	const QFileInfoList entries = folderPath.isEmpty()

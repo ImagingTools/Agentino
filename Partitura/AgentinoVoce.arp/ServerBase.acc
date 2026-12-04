@@ -114,6 +114,7 @@
                                 <Value>UserCollectionDocumentService</Value>
                                 <Value>UserGroupCollectionDocumentService</Value>
                                 <Value>ConnectionTokenController</Value>
+                                <Value>VersionRepository/SettingsController</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -146,6 +147,9 @@
                     </AttributeInfo>
                     <AttributeInfo Id="ServiceSynchronizer" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ServiceControllerProxy"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionFileSystem" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionFileSystem/FileSystem"/>
                     </AttributeInfo>
                     <AttributeInfo Id="ServiceVersionInstallationTracker" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ServiceVersionInstallationTracker"/>
@@ -553,6 +557,30 @@
                 </AttributeInfoMap>
             </Data>
         </Element>
+        <Element Id="ServiceVersionFileSystem" PackageId="AgentinoVoce" ComponentId="ServiceVersionFileSystem">
+            <Data IsEnabled="true" Flags="1">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RepositoryLogin" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/VersionRepositoryLogin"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RepositoryPassword" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/VersionRepositoryPassword"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RepositoryProductId" Type="Id" ExportId="VersionRepositoryProductId">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RepositoryServer" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/VersionRepositoryServer"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RepositoryServerPrefix" Type="Id" ExportId="VersionRepositoryServerPrefix">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
         <Element Id="ServiceVersionFolders" PackageId="AgentinoDataPck" ComponentId="ServiceVersionFolders">
             <Data IsEnabled="true" Flags="0">
                 <AttributeInfoMap/>
@@ -812,6 +840,21 @@
                     </AttributeInfo>
                     <AttributeInfo Id="VersionInfo" Type="Reference" ExportId="VersionInfo">
                         <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="VersionRepository" PackageId="AgentinoVoce" ComponentId="VersionRepository">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Connection" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/VersionRepositoryConnection"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="TranslationManager" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="AgentinoLocalization"/>
                     </AttributeInfo>
                 </AttributeInfoMap>
             </Data>
