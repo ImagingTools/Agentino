@@ -3576,6 +3576,18 @@
         <source>Waiting for the agent</source>
         <translation>Väntar på agenten</translation>
     </message>
+    <message>
+        <source>Terminal: %1</source>
+        <translation>Terminal: %1</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>Select an agent to open its terminal</source>
+        <translation>Välj en agent för att öppna dess terminal</translation>
+    </message>
 </context>
 <context>
     <name>InstallServiceVersionDialog</name>

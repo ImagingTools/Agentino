@@ -4,6 +4,7 @@ import com.imtcore.imtqml 1.0
 import imtcontrols 1.0
 import imtgui 1.0
 import imtguigql 1.0
+import imtauthgui 1.0
 import agentinoUpdatesSdl 1.0
 
 // Tab of an installation of a service version started by "Install" of the versions page (ServiceVersionsView.qml;
@@ -18,6 +19,9 @@ import agentinoUpdatesSdl 1.0
 // that has installed the version gets StateOk on the right; when the installation has ended on every agent,
 // the tab says so ("All agents have been updated ..."). The state is requested from the server every few
 // seconds (GetServiceVersionInstallation) until the installation has ended.
+// The list takes the upper half of the tab and scrolls when it does not fit; the lower half is the terminal
+// (TerminalView, as "Terminal" of the agent editor; the right "RemoteTerminal" is needed, otherwise the list
+// takes the whole tab) of the agent selected by a click on its row - the first agent at first.
 ViewBase {
 	id: installationView
 
@@ -39,6 +43,37 @@ ViewBase {
 	property int failedRequestCount: 0
 
 	readonly property int maxFailedRequestCount: 10
+
+	// The terminal of the lower half needs the right of the remote terminal (as "Terminal" of the agent editor):
+	// without it the list of the agents takes the whole tab.
+	readonly property bool terminalAvailable: PermissionsController.checkPermission("RemoteTerminal")
+	// The agent whose terminal is shown: selected by a click on its row, the first agent of the list at first
+	property string selectedAgentId: ""
+	property string selectedAgentName: ""
+	// The agents selected so far: {agentId} - each has its own terminal (TerminalView)
+	property ListModel terminalAgents: ListModel {}
+
+	function selectAgent(agentId, agentName){
+		if (agentId === ""){
+			return
+		}
+
+		installationView.selectedAgentName = agentName !== "" ? agentName : agentId
+
+		let found = false
+		for (let i = 0; i < installationView.terminalAgents.count; ++i){
+			if (installationView.terminalAgents.get(i).agentId === agentId){
+				found = true
+				break
+			}
+		}
+
+		if (!found){
+			installationView.terminalAgents.append({"agentId": agentId})
+		}
+
+		installationView.selectedAgentId = agentId
+	}
 
 	// The stages of an installation on an agent, in their order (ServiceVersionInstallation.stage of Updates.sdl)
 	readonly property var stageIds: ["Download", "Stop", "Unpack", "Copy", "Start"]
@@ -67,6 +102,9 @@ ViewBase {
 		installationView.resultText = ""
 		installationView.resultSucceeded = false
 		installationView.failedRequestCount = 0
+		installationView.selectedAgentId = ""
+		installationView.selectedAgentName = ""
+		installationView.terminalAgents.clear()
 
 		installationView.requestState()
 	}
@@ -164,6 +202,11 @@ ViewBase {
 		}
 
 		installationView.loaded = true
+
+		// The terminal shows the first agent until another one is selected.
+		if (installationView.selectedAgentId === "" && rows.length > 0 && installationView.terminalAvailable){
+			installationView.selectAgent(rows[0].agentId, rows[0].agentName)
+		}
 
 		if (hasNewInstallations){
 			installationView.versionInstalled()
@@ -282,23 +325,29 @@ ViewBase {
 
 		color: Style.baseColor
 
-		Flickable {
-			id: bodyFlickable
+		// The upper half of the tab (all of it without the terminal): the title, the result and the list of the
+		// agents, which scrolls when it does not fit.
+		Item {
+			id: agentsPane
 
-			anchors.fill: parent
-			anchors.leftMargin: Style.marginXL
-			anchors.rightMargin: bodyScrollbar.visible ? bodyScrollbar.width + Style.marginS : Style.marginXL
-			anchors.topMargin: Style.marginL
+			objectName: "InstallationAgentsPane"
 
-			clip: true
-			contentWidth: width
-			contentHeight: bodyColumn.height + Style.marginL
-			boundsBehavior: Flickable.StopAtBounds
+			anchors.left: parent.left
+			anchors.right: parent.right
+			anchors.top: parent.top
+
+			height: installationView.terminalAvailable ? Math.round(parent.height / 2) : parent.height
 
 			Column {
-				id: bodyColumn
+				id: headerColumn
 
-				width: bodyFlickable.width
+				anchors.left: parent.left
+				anchors.leftMargin: Style.marginXL
+				anchors.right: parent.right
+				anchors.rightMargin: Style.marginXL
+				anchors.top: parent.top
+				anchors.topMargin: Style.marginL
+
 				spacing: Style.spacingL
 
 				BaseText {
@@ -375,11 +424,28 @@ ViewBase {
 					color: Style.subtitleColor
 					font.pixelSize: Style.fontSizeM
 				}
+			}
+
+			Flickable {
+				id: bodyFlickable
+
+				anchors.left: parent.left
+				anchors.leftMargin: Style.marginXL
+				anchors.right: parent.right
+				anchors.rightMargin: bodyScrollbar.visible ? bodyScrollbar.width + Style.marginS : Style.marginXL
+				anchors.top: headerColumn.bottom
+				anchors.topMargin: Style.spacingS
+				anchors.bottom: parent.bottom
+
+				clip: true
+				contentWidth: width
+				contentHeight: agentsColumn.height + Style.marginS
+				boundsBehavior: Flickable.StopAtBounds
 
 				Column {
 					id: agentsColumn
 
-					width: parent.width
+					width: bodyFlickable.width
 
 					Repeater {
 						model: installationView.installations
@@ -391,15 +457,43 @@ ViewBase {
 
 							readonly property string installState: model.installState
 							readonly property string stage: model.stage
+							// The terminal of the lower half shows this agent
+							readonly property bool isSelected: installationView.terminalAvailable
+															   && model.agentId === installationView.selectedAgentId
 
 							width: agentsColumn.width
 							height: agentRowContent.height + 2 * Style.marginM
+
+							Rectangle {
+								anchors.fill: parent
+
+								color: agentRow.isSelected
+									   ? Style.selectedColor
+									   : agentRowMouseArea.containsMouse ? Style.alternateBaseColor : "transparent"
+							}
+
+							// A click selects the agent: its terminal is shown in the lower half.
+							MouseArea {
+								id: agentRowMouseArea
+
+								anchors.fill: parent
+
+								enabled: installationView.terminalAvailable
+								hoverEnabled: true
+								cursorShape: Qt.PointingHandCursor
+
+								onClicked: {
+									installationView.selectAgent(model.agentId, model.agentName)
+								}
+							}
 
 							Item {
 								id: agentRowContent
 
 								anchors.left: parent.left
+								anchors.leftMargin: Style.marginS
 								anchors.right: parent.right
+								anchors.rightMargin: Style.marginS
 								anchors.verticalCenter: parent.verticalCenter
 
 								height: Math.max(agentNameColumn.height, stagesColumn.height, Style.iconSizeS)
@@ -590,19 +684,97 @@ ViewBase {
 					}
 				}
 			}
+
+			CustomScrollbar {
+				id: bodyScrollbar
+
+				anchors.right: parent.right
+				anchors.rightMargin: Style.marginS
+				anchors.top: bodyFlickable.top
+				anchors.bottom: bodyFlickable.bottom
+
+				secondSize: Style.marginS
+				targetItem: bodyFlickable
+				alwaysVisible: false
+			}
 		}
 
-		CustomScrollbar {
-			id: bodyScrollbar
+		Rectangle {
+			id: terminalSeparator
 
+			anchors.left: parent.left
 			anchors.right: parent.right
-			anchors.rightMargin: Style.marginS
-			anchors.top: bodyFlickable.top
-			anchors.bottom: bodyFlickable.bottom
+			anchors.top: agentsPane.bottom
 
-			secondSize: Style.marginS
-			targetItem: bodyFlickable
-			alwaysVisible: false
+			height: 1
+			visible: installationView.terminalAvailable
+			color: Style.borderColor
+		}
+
+		// The lower half of the tab: the terminal of the agent selected in the list (as "Terminal" of the
+		// agent editor, TerminalView). Every agent selected so far keeps its own terminal, so its sessions
+		// stay open while another agent is selected.
+		Item {
+			id: terminalPane
+
+			objectName: "InstallationTerminalPane"
+
+			anchors.left: parent.left
+			anchors.right: parent.right
+			anchors.top: terminalSeparator.bottom
+			anchors.bottom: parent.bottom
+
+			visible: installationView.terminalAvailable
+
+			BaseText {
+				id: terminalTitle
+
+				anchors.left: parent.left
+				anchors.leftMargin: Style.marginXL
+				anchors.right: parent.right
+				anchors.rightMargin: Style.marginXL
+				anchors.top: parent.top
+
+				height: Style.controlHeightM
+
+				text: installationView.selectedAgentId !== ""
+					  ? qsTr("Terminal: %1").arg(installationView.selectedAgentName)
+					  : qsTr("Terminal")
+				verticalAlignment: Text.AlignVCenter
+				elide: Text.ElideRight
+				color: Style.textColor
+				font.family: Style.fontFamilyBold
+				font.pixelSize: Style.fontSizeM
+			}
+
+			Item {
+				id: terminalsContainer
+
+				anchors.left: parent.left
+				anchors.right: parent.right
+				anchors.top: terminalTitle.bottom
+				anchors.bottom: parent.bottom
+
+				Repeater {
+					model: installationView.terminalAgents
+
+					delegate: TerminalView {
+						anchors.fill: parent
+
+						agentId: model.agentId
+						visible: model.agentId === installationView.selectedAgentId
+					}
+				}
+
+				BaseText {
+					anchors.centerIn: parent
+
+					visible: installationView.selectedAgentId === ""
+					text: qsTr("Select an agent to open its terminal")
+					color: Style.inactiveTextColor
+					font.pixelSize: Style.fontSizeM
+				}
+			}
 		}
 	}
 }
