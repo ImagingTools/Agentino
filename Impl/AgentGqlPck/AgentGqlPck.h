@@ -23,7 +23,6 @@
 #include <agentgql/CAgentConnectionSubscriberControllerComp.h>
 #include <agentgql/CAgentServicesRemoteSubscriberProxyComp.h>
 #include <agentgql/CAgentTopologyControllerComp.h>
-#include <agentgql/CAgentConnectionTokenControllerComp.h>
 #include <agentgql/CAgentServiceCollectionSyncClientComp.h>
 #include <agentgql/CServiceVersionInstallerComp.h>
 
@@ -49,7 +48,6 @@ typedef agentgql::CAgentGqlRemoteRepresentationControllerComp AgentGqlRemoteRepr
 typedef agentgql::CAgentConnectionSubscriberControllerComp AgentConnectionSubscriberController;
 typedef agentgql::CAgentServicesRemoteSubscriberProxyComp AgentServicesRemoteSubscriberProxy;
 typedef agentgql::CAgentTopologyControllerComp AgentTopologyController;
-typedef agentgql::CAgentConnectionTokenControllerComp AgentConnectionTokenController;
 typedef agentgql::CAgentServiceCollectionSyncClientComp AgentServiceCollectionSyncClient;
 typedef agentgql::CServiceVersionInstallerComp ServiceVersionInstaller;
 typedef agentgql::TVisualStatusControllerCompWrap<AgentGqlRemoteRepresentationController> AgentRemoteVisualStatusController;
