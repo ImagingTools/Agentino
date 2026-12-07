@@ -302,7 +302,14 @@ The main window consists of:
   address the folders of the versions are chosen on the disk of the server.
   Changes are applied with **Apply** and take effect with the next request.
   The server keeps the password apart from the other settings, in its
-  secrets file.
+  secrets file `Secrets/AgentinoServerSecrets.xml`. The file is in the
+  private data folder of the account the server runs as, and only that
+  account, the system and the administrators can open it: on Windows
+  `%LOCALAPPDATA%\ImagingTools\Agentino Server` (for the service under
+  LocalSystem
+  `C:\Windows\System32\config\systemprofile\AppData\Local\ImagingTools\Agentino Server`),
+  on macOS `~/Library/Application Support/ImagingTools/Agentino Server`, on
+  Linux `~/.local/share/ImagingTools/Agentino Server`.
 
 ## 8. Working with agents
 

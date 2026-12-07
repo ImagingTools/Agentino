@@ -291,7 +291,13 @@
   этого сервера Agentino в репозитории; без адреса папки версий выбираются
   на диске сервера. Изменения применяются кнопкой **Apply** и действуют со
   следующего запроса. Пароль сервер хранит отдельно от остальных настроек,
-  в своём файле секретов.
+  в своём файле секретов `Secrets/AgentinoServerSecrets.xml`. Файл лежит в
+  закрытой папке данных учётной записи, под которой работает сервер, и
+  доступен только ей, системе и администраторам: на Windows это
+  `%LOCALAPPDATA%\ImagingTools\Agentino Server` (у службы под LocalSystem —
+  `C:\Windows\System32\config\systemprofile\AppData\Local\ImagingTools\Agentino Server`),
+  на macOS — `~/Library/Application Support/ImagingTools/Agentino Server`, на
+  Linux — `~/.local/share/ImagingTools/Agentino Server`.
 
 ## 8. Работа с агентами
 
