@@ -5,6 +5,8 @@ The integration stand of the version repository of Agentino (step C4 of the inte
 Puma, the repository (the coordinator of Dogma and one storage agent) and the test server of Agentino run on this computer as
 separate processes. The scenario goes through the API of Agentino as its UI does:
 
+- the coordinator of the repository registers itself at Puma; it is authorized there as the administrator of Puma does it on the page
+  Servers (the verification code in its log is compared), and gets its server token;
 - the accounts in Puma: the service account of Agentino and the account of the build pipeline, which uploads the files;
 - the service account creates the folder of the releases and lets the pipeline write into it (a folder is created with the right
   to upload files, the service account keeps only the right to view them afterwards); the pipeline uploads the versions
@@ -75,9 +77,14 @@ SU_PASSWORD = "Su_Stand_2026!"
 AGENTINO_SU_PASSWORD = "AgentinoSu_Stand_2026!"
 
 # The server token of the repository at Puma: Puma takes the requests that the repository forwards for its users only with it,
-# and with it the repository reads the directory of Puma (the names, the groups, the roles)
+# and with it the repository reads the directory of Puma (the names, the groups, the roles). The coordinator registers itself at Puma
+# at its start; the stand authorizes it with these permissions, as the administrator of Puma does on the page Servers
 SERVER_TOKEN_SCOPES = ("/Administration/Users/View", "/Administration/Groups/View", "/Administration/Roles/View")
-SERVER_TOKEN_VARIABLE = "IMT_PUMA_SERVER_CREDENTIAL"
+
+# The coordinator asks Puma again every 30 s: it gets its token at the request after the authorization. On macOS the first start of a new
+# build of the coordinator waits for the access to the Keychain (the master key of its secret store)
+REGISTRATION_TIMEOUT = 180
+TOKEN_TIMEOUT = 90
 
 # The account of the server of Agentino in the repository and the account of the build pipeline (Docs 11, the requirements to the
 # administrator): the service account views the files, the pipeline uploads them into the folder of the service account
@@ -166,12 +173,11 @@ def find_executable(root, name):
 
 
 class Process:
-    def __init__(self, name, executable, arguments, log_path, environment=None):
+    def __init__(self, name, executable, arguments, log_path):
         self.name = name
         self.executable = executable
         self.arguments = arguments
         self.log_path = log_path
-        self.environment = environment
         self.process = None
 
     def start(self, extra_arguments=()):
@@ -179,8 +185,7 @@ class Process:
         log_file = open(self.log_path, "ab")
         self.process = subprocess.Popen(
             [str(self.executable), *self.arguments, *extra_arguments],
-            stdout=log_file, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=str(self.executable.parent),
-            env={**os.environ, **self.environment} if self.environment else None)
+            stdout=log_file, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=str(self.executable.parent))
         log_file.close()
 
     def is_running(self):
@@ -465,20 +470,47 @@ class Stand:
         result = gql(PUMA_URL, f"mutation CreateSuperuser {{ CreateSuperuser(input: {{ password: {gql_text(SU_PASSWORD)}, "
                                f"mail: \"su@stand.local\", name: \"Super User\" }}) {{ success message }} }}")
         check(result.get("success"), f"CreateSuperuser of Puma: {result}")
+
+    def authorize_repository(self):
+        """The coordinator of the repository registers itself at Puma at its start (ImtCore Docs/Security/ServerTokens.md); the
+        administrator of Puma compares the verification code with the one in the log of the coordinator and authorizes it, the
+        coordinator gets its token at its next request. The product of the repository enters the catalog of Puma with it."""
         su = self.puma_login("su", SU_PASSWORD)
 
-        # The server of the repository becomes a client of Puma and gets its token
-        added = gql(PUMA_URL, f"mutation AddServerTokenClient {{ AddServerTokenClient(input: {{ clientProductId: "
-                              f"{gql_text(REPOSITORY_PRODUCT_ID)}, name: {gql_text(REPOSITORY_PRODUCT_ID)} }}) {{ added success }} }}", su)
-        check(added.get("success"), f"AddServerTokenClient: {added}")
-        scopes = ", ".join(gql_text(permission) for permission in SERVER_TOKEN_SCOPES)
-        created = gql(PUMA_URL, f"mutation CreateServerToken {{ CreateServerToken(input: {{ clientProductId: "
-                                f"{gql_text(REPOSITORY_PRODUCT_ID)}, name: \"Version repository stand\", scopes: [{scopes}] }}) "
-                                f"{{ id token scopes success }} }}", su)
-        check(created.get("success") and created.get("token"), f"CreateServerToken: {created}")
-        self.coordinator.environment = {SERVER_TOKEN_VARIABLE: created["token"]}
+        def instances():
+            return gql(PUMA_URL, f"query GetServerInstanceList {{ GetServerInstanceList(input: {{ clientProductId: "
+                                 f"{gql_text(REPOSITORY_PRODUCT_ID)} }}) {{ instances {{ id instanceName status verificationCode "
+                                 f"tokenCreatedAt }} }} }}", su)["instances"] or []
 
-        # The roles of the repository and its two accounts
+        def is_pending():
+            check(self.coordinator.is_running(), f"The coordinator has exited, see {self.coordinator.log_path}")
+            return [instance for instance in instances() if instance["status"] == "Pending"]
+        pending = wait_until(is_pending, REGISTRATION_TIMEOUT,
+                             "the coordinator registers at Puma (on macOS: allow DogmaCoordinator to use the Keychain item \"ImtCore master key\")",
+                             interval=1)
+        check(len(pending) == 1, f"One server of the repository waits at Puma: {pending}")
+        instance = pending[0]
+
+        logged = self.coordinator.log_path.read_text(encoding="utf-8", errors="replace")
+        codes = [line.rsplit("Verification code:", 1)[1].strip() for line in logged.splitlines() if "Verification code:" in line]
+        check(codes and codes[-1] == instance["verificationCode"],
+              f"The verification code in the log of the coordinator {codes[-1:]} is the one Puma shows: {instance['verificationCode']}")
+
+        scopes = ", ".join(gql_text(permission) for permission in SERVER_TOKEN_SCOPES)
+        authorized = gql(PUMA_URL, f"mutation AuthorizeServerInstance {{ AuthorizeServerInstance(input: {{ id: {gql_text(instance['id'])}, "
+                                   f"scopes: [{scopes}] }}) {{ scopes success }} }}", su)
+        check(authorized.get("success"), f"AuthorizeServerInstance: {authorized}")
+
+        def has_token():
+            check(self.coordinator.is_running(), f"The coordinator has exited, see {self.coordinator.log_path}")
+            return [item for item in instances() if item["id"] == instance["id"] and item.get("tokenCreatedAt")]
+        wait_until(has_token, TOKEN_TIMEOUT, "the coordinator gets its server token", interval=1)
+        log(f"    the coordinator registered at Puma (code {instance['verificationCode']}) and is authorized: "
+            f"{', '.join(sorted(authorized.get('scopes') or []))}")
+
+    def create_repository_accounts(self):
+        """The roles of the repository and its two accounts."""
+        su = self.puma_login("su", SU_PASSWORD)
         for name, role_id, permissions in (VIEW_ROLE, PUBLISH_ROLE):
             role_uuid = str(uuid.uuid4())
             items = ", ".join(f"{{id: {gql_text(permission)}, direct: true}}" for permission in permissions)
@@ -513,6 +545,8 @@ class Stand:
     def start_repository(self):
         self.coordinator.start()
         self.coordinator.wait_port(REPOSITORY_HTTP_PORT)
+        self.authorize_repository()
+        self.create_repository_accounts()
         self.repository_login("su", SU_PASSWORD)
 
         control_port, data_port = STORAGE_AGENT_PORTS
