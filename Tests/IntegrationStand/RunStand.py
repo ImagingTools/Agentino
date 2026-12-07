@@ -18,11 +18,13 @@ separate processes. The scenario goes through the API of Agentino as its UI does
 - a stopped repository: Agentino cannot connect; started again, it works.
 
 The stand uses the test servers: PumaServerSlTest (ports 17789/18789, its puma_test.sqlite is deleted before the start), the coordinator
-and the agent of the repository with --data-dir in the work folder, AgentinoServerTest (ports 17111/17112). AgentinoServerTest has no
-option for its data folder: it is the shared folder of the applications (<shared>/ImagingTools/Agentino/Agentino Server Test, the shared
-folder is /Users/Shared or C:/Users/Public). The stand moves that folder aside for the run, next to it with the suffix .stand-backup,
-and puts it back at the end; the data of the run go to the work folder. A backup left by a run that was killed is not overwritten:
-the stand stops and names it.
+and the agent of the repository with --data-dir in the work folder (on Windows with -e: they run in the console, not as services; the
+builds of Dogma need AcfSln where -e does not install the service), AgentinoServerTest (ports 17111/17112). AgentinoServerTest has no
+option for its data folders: its data are in the shared folder of the applications (<shared>/ImagingTools/Agentino/Agentino Server Test,
+the shared folder is /Users/Shared or C:/Users/Public), its file of secrets in the private data folder of the account
+(<account data>/ImagingTools/Agentino Server Test: %LOCALAPPDATA%, ~/Library/Application Support or ~/.local/share). The stand moves
+both folders aside for the run, next to them with the suffix .stand-backup, and puts them back at the end; the data of the run go to
+the work folder. A backup left by a run that was killed is not overwritten: the stand stops and names it.
 
 The executables are the newest builds under <repository>/Bin/<configuration>; the repositories of Dogma and Puma are found by the
 variables of the build (DOGMADIR, PUMADIR) or next to this repository.
@@ -134,6 +136,17 @@ def get_shared_data_folder():
     return Path("C:/Users/Public") if platform.system() == "Windows" else Path("/Users/Shared")
 
 
+def get_account_data_folder():
+    """The private data folder of the account without the names of the company and the application
+    (QStandardPaths::AppLocalDataLocation): the file of secrets of the server is there."""
+    system = platform.system()
+    if system == "Windows":
+        return Path(os.environ["LOCALAPPDATA"])
+    if system == "Darwin":
+        return Path.home() / "Library" / "Application Support"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+
+
 def same_path(first, second):
     """The paths of the disk of the server come back with the separators of its operating system."""
     return str(first).replace("\\", "/") == str(second).replace("\\", "/")
@@ -215,11 +228,21 @@ def write_private(path, text):
         file.write(text)
 
 
+def make_private_folder(folder):
+    """A folder that only its owner opens. On Windows the folder takes the access of its parent (the account, the system and the
+    administrators in the profile of the user): the mode 0o700 of Python 3.13+ gives it the entry OWNER RIGHTS, which the check of
+    the private folders of Dogma does not trust."""
+    if platform.system() == "Windows":
+        folder.mkdir(parents=True, exist_ok=True)
+    else:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(folder, 0o700)
+
+
 def write_coordinator_settings(folder):
     """The file of the settings of the coordinator in the folder of its instance (--data-dir): the test server of Puma, the address
     for the storage agent."""
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.chmod(folder, 0o700)
+    make_private_folder(folder)
     parameters = (server_connection_xml("Server", "localhost", REPOSITORY_HTTP_PORT, REPOSITORY_WEBSOCKET_PORT)
                   + f'        <Parameter Id="AgentCoordinatorUrls" Text={quoteattr(f"http://localhost:{REPOSITORY_HTTP_PORT}")}/>\n'
                   + server_connection_xml("Puma", "localhost", PUMA_HTTP_PORT, PUMA_WEBSOCKET_PORT))
@@ -301,39 +324,54 @@ def request(url, method, ticket=None, headers=None, body=None):
 
 # --- The stand
 
+def backup_of(folder):
+    return folder.with_name(folder.name + ".stand-backup")
+
+
 class AgentinoState:
-    """The data folder of AgentinoServerTest: moved aside for the run, put back at the end."""
+    """The data folders of AgentinoServerTest (the shared one and the private one of the account): moved aside for the run, put back
+    at the end."""
 
     def __init__(self, work):
         self.folder = get_shared_data_folder() / "ImagingTools" / "Agentino" / "Agentino Server Test"
-        self.backup = self.folder.with_name(self.folder.name + ".stand-backup")
-        self.run_data = work / "agentino-server-test-data"
-        self.is_set_aside = False
+        self.account_folder = get_account_data_folder() / "ImagingTools" / "Agentino Server Test"
+        # Each folder and where its data of the run go
+        self.folders = ((self.folder, work / "agentino-server-test-data"),
+                        (self.account_folder, work / "agentino-server-test-account-data"))
+        self.set_aside_folders = []
 
     def check_no_backup(self):
         """A backup of a run that was killed holds the data of the developer: it is never overwritten."""
-        check(not self.backup.exists(),
-              f"{self.backup} is left by an earlier run of the stand: put it back as {self.folder} or remove it")
+        for folder, _ in self.folders:
+            check(not backup_of(folder).exists(),
+                  f"{backup_of(folder)} is left by an earlier run of the stand: put it back as {folder} or remove it")
 
     def set_aside(self):
         self.check_no_backup()
-        if self.folder.exists():
-            self.folder.rename(self.backup)
-        self.is_set_aside = True
-        log(f"    the data of AgentinoServerTest are set aside: {self.backup}")
+        for folder, _ in self.folders:
+            if folder.exists():
+                folder.rename(backup_of(folder))
+            # Put back at the end even if the next folder cannot be moved
+            self.set_aside_folders.append(folder)
+            log(f"    the data of AgentinoServerTest are set aside: {backup_of(folder)}")
 
     def put_back(self):
-        if not self.is_set_aside:
-            return
-        if self.folder.exists():
-            shutil.move(str(self.folder), str(self.run_data))
-        if self.backup.exists():
-            self.backup.rename(self.folder)
-        self.is_set_aside = False
-        log(f"The data of AgentinoServerTest are put back; the data of the run: {self.run_data}")
+        """Every folder is put back even if another one fails: what is left is named."""
+        run_data = dict(self.folders)
+        while self.set_aside_folders:
+            folder = self.set_aside_folders.pop()
+            try:
+                if folder.exists():
+                    shutil.move(str(folder), str(run_data[folder]))
+                if backup_of(folder).exists():
+                    backup_of(folder).rename(folder)
+                log(f"The data of AgentinoServerTest are put back: {folder}; the data of the run: {run_data[folder]}")
+            except OSError as error:
+                log(f"!!! The data of AgentinoServerTest are NOT put back: {error}. Stop AgentinoServerTest, move {folder} away "
+                    f"and rename {backup_of(folder)} to {folder}")
 
     def secrets_file(self):
-        return self.folder / "Secrets" / "AgentinoServerSecrets.xml"
+        return self.account_folder / "Secrets" / "AgentinoServerSecrets.xml"
 
     def settings_file(self):
         return self.folder / "Agentino" / "Agentino Server" / "AgentinoServerTestSettings.xml"
@@ -342,7 +380,9 @@ class AgentinoState:
 class Stand:
     def __init__(self, arguments):
         self.arguments = arguments
-        self.work = (Path(arguments.work_dir) if arguments.work_dir else Path(tempfile.mkdtemp(prefix="agentino-stand-"))).resolve()
+        # Not tempfile.mkdtemp(): on Windows its folder of Python 3.13+ has the entry OWNER RIGHTS, and Dogma refuses its data folders in it
+        self.work = (Path(arguments.work_dir) if arguments.work_dir else
+                     Path(tempfile.gettempdir()) / f"agentino-stand-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}").resolve()
         self.processes = []
         self.ids = {}
         self.sessions = {}
@@ -373,8 +413,10 @@ class Stand:
         self.puma = Process("Puma", puma, [], self.work / "puma.log")
         coordinator_folder = self.work / "coordinator"
         write_coordinator_settings(coordinator_folder)
-        self.coordinator = Process("Coordinator", coordinator, ["--data-dir", str(coordinator_folder)], self.work / "coordinator.log")
-        self.agent = Process("Storage agent", agent, ["--data-dir", str(self.work / "agent")], self.work / "agent.log")
+        # The coordinator and the agent are services: on Windows they install themselves without -e (run in the console)
+        console = ["-e"] if platform.system() == "Windows" else []
+        self.coordinator = Process("Coordinator", coordinator, ["--data-dir", str(coordinator_folder), *console], self.work / "coordinator.log")
+        self.agent = Process("Storage agent", agent, ["--data-dir", str(self.work / "agent"), *console], self.work / "agent.log")
         self.agentino_server = Process("Agentino", server, [], self.work / "agentino.log")
         self.processes = [self.agentino_server, self.agent, self.coordinator, self.puma]
         self.agentino_state = AgentinoState(self.work)
