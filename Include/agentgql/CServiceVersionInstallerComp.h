@@ -77,6 +77,11 @@ namespace agentgql
 	connected to (ServerConnection); a URL whose host is a loopback or unspecified address (the server
 	knows itself as "localhost", for example) gets the host of that address as well.
 
+	The redirects of a download are followed by the installer itself (at most s_maxDownloadRedirects of
+	them, never from HTTPS to HTTP): the server redirects the download of an archive of a version of the
+	version repository to a download link of the repository, and the header "clientid" is sent only to the
+	origin (scheme, host and port) of the URL the server sent, not to the repository.
+
 	The updates run on the thread of this component (the main thread), one after another; the downloads
 	and the install scripts are asynchronous.
 */
@@ -161,6 +166,23 @@ private:
 		Download the next archive of the current update; when all of them are downloaded, stop the service.
 	*/
 	void DownloadNextArchive();
+
+	/**
+		Send the GET of the archive being downloaded to \c url: the URL of the archive or the target of a redirect.
+	*/
+	void RequestArchive(const QUrl& url);
+
+	/**
+		Follow the redirect of the finished download \c replyPtr if it is one.
+		\return	\c true if the download goes on with the target of the redirect or failed with \c errorMessage set,
+				\c false if the response is no redirect.
+	*/
+	bool FollowDownloadRedirect(QNetworkReply* replyPtr, int statusCode, QString& errorMessage);
+
+	/**
+		Check whether the URLs have the same scheme, host and port.
+	*/
+	static bool IsSameOrigin(const QUrl& url1, const QUrl& url2);
 
 	/**
 		Write the received data of the download into the file.
@@ -349,6 +371,8 @@ private:
 	QPointer<QNetworkReply> m_downloadReplyPtr;
 	QFile m_downloadFile;
 	QString m_downloadError;
+	// The redirects followed by the download of the current archive
+	int m_downloadRedirectCount = 0;
 
 	// The running install script (on the thread of the component)
 	QPointer<QProcess> m_scriptProcessPtr;

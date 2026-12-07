@@ -92,6 +92,34 @@ bool CVersionRepositoryFileSystemComp::Stat(
 }
 
 
+// reimplemented (imtfile::IFileDownloadLinkProvider)
+
+bool CVersionRepositoryFileSystemComp::GetDownloadLink(
+			const QString& path,
+			DownloadLink& link,
+			QString& error) const
+{
+	if (!m_downloadLinkProviderCompPtr.IsValid()){
+		error = QStringLiteral("The version repository gives no download links: they are not configured");
+
+		return false;
+	}
+
+	QString failure;
+	if (m_downloadLinkProviderCompPtr->GetDownloadLink(path, link, failure)){
+		if (!link.url.isEmpty()){
+			return true;
+		}
+
+		failure = QStringLiteral("The link has no URL");
+	}
+
+	error = DescribeFailure(path, failure, true);
+
+	return false;
+}
+
+
 // private methods
 
 QString CVersionRepositoryFileSystemComp::DescribeFailure(const QString& path, const QString& failure, bool isEntryAsked) const

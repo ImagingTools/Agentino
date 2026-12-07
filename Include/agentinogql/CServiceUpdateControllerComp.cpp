@@ -104,28 +104,17 @@ imtrest::IProtocolEngine::StatusCode CServiceUpdateControllerComp::ResolveFile(c
 		return imtrest::IProtocolEngine::SC_NOT_FOUND;
 	}
 
+	// A version of the version repository: the agent downloads the archive from the repository itself.
+	if (!IsServerFolder(folderPath)){
+		return RedirectToRepositoryFile(folderPath, fileName, versionId, agentId, file);
+	}
+
 	// A file of the folder itself: a link leading out of the folder is not followed.
 	const QFileInfo fileInfo(QDir(folderPath), fileName);
 	const QString canonicalFolderPath = QFileInfo(folderPath).canonicalFilePath();
 	if (!fileInfo.isFile() || canonicalFolderPath.isEmpty() || !IsSamePath(fileInfo.canonicalPath(), canonicalFolderPath)){
 		return imtrest::IProtocolEngine::SC_NOT_FOUND;
 	}
-
-	// TEST: the archive is downloaded from another server - the agent is redirected to it (302, Location).
-	// The agent follows the redirect (QNetworkAccessManager). Remove after the test.
-	// static const QByteArray s_testArchiveUrl = QByteArrayLiteral("http://217.160.251.80:7380/Dogma/share/dsl1_VouOJnDB5XAW_miDGbKRUfohrryg8DLUbXHVdHrp-Mk");
-	// if (!s_testArchiveUrl.isEmpty()){
-	// 	SendInfoMessage(
-	// 				0,
-	// 				QStringLiteral("TEST: the archive '%1' of the service version '%2' is redirected to '%3' for the agent '%4'")
-	// 							.arg(fileName, QString::fromUtf8(versionId), QString::fromLatin1(s_testArchiveUrl), QString::fromUtf8(agentId)),
-	// 				"CServiceUpdateControllerComp");
-
-	// 	file.headers.insert(QByteArrayLiteral("Location"), s_testArchiveUrl);
-	// 	file.headers.insert(QByteArrayLiteral("Cache-Control"), QByteArrayLiteral("no-store"));
-
-	// 	return imtrest::IProtocolEngine::SC_MOVED_TEMPORARILY;
-	// }
 
 	file.filePath = fileInfo.absoluteFilePath();
 	file.dataTypeId = QByteArrayLiteral("application/zip");
@@ -437,16 +426,31 @@ sdl::V1_0::agentino::CInstallServiceVersionPayload CServiceUpdateControllerComp:
 	const QString version = versionInfoPtr->GetVersion();
 	const QString path = GetCleanPath(versionInfoPtr->GetPath());
 
-	if (path.isEmpty() || !QFileInfo(path).isDir()){
-		errorMessage = QStringLiteral("Unable to install the service version '%1'. Error: The folder '%2' of the version does not exist")
-					.arg(version, CServiceVersionPaths::GetDisplayPath(path));
+	if (path.isEmpty()){
+		errorMessage = QStringLiteral("Unable to install the service version '%1'. Error: The folder of the version is not set").arg(version);
 		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
 
 		return payload;
 	}
 
-	// The agents download the archives of the version over HTTP.
-	const QStringList archiveUrls = GetArchiveUrls(versionId, path);
+	// The archives of the folder of the version: on the disk of this server, otherwise in the version repository.
+	QStringList archiveFileNames;
+	if (IsServerFolder(path)){
+		archiveFileNames = GetServerArchiveFileNames(path);
+	}
+	else{
+		QString repositoryError;
+		if (!GetRepositoryArchiveFileNames(path, archiveFileNames, repositoryError)){
+			errorMessage = QStringLiteral("Unable to install the service version '%1'. Error: %2").arg(version, repositoryError);
+			SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+			return payload;
+		}
+	}
+
+	// The agents download the archives of the version over HTTP: from this server, which redirects them to the
+	// version repository for a version of the repository (see ResolveFile).
+	const QStringList archiveUrls = GetArchiveUrls(versionId, archiveFileNames);
 	if (archiveUrls.isEmpty()){
 		errorMessage = QStringLiteral("Unable to install the service version '%1'. Error: The folder '%2' of the version has no archive (*.zip)")
 					.arg(version, CServiceVersionPaths::GetDisplayPath(path));
@@ -1167,7 +1171,103 @@ bool CServiceUpdateControllerComp::SendUpdateServiceVersionRequest(
 }
 
 
-QStringList CServiceUpdateControllerComp::GetArchiveUrls(const QByteArray& versionId, const QString& folderPath) const
+QStringList CServiceUpdateControllerComp::GetServerArchiveFileNames(const QString& folderPath)
+{
+	QStringList retVal;
+
+	// The archives of the folder itself (the subfolders are not given).
+	const QFileInfoList entries = QDir(folderPath).entryInfoList(QDir::Files | QDir::Readable | QDir::NoDotAndDotDot, QDir::Name);
+	for (const QFileInfo& entry : entries){
+		if (IsArchiveFileName(entry.fileName())){
+			retVal << entry.fileName();
+		}
+	}
+
+	return retVal;
+}
+
+
+bool CServiceUpdateControllerComp::GetRepositoryArchiveFileNames(const QString& folderPath, QStringList& fileNames, QString& errorMessage) const
+{
+	fileNames.clear();
+
+	if (!m_serviceVersionFileSystemCompPtr.IsValid()){
+		errorMessage = QStringLiteral("Component reference 'ServiceVersionFileSystem' was not set");
+
+		return false;
+	}
+
+	// The archives of the folder itself, in the order of their names (the subfolders are not given).
+	imtfile::IFileSystemStructureProvider::FileSystemQuery query;
+	query.path = folderPath;
+	query.extensions << QStringLiteral("zip");
+	query.sortBy = imtfile::IFileSystemStructureProvider::SortBy::Name;
+
+	imtfile::IFileSystemStructureProvider::FileSystemListing listing;
+	if (!m_serviceVersionFileSystemCompPtr->GetEntries(query, listing, errorMessage)){
+		return false;
+	}
+
+	for (const imtfile::IFileSystemStructureProvider::FileSystemEntry& entry : std::as_const(listing.entries)){
+		if (entry.type == imtfile::IFileSystemStructureProvider::FileSystemEntry::Type::File && IsArchiveFileName(entry.name)){
+			fileNames << entry.name;
+		}
+	}
+
+	return true;
+}
+
+
+imtrest::IProtocolEngine::StatusCode CServiceUpdateControllerComp::RedirectToRepositoryFile(
+			const QString& folderPath,
+			const QString& fileName,
+			const QByteArray& versionId,
+			const QByteArray& agentId,
+			FileDescription& file) const
+{
+	if (!m_serviceVersionDownloadLinksCompPtr.IsValid()){
+		SendErrorMessage(
+					0,
+					QStringLiteral("Unable to send the archive '%1' of the service version '%2' from the version repository. Error: Component reference 'ServiceVersionDownloadLinks' was not set")
+								.arg(fileName, QString::fromUtf8(versionId)),
+					"CServiceUpdateControllerComp");
+
+		return imtrest::IProtocolEngine::SC_INTERNAL_ERROR;
+	}
+
+	// A link of a file of the folder of the version: the name has no separators (IsArchiveFileName), the repository
+	// finds the file by its path. The ticket of the link is valid for a short time: it is asked for when the agent
+	// begins the download, not when the installation is started.
+	const QString filePath = folderPath.endsWith(QLatin1Char('/')) ? folderPath + fileName : folderPath + QLatin1Char('/') + fileName;
+
+	imtfile::IFileDownloadLinkProvider::DownloadLink link;
+	QString error;
+	if (!m_serviceVersionDownloadLinksCompPtr->GetDownloadLink(filePath, link, error)){
+		SendErrorMessage(
+					0,
+					QStringLiteral("Unable to send the archive '%1' of the service version '%2' from the version repository to the agent '%3'. Error: %4")
+								.arg(fileName, QString::fromUtf8(versionId), QString::fromUtf8(agentId), error),
+					"CServiceUpdateControllerComp");
+
+		return imtrest::IProtocolEngine::SC_BAD_GATEWAY;
+	}
+
+	// The agent downloads the archive from the storage agent of the repository (the ticket is in the URL). Not the
+	// address of the link: it holds the ticket.
+	SendInfoMessage(
+				0,
+				QStringLiteral("The archive '%1' of the service version '%2' is downloaded by the agent '%3' from the version repository")
+							.arg(fileName, QString::fromUtf8(versionId), QString::fromUtf8(agentId)),
+				"CServiceUpdateControllerComp");
+
+	file.headers.insert(QByteArrayLiteral("Location"), QUrl(link.url).toEncoded());
+	file.headers.insert(QByteArrayLiteral("Cache-Control"), QByteArrayLiteral("no-store"));
+
+	return imtrest::IProtocolEngine::SC_TEMPORARY_REDIRECT;
+}
+
+
+QStringList CServiceUpdateControllerComp::GetArchiveUrls(const QByteArray& versionId, const QStringList& fileNames) const
 {
 	QStringList retVal;
 
@@ -1182,15 +1282,9 @@ QStringList CServiceUpdateControllerComp::GetArchiveUrls(const QByteArray& versi
 
 	const QString commandId = GetFileCommandId();
 
-	// The archives of the folder itself (the subfolders are not given).
-	const QFileInfoList entries = QDir(folderPath).entryInfoList(QDir::Files | QDir::Readable | QDir::NoDotAndDotDot, QDir::Name);
-	for (const QFileInfo& entry : entries){
-		if (!IsArchiveFileName(entry.fileName())){
-			continue;
-		}
-
+	for (const QString& fileName : fileNames){
 		QUrl url = serverUrl;
-		url.setPath(QLatin1Char('/') + commandId + QLatin1Char('/') + QString::fromUtf8(versionId) + QLatin1Char('/') + entry.fileName());
+		url.setPath(QLatin1Char('/') + commandId + QLatin1Char('/') + QString::fromUtf8(versionId) + QLatin1Char('/') + fileName);
 		url.setQuery(QString());
 		url.setFragment(QString());
 
@@ -1359,6 +1453,12 @@ QString CServiceUpdateControllerComp::GetCleanPath(const QString& path)
 	}
 
 	return QDir::cleanPath(QDir::fromNativeSeparators(trimmedPath));
+}
+
+
+bool CServiceUpdateControllerComp::IsServerFolder(const QString& folderPath)
+{
+	return !folderPath.isEmpty() && QFileInfo(folderPath).isDir();
 }
 
 
