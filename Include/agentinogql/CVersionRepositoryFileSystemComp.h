@@ -8,6 +8,7 @@
 // ImtCore includes
 #include <imtclientgql/IGqlClient.h>
 #include <imtclientgql/IRemoteSession.h>
+#include <imtfile/IFileDownloadLinkProvider.h>
 #include <imtfile/IFileSystemStructureProvider.h>
 
 
@@ -29,17 +30,24 @@ namespace agentinogql
 	repository without signing in ('Client': any answer, a refusal too, means the server answers), then the session
 	('Session'), then lists the folder of the path. It does so only after a failure; when the server does not answer,
 	the caller waits for the timeout of the client twice.
+
+	The download links of the files (imtfile::IFileDownloadLinkProvider, 'DownloadLinkProvider': the remote file system
+	too) are the downloads of the repository: a URL of its storage agent with a ticket of the download in the query, valid
+	for a short time. A failure is described as above.
 */
 class CVersionRepositoryFileSystemComp:
 			public ilog::CLoggerComponentBase,
-			virtual public imtfile::IFileSystemStructureProvider
+			virtual public imtfile::IFileSystemStructureProvider,
+			virtual public imtfile::IFileDownloadLinkProvider
 {
 public:
 	typedef ilog::CLoggerComponentBase BaseClass;
 
 	I_BEGIN_COMPONENT(CVersionRepositoryFileSystemComp);
 		I_REGISTER_INTERFACE(imtfile::IFileSystemStructureProvider);
+		I_REGISTER_INTERFACE(imtfile::IFileDownloadLinkProvider);
 		I_ASSIGN(m_fileSystemCompPtr, "FileSystem", "Remote file system of the version repository", true, "FileSystem");
+		I_ASSIGN(m_downloadLinkProviderCompPtr, "DownloadLinkProvider", "Download links of the files of the version repository (the remote file system); without it no links are given", false, "DownloadLinkProvider");
 		I_ASSIGN(m_sessionCompPtr, "Session", "Session of this server with the version repository", true, "Session");
 		I_ASSIGN(m_clientCompPtr, "Client", "API client connected to the server of the version repository", true, "Client");
 	I_END_COMPONENT;
@@ -52,6 +60,12 @@ public:
 	virtual bool Stat(
 				const QString& path,
 				FileSystemEntry& entry,
+				QString& error) const override;
+
+	// reimplemented (imtfile::IFileDownloadLinkProvider)
+	virtual bool GetDownloadLink(
+				const QString& path,
+				DownloadLink& link,
 				QString& error) const override;
 
 private:
@@ -69,6 +83,7 @@ private:
 
 private:
 	I_REF(imtfile::IFileSystemStructureProvider, m_fileSystemCompPtr);
+	I_REF(imtfile::IFileDownloadLinkProvider, m_downloadLinkProviderCompPtr);
 	I_REF(imtclientgql::IRemoteSession, m_sessionCompPtr);
 	I_REF(imtclientgql::IGqlClient, m_clientCompPtr);
 };

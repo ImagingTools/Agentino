@@ -58,6 +58,9 @@ static const int s_maxScriptOutputSize = 256 * 1024;
 // Lines of the output of an install script shown in the error of a failed update.
 static const int s_scriptErrorLineCount = 20;
 
+// Redirects a download of an archive may follow (the server redirects the archives of the version repository).
+static const int s_maxDownloadRedirects = 5;
+
 // Stages of an update reported to the server (ServiceVersionInstallation.stage of Updates.sdl), in this order.
 static const QString s_stageDownload = QStringLiteral("Download");
 static const QString s_stageStop = QStringLiteral("Stop");
@@ -135,10 +138,6 @@ bool CServiceVersionInstallerComp::StartServiceVersionUpdate(
 		if (!ResolveArchiveUrl(urlText, archive.url, archive.fileName, errorMessage)){
 			return false;
 		}
-
-		// TEST: подмена URL архива
-		// archive.url = QUrl(QStringLiteral("http://217.160.251.80:7380/Dogma/share/dsl1_VouOJnDB5XAW_miDGbKRUfohrryg8DLUbXHVdHrp-Mk"));
-		// archive.fileName = QStringLiteral("test.zip");
 
 		// Two archives of the same name would be downloaded into the same file.
 		const QString fileNameKey = archive.fileName.toLower();
@@ -269,10 +268,24 @@ void CServiceVersionInstallerComp::DownloadNextArchive()
 		m_networkManagerPtr = new QNetworkAccessManager(this);
 	}
 
-	QNetworkRequest request(archive.url);
+	m_downloadRedirectCount = 0;
+
+	RequestArchive(archive.url);
+}
+
+
+void CServiceVersionInstallerComp::RequestArchive(const QUrl& url)
+{
+	const Archive& archive = m_currentUpdate.archives[m_currentUpdate.downloadIndex];
+
+	QNetworkRequest request(url);
+
+	// The redirects are followed by OnDownloadFinished: the header of the agent must not go to another server.
+	request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
 
 	// The server gives the archives of the versions to the approved agents: the request names the agent.
-	if (m_clientIdCompPtr.IsValid()){
+	// A redirect to another server (the version repository) gets no ID of the agent.
+	if (m_clientIdCompPtr.IsValid() && IsSameOrigin(url, archive.url)){
 		const QByteArray clientId = m_clientIdCompPtr->GetText().toUtf8();
 		if (!clientId.isEmpty()){
 			request.setRawHeader(QByteArrayLiteral("clientid"), clientId);
@@ -295,7 +308,8 @@ void CServiceVersionInstallerComp::DownloadNextArchive()
 	// The certificate of the server is not checked, as for the WebSocket connection of the agent (CWebSocketClientComp).
 	connect(replyPtr, &QNetworkReply::sslErrors, this, [this, replyPtr](const QList<QSslError>& sslErrors){
 		for (const QSslError& sslError : sslErrors){
-			SendWarningMessage(0, QStringLiteral("SSL error of the download '%1': %2").arg(replyPtr->url().toDisplayString(), sslError.errorString()), "CServiceVersionInstallerComp");
+			// The query of a download link of the repository is its ticket: it is not logged.
+			SendWarningMessage(0, QStringLiteral("SSL error of the download '%1': %2").arg(replyPtr->url().toDisplayString(QUrl::RemoveQuery), sslError.errorString()), "CServiceVersionInstallerComp");
 		}
 
 		replyPtr->ignoreSslErrors(sslErrors);
@@ -339,6 +353,16 @@ void CServiceVersionInstallerComp::OnDownloadFinished()
 	replyPtr->deleteLater();
 
 	const int statusCode = replyPtr->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+
+	// The download goes on with the target of a redirect: the file is still empty, the body of the redirect is not written.
+	QString redirectError;
+	if (m_downloadError.isEmpty() && FollowDownloadRedirect(replyPtr, statusCode, redirectError)){
+		if (redirectError.isEmpty()){
+			return;
+		}
+
+		m_downloadError = redirectError;
+	}
 
 	// The rest of the data not read by OnDownloadDataReceived.
 	if (m_downloadError.isEmpty() && replyPtr->error() == QNetworkReply::NoError && statusCode == 200 && replyPtr->bytesAvailable() > 0){
@@ -406,6 +430,74 @@ void CServiceVersionInstallerComp::OnDownloadFinished()
 	m_currentUpdate.downloadIndex++;
 
 	QTimer::singleShot(0, this, [this](){ DownloadNextArchive(); });
+}
+
+
+bool CServiceVersionInstallerComp::FollowDownloadRedirect(QNetworkReply* replyPtr, int statusCode, QString& errorMessage)
+{
+	if (statusCode != 301 && statusCode != 302 && statusCode != 303 && statusCode != 307 && statusCode != 308){
+		return false;
+	}
+
+	const QUrl target = replyPtr->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+	if (!target.isValid() || target.isEmpty()){
+		errorMessage = QStringLiteral("the server answered %1 without the target of the redirect").arg(statusCode);
+
+		return true;
+	}
+
+	// A relative target is resolved against the URL of the response.
+	const QUrl url = replyPtr->url().resolved(target);
+
+	const QString scheme = url.scheme().toLower();
+	if (scheme != QStringLiteral("http") && scheme != QStringLiteral("https")){
+		errorMessage = QStringLiteral("the download is redirected to the unsupported scheme '%1'").arg(url.scheme());
+
+		return true;
+	}
+
+	if (replyPtr->url().scheme().toLower() == QStringLiteral("https") && scheme != QStringLiteral("https")){
+		errorMessage = QStringLiteral("the download is redirected from HTTPS to HTTP");
+
+		return true;
+	}
+
+	if (m_downloadRedirectCount >= s_maxDownloadRedirects){
+		errorMessage = QStringLiteral("more than %1 redirects").arg(s_maxDownloadRedirects);
+
+		return true;
+	}
+
+	m_downloadRedirectCount++;
+
+	// The query of a download link of the repository is its ticket: it is not logged.
+	SendInfoMessage(
+				0,
+				QStringLiteral("The download of the archive '%1' is redirected to '%2'")
+							.arg(m_currentUpdate.archives[m_currentUpdate.downloadIndex].url.toDisplayString(), url.toDisplayString(QUrl::RemoveQuery)),
+				"CServiceVersionInstallerComp");
+
+	RequestArchive(url);
+
+	return true;
+}
+
+
+bool CServiceVersionInstallerComp::IsSameOrigin(const QUrl& url1, const QUrl& url2)
+{
+	const QString scheme1 = url1.scheme().toLower();
+	const QString scheme2 = url2.scheme().toLower();
+	if (scheme1 != scheme2){
+		return false;
+	}
+
+	if (url1.host().compare(url2.host(), Qt::CaseInsensitive) != 0){
+		return false;
+	}
+
+	const int defaultPort = (scheme1 == QStringLiteral("https")) ? 443 : 80;
+
+	return url1.port(defaultPort) == url2.port(defaultPort);
 }
 
 

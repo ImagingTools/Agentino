@@ -32,6 +32,29 @@ bool CServiceVersionFileSystemComp::Stat(
 }
 
 
+// reimplemented (imtfile::IFileDownloadLinkProvider)
+
+bool CServiceVersionFileSystemComp::GetDownloadLink(
+			const QString& path,
+			DownloadLink& link,
+			QString& error) const
+{
+	if (!m_repositoryServerCompPtr.IsValid() || m_repositoryServerCompPtr->GetHost().isEmpty()){
+		error = QStringLiteral("The server of the version repository is not set in the settings");
+
+		return false;
+	}
+
+	if (!m_repositoryDownloadLinksCompPtr.IsValid()){
+		error = QStringLiteral("The download links of the version repository are not configured");
+
+		return false;
+	}
+
+	return m_repositoryDownloadLinksCompPtr->GetDownloadLink(path, link, error);
+}
+
+
 // private methods
 
 const imtfile::IFileSystemStructureProvider* CServiceVersionFileSystemComp::GetCurrentFileSystem(QString& error) const

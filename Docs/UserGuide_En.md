@@ -231,15 +231,18 @@ The main window consists of:
     as *New* are looked for only in the folders on the disk of the server,
     not yet in the folders of the version repository. **Remove** (after a
     confirmation) removes the selected versions from the list; their folders
-    are kept. **Install** installs only the versions whose folders are on
-    the disk of the server: the versions of the version repository cannot
-    be installed yet. **Install** opens a dialog
+    are kept. **Install** opens a dialog
     with the approved agents to install the version on (check boxes and
     **Select all**). The **Install** button of the dialog sends the chosen
     agents the URLs of the version archives: the `*.zip` files of the
     version folder, which the server serves over HTTP at
     `http://<server>:<HTTP port>/Agentino/ServiceVersions/<version ID>/<file name>`
-    (to approved agents only); each agent updates every service of the
+    (to approved agents only). The server does not download a version of
+    the version repository: it redirects the request of the agent (HTTP 307)
+    to a fresh download link of the repository, and the agent downloads the
+    archive directly from the storage (the `clientid` header of the agent is
+    not sent there), so the agents need access to the storage of the
+    repository. Each agent updates every service of the
     version's type it runs: it downloads the archives by these URLs over
     HTTP into a temporary folder (`agentino-update-XXXXXX` in the temporary
     folder of the system; if the server knows itself as `localhost`, the

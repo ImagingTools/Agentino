@@ -31,6 +31,9 @@
         <Element Id="FileSystem" PackageId="AgentinoGqlPck" ComponentId="ServiceVersionFileSystem">
             <Data IsEnabled="true" Flags="0">
                 <AttributeInfoMap>
+                    <AttributeInfo Id="RepositoryDownloadLinks" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="RepositoryFileSystem"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="RepositoryFileSystem" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="RepositoryFileSystem"/>
                     </AttributeInfo>
@@ -81,6 +84,9 @@
                 <AttributeInfoMap>
                     <AttributeInfo Id="Client" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ApiClient"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="DownloadLinkProvider" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="RemoteFileSystem"/>
                     </AttributeInfo>
                     <AttributeInfo Id="FileSystem" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="RemoteFileSystem"/>
