@@ -507,7 +507,18 @@ bool CServiceVersionInstallerComp::IsSameOrigin(const QUrl& url1, const QUrl& ur
 void CServiceVersionInstallerComp::StopService()
 {
 	// 3. Stop the service: the archives are ready to be installed, the service is stopped for the copying only.
+	// The service is stopped when the server knows the stage, so its page shows the stage while the service stops.
 	ReportStage(s_stageStop);
+
+	RunAfterReports([this](){ StopServiceProcess(); });
+}
+
+
+void CServiceVersionInstallerComp::StopServiceProcess()
+{
+	if (!m_isUpdateRunning){
+		return;
+	}
 
 	const QByteArray& serviceId = m_currentUpdate.serviceId;
 
@@ -550,12 +561,13 @@ void CServiceVersionInstallerComp::CheckServiceStopped()
 		}
 
 		if (!isAdopted){
-			// 4. The install scripts copy the content of the archives into the folder of the service.
+			// 4. The install scripts copy the content of the archives into the folder of the service. They run when
+			// the server knows the stage.
 			ReportStage(s_stageCopy);
 
 			m_currentUpdate.installIndex = 0;
 
-			InstallNextArchive();
+			RunAfterReports([this](){ InstallNextArchive(); });
 
 			return;
 		}
@@ -873,8 +885,18 @@ void CServiceVersionInstallerComp::OnInstallScriptFinished(int exitCode, QProces
 
 void CServiceVersionInstallerComp::CompleteInstallation()
 {
-	// 5. Start the service.
+	// 5. Start the service when the server knows the stage, so its page shows the stage while the service starts.
 	ReportStage(s_stageStart);
+
+	RunAfterReports([this](){ StartUpdatedService(); });
+}
+
+
+void CServiceVersionInstallerComp::StartUpdatedService()
+{
+	if (!m_isUpdateRunning){
+		return;
+	}
 
 	const bool isStarted = m_serviceControllerCompPtr->StartService(m_currentUpdate.serviceId);
 	if (!isStarted){

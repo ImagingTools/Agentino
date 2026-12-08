@@ -17,8 +17,8 @@ import agentinoUpdatesSdl 1.0
 // reports them (ServiceVersionInstallation.stage of Updates.sdl): the done stages are marked by StateOk, the
 // running one by a spinner, the stage an installation has failed at by Error with the reason below. An agent
 // that has installed the version gets StateOk on the right; when the installation has ended on every agent,
-// the tab says so ("All agents have been updated ..."). The state is requested from the server every few
-// seconds (GetServiceVersionInstallation) until the installation has ended.
+// the tab says so ("All agents have been updated ..."). The state is requested from the server every second
+// (GetServiceVersionInstallation) until the installation has ended.
 // The list takes the upper half of the tab and scrolls when it does not fit; the lower half is the terminal
 // (TerminalView, as "Terminal" of the agent editor; the right "RemoteTerminal" is needed, otherwise the list
 // takes the whole tab) of the agent selected by a click on its row - the first agent at first.
@@ -271,7 +271,8 @@ ViewBase {
 	Timer {
 		id: pollTimer
 
-		interval: 2000
+		// Short enough for the stages of an update: the stop and the start of a service take a few seconds.
+		interval: 1000
 		repeat: true
 		running: installationView.documentId !== "" && !installationView.finished
 
