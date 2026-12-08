@@ -92,7 +92,7 @@ I_EXPORT_COMPONENT(
 
 I_EXPORT_COMPONENT(
 			ServiceVersionUpdates,
-			"New versions of the services: the folders of the versions looked into periodically for new folders",
+			"New versions of the services: the folders of the versions looked into for new folders when they change (the disk of this server is watched, the version repository tells its changes by a subscription)",
 			"Service Version Updates New Folders");
 
 

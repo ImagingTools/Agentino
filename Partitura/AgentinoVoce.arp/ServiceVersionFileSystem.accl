@@ -13,7 +13,9 @@
         <Element ComponentName="Login" X="700" Y="575" Note=""/>
         <Element ComponentName="Password" X="950" Y="575" Note=""/>
         <Element ComponentName="RemoteFileSystem" X="450" Y="325" Note=""/>
+        <Element ComponentName="RepositoryChangeNotifier" X="825" Y="75" Note=""/>
         <Element ComponentName="RepositoryFileSystem" X="575" Y="200" Note=""/>
+        <Element ComponentName="RepositorySubscription" X="1075" Y="200" Note=""/>
         <Element ComponentName="Server" X="325" Y="575" Note=""/>
         <Element ComponentName="ServerFileSystem" X="200" Y="200" Note=""/>
         <Element ComponentName="Session" X="825" Y="325" Note=""/>

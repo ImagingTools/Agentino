@@ -3,6 +3,7 @@
 
 
 // ACF includes
+#include <istd/CChangeNotifier.h>
 #include <iser/IArchive.h>
 
 
@@ -148,6 +149,17 @@ void CSynchronizedServerConnectionComp::ReadSource()
 		connection.SetPath(protocol, m_sourceCompPtr->GetPath(protocol));
 	}
 
+	{
+		QMutexLocker locker(&m_connectionMutex);
+
+		if (m_connection.IsEqual(connection)){
+			return;
+		}
+	}
+
+	// The observers (e.g. a WebSocket client) are told about a real change only. The notifier is declared before
+	// the locker: the lock is released before the observers are notified.
+	istd::CChangeNotifier changeNotifier(this);
 	QMutexLocker locker(&m_connectionMutex);
 
 	m_connection.CopyFrom(connection);

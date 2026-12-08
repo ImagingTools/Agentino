@@ -55,6 +55,7 @@
                 <Element ComponentName="RolesSubscriberController" X="900" Y="750" Note=""/>
                 <Element ComponentName="ServiceCollectionSubscriberController" X="300" Y="500" Note=""/>
                 <Element ComponentName="ServiceStatusCollectionSubscriberController" X="850" Y="500" Note=""/>
+                <Element ComponentName="ServiceVersionUpdatesSubscriber" X="575" Y="625" Note=""/>
                 <Element ComponentName="TerminalOutputSubscriberProxy" X="350" Y="375" Note=""/>
                 <Element ComponentName="TopologySubscriber" X="850" Y="375" Note=""/>
                 <Element ComponentName="UserGroupsSubscriberController" X="575" Y="750" Note=""/>

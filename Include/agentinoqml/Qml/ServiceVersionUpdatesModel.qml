@@ -6,8 +6,12 @@ import agentinoUpdatesSdl 1.0
 
 // New versions of the services (ServiceVersionUpdatesList of CServiceUpdateControllerComp): the folders that
 // have appeared in the folders of the versions of the services ("Set service folder"). The server looks into
-// the folders every 5 minutes; the model asks the server for the new versions every pollInterval while it is
-// active, and at once when another instance of the model has changed them (event "ServiceVersionUpdatesChanged").
+// the folders itself (when their contents change: the version repository tells it by its subscription
+// OnFileSystemChanged, a folder on the disk of the server is watched; and when a folder of the versions is set) and tells the subscribers when
+// the new versions have changed (subscription "OnServiceVersionUpdatesChanged": a new version is found or the
+// new versions of a service are seen, by any user). The model asks for the new versions when it becomes
+// active, at such a message and after the connection was lost (messages may have been missed); it does not
+// ask periodically.
 //
 // A new version is shown on the "Installations" page (the service in the table, its operating system family,
 // the page in the menu) until the versions page of the service is opened: setViewed(serviceTypeId, family).
@@ -22,10 +26,8 @@ Item {
 
 	// The new versions are asked for (e.g. the user is logged in)
 	property bool active: true
-	// Ask for the new versions periodically and when another instance has changed them
-	property bool pollingEnabled: true
-	// Time in milliseconds between two requests while polling
-	property int pollInterval: 60000
+	// The changes of the new versions are followed (subscription) while the model is active
+	property bool trackingEnabled: true
 
 	// The service types and families having new versions:
 	// [{serviceTypeId, operatingSystem, newVersions: []}]
@@ -36,37 +38,47 @@ Item {
 	property bool loading: false
 	property bool reloadPending: false
 
-	// Instance ID: the event of its own change is not answered with a request
-	readonly property string instanceId: "ServiceVersionUpdatesModel_" + Math.random().toString(36).substring(2)
+	// The subscription to the changes is registered
+	property bool subscribed: false
 
 	signal updated()
 
 	onActiveChanged: {
+		root.updateSubscription()
+
 		if (root.active){
-			if (root.pollingEnabled){
-				root.reload()
-			}
+			root.reload()
 		}
 		else{
 			root.setUpdates([])
 		}
 	}
 
-	Component.onCompleted: {
-		Events.subscribeEvent("ServiceVersionUpdatesChanged", root.handleUpdatesChangedEvent)
+	onTrackingEnabledChanged: {
+		root.updateSubscription()
+	}
 
-		if (root.active && root.pollingEnabled){
+	Component.onCompleted: {
+		root.updateSubscription()
+
+		if (root.active){
 			root.reload()
 		}
 	}
 
-	Component.onDestruction: {
-		Events.unSubscribeEvent("ServiceVersionUpdatesChanged", root.handleUpdatesChangedEvent)
-	}
+	// The subscription is registered while the model is active (the user is logged in) and follows the changes.
+	function updateSubscription(){
+		let isNeeded = root.active && root.trackingEnabled
+		if (isNeeded === root.subscribed){
+			return
+		}
 
-	function handleUpdatesChangedEvent(senderId){
-		if (senderId !== root.instanceId && root.active && root.pollingEnabled){
-			root.reload()
+		root.subscribed = isNeeded
+		if (isNeeded){
+			updatesSubscription.registerSubscription()
+		}
+		else{
+			updatesSubscription.unRegisterSubscription()
 		}
 	}
 
@@ -211,12 +223,20 @@ Item {
 		return payloadFields
 	}
 
-	Timer {
-		interval: root.pollInterval
-		repeat: true
-		running: root.active && root.pollingEnabled && root.pollInterval > 0
+	// The server tells that the new versions have changed; the message carries no data.
+	SubscriptionClient {
+		id: updatesSubscription
 
-		onTriggered: {
+		gqlCommandId: "OnServiceVersionUpdatesChanged"
+		// Registered by updateSubscription(): only while the user is logged in.
+		autoSubscribe: false
+
+		onMessageReceived: {
+			root.reload()
+		}
+
+		// Messages may have been missed (the connection was lost): the new versions are asked for again.
+		onRefreshRequired: {
 			root.reload()
 		}
 	}
@@ -272,12 +292,11 @@ Item {
 
 				onFinished: {
 					// A list asked for meanwhile may be older than this answer: it is the latest one.
+					// The other instances (the menu entry, the "Update" page, other users) are told by the
+					// server (OnServiceVersionUpdatesChanged).
 					if (root.active && !root.loading){
 						root.setUpdates(root.getUpdatesFromList(viewedPayload))
 					}
-
-					// The other instances (the menu entry, the "Update" page) ask for the new versions again.
-					Events.sendEvent("ServiceVersionUpdatesChanged", root.instanceId)
 				}
 			}
 		}

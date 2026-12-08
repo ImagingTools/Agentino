@@ -5,6 +5,7 @@
 // Qt includes
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
+#include <QtCore/QFileSystemWatcher>
 #include <QtCore/QMetaObject>
 #include <QtCore/QMutexLocker>
 #include <QtCore/QThread>
@@ -19,15 +20,16 @@ namespace agentinodata
 {
 
 
-static const int s_defaultCheckInterval = 300;
+static const int s_defaultRetryInterval = 300;
 
 
 // public methods
 
 CServiceVersionUpdatesComp::CServiceVersionUpdatesComp()
-	:m_checkTimerPtr(nullptr),
-	m_isActive(0),
-	m_isCheckQueued(0)
+	:m_folderWatcherPtr(nullptr),
+	m_retryTimerPtr(nullptr),
+	m_isCheckQueued(0),
+	m_isActive(0)
 {
 	// One look at a time, on a thread that stays: it keeps its network access to the version repository.
 	m_checkPool.setMaxThreadCount(1);
@@ -89,6 +91,9 @@ void CServiceVersionUpdatesComp::CheckUpdates()
 
 	// The folders are read without the mutex: a folder on a network share may take a while.
 	const FolderContentsMap contents = ReadFolders();
+
+	// The watches follow the folders looked into
+	QMetaObject::invokeMethod(this, [this, contents](){ UpdateWatches(contents); }, Qt::QueuedConnection);
 
 	{
 		QMutexLocker locker(&m_mutex);
@@ -235,6 +240,16 @@ bool CServiceVersionUpdatesComp::ResetData(CompatibilityMode /*mode*/)
 }
 
 
+// reimplemented (imtfile::IFileSystemChangeListener)
+
+void CServiceVersionUpdatesComp::OnFileSystemChanged(const QByteArray& /*watchId*/, const QString& /*path*/)
+{
+	// A folder of the version repository changed, or its subscription was confirmed again (e.g. after a reconnection):
+	// the folders are looked into on the thread of the looks.
+	ScheduleCheck();
+}
+
+
 // protected methods
 
 // reimplemented (icomp::CComponentBase)
@@ -245,34 +260,41 @@ void CServiceVersionUpdatesComp::OnComponentCreated()
 
 	m_isActive.storeRelease(1);
 
-	// The folders are looked into on the main thread (its event loop runs the timer), whatever thread
+	// The folders are watched on the main thread (its event loop runs the watcher and the timer), whatever thread
 	// the component is created on.
 	QCoreApplication* applicationPtr = QCoreApplication::instance();
 	if (applicationPtr != nullptr && thread() != applicationPtr->thread()){
 		moveToThread(applicationPtr->thread());
 	}
 
-	// The timer is created on the main thread. The first look is made once the event loop runs: after the
-	// persistence of the component has restored the state of the last start.
+	// The source of the changes of the repository is created before this component, so it is destroyed after it:
+	// the watches end in OnComponentDestroyed.
+	m_serviceVersionChangeNotifierCompPtr.IsValid();
+
+	// The watcher and the timer are created on the main thread. The first look is made once the event loop runs:
+	// after the persistence of the component has restored the state of the last start. The look sets the watches.
 	QMetaObject::invokeMethod(this, [this](){
 		if (!m_isActive.loadAcquire()){
 			return;
 		}
 
-		if (m_checkTimerPtr == nullptr){
-			m_checkTimerPtr = new QTimer(this);
+		if (m_folderWatcherPtr == nullptr){
+			m_folderWatcherPtr = new QFileSystemWatcher(this);
 
-			connect(m_checkTimerPtr, &QTimer::timeout, this, [this](){
+			// A folder on the disk of this server changed (a version was added or removed, or the folder itself)
+			connect(m_folderWatcherPtr, &QFileSystemWatcher::directoryChanged, this, [this](){
 				ScheduleCheck();
 			});
 		}
 
-		int checkInterval = m_checkIntervalAttrPtr.IsValid() ? *m_checkIntervalAttrPtr : s_defaultCheckInterval;
-		if (checkInterval <= 0){
-			checkInterval = s_defaultCheckInterval;
-		}
+		if (m_retryTimerPtr == nullptr){
+			m_retryTimerPtr = new QTimer(this);
+			m_retryTimerPtr->setSingleShot(true);
 
-		m_checkTimerPtr->start(checkInterval * 1000);
+			connect(m_retryTimerPtr, &QTimer::timeout, this, [this](){
+				ScheduleCheck();
+			});
+		}
 
 		ScheduleCheck();
 	}, Qt::QueuedConnection);
@@ -291,8 +313,29 @@ void CServiceVersionUpdatesComp::OnComponentDestroyed()
 
 	EnsureModelDetached();
 
-	if (m_checkTimerPtr != nullptr && m_checkTimerPtr->thread() == QThread::currentThread()){
-		m_checkTimerPtr->stop();
+	// The watches of the repository end: once RemoveWatch returns, this listener is not called any more.
+	QMap<QString, QByteArray> remoteWatches;
+	{
+		QMutexLocker locker(&m_watchMutex);
+
+		remoteWatches.swap(m_remoteWatches);
+	}
+
+	if (m_serviceVersionChangeNotifierCompPtr.IsValid()){
+		for (QMap<QString, QByteArray>::ConstIterator iter = remoteWatches.constBegin(); iter != remoteWatches.constEnd(); ++iter){
+			m_serviceVersionChangeNotifierCompPtr->RemoveWatch(iter.value());
+		}
+	}
+
+	if (m_retryTimerPtr != nullptr && m_retryTimerPtr->thread() == QThread::currentThread()){
+		m_retryTimerPtr->stop();
+	}
+
+	if (m_folderWatcherPtr != nullptr && m_folderWatcherPtr->thread() == QThread::currentThread()){
+		const QStringList watchedPaths = m_folderWatcherPtr->directories();
+		if (!watchedPaths.isEmpty()){
+			m_folderWatcherPtr->removePaths(watchedPaths);
+		}
 	}
 
 	// A look waiting for its turn is dropped, a running one is waited for.
@@ -335,6 +378,115 @@ void CServiceVersionUpdatesComp::ScheduleCheck()
 }
 
 
+void CServiceVersionUpdatesComp::UpdateWatches(const FolderContentsMap& contents)
+{
+	if (!m_isActive.loadAcquire()){
+		return;
+	}
+
+	bool isRetryNeeded = false;
+
+	QStringList localPaths;
+	QStringList remotePaths;
+	for (const FolderContents& folderContents : contents){
+		if (folderContents.path.isEmpty()){
+			continue;
+		}
+
+		// Not readable at the moment (e.g. a network share or the repository): looked into again later
+		if (!folderContents.isRead){
+			isRetryNeeded = true;
+		}
+
+		if (folderContents.isLocal){
+			localPaths << folderContents.path;
+		}
+		else{
+			remotePaths << folderContents.path;
+		}
+	}
+
+	// The folders on the disk of this server
+	if (m_folderWatcherPtr != nullptr){
+		const QStringList watchedPaths = m_folderWatcherPtr->directories();
+		for (const QString& path : watchedPaths){
+			if (!localPaths.contains(path)){
+				m_folderWatcherPtr->removePath(path);
+			}
+		}
+
+		for (const QString& path : std::as_const(localPaths)){
+			if (!watchedPaths.contains(path) && !m_folderWatcherPtr->addPath(path)){
+				isRetryNeeded = true;
+			}
+		}
+	}
+	else if (!localPaths.isEmpty()){
+		isRetryNeeded = true;
+	}
+
+	// The folders of the version repository: the notifier is called without the lock
+	QList<QByteArray> removedWatchIds;
+	QStringList addedPaths;
+	{
+		QMutexLocker locker(&m_watchMutex);
+
+		for (QMap<QString, QByteArray>::Iterator iter = m_remoteWatches.begin(); iter != m_remoteWatches.end();){
+			if (remotePaths.contains(iter.key())){
+				++iter;
+			}
+			else{
+				removedWatchIds << iter.value();
+				iter = m_remoteWatches.erase(iter);
+			}
+		}
+
+		for (const QString& path : std::as_const(remotePaths)){
+			if (!m_remoteWatches.contains(path)){
+				addedPaths << path;
+			}
+		}
+	}
+
+	if (m_serviceVersionChangeNotifierCompPtr.IsValid()){
+		for (const QByteArray& watchId : std::as_const(removedWatchIds)){
+			m_serviceVersionChangeNotifierCompPtr->RemoveWatch(watchId);
+		}
+	}
+
+	for (const QString& path : std::as_const(addedPaths)){
+		// The watch reports a change once it works: the versions added before are found by the next look.
+		// It fails e.g. while the repository is not used: the folder is looked into again later.
+		QByteArray watchId;
+		QString error;
+		if (m_serviceVersionChangeNotifierCompPtr.IsValid() && m_serviceVersionChangeNotifierCompPtr->AddWatch(path, *this, watchId, error)){
+			QMutexLocker locker(&m_watchMutex);
+
+			m_remoteWatches.insert(path, watchId);
+		}
+		else{
+			isRetryNeeded = true;
+		}
+	}
+
+	if (m_retryTimerPtr == nullptr){
+		return;
+	}
+
+	if (!isRetryNeeded){
+		m_retryTimerPtr->stop();
+	}
+	else if (!m_retryTimerPtr->isActive()){
+		int retryInterval = m_retryIntervalAttrPtr.IsValid() ? *m_retryIntervalAttrPtr : s_defaultRetryInterval;
+		if (retryInterval <= 0){
+			retryInterval = s_defaultRetryInterval;
+		}
+
+		m_retryTimerPtr->start(retryInterval * 1000);
+	}
+}
+
+
 CServiceVersionUpdatesComp::FolderContentsMap CServiceVersionUpdatesComp::ReadFolders() const
 {
 	FolderContentsMap retVal;
@@ -352,6 +504,7 @@ CServiceVersionUpdatesComp::FolderContentsMap CServiceVersionUpdatesComp::ReadFo
 			const QDir dir(folder.path);
 			if (dir.exists()){
 				// A folder on the disk of this server
+				contents.isLocal = true;
 				contents.isRead = dir.isReadable();
 				if (contents.isRead){
 					contents.versions = dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);

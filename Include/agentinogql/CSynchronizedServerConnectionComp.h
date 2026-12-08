@@ -23,6 +23,8 @@ namespace agentinogql
 	CSynchronizedTextParamComp is for a text: the flags, the host, the ports and the paths of 'Source' are copied when the
 	source changes, in the thread of the change, and given out under a lock of the copy. It is read-only: its setters do
 	nothing, the settings are changed in the source.
+	It is a model (icomp::TModelCompWrap in the package): a change of the copy is told to its observers in the thread
+	of the change, e.g. to a WebSocket client that connects to the new server.
 */
 class CSynchronizedServerConnectionComp:
 			public icomp::CComponentBase,

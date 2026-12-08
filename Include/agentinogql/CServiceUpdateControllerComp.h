@@ -39,7 +39,7 @@ namespace agentinogql
 
 	New versions of the services (ServiceVersionUpdatesList, SetServiceVersionUpdatesViewed): the folders that
 	have appeared in the folders of the versions, found by ServiceVersionUpdates, which looks into the folders
-	periodically. The web client marks the services having them on the "Installations" page until it reports
+	when they change. The web client marks the services having them on the "Installations" page until it reports
 	the versions page of the service opened. The dialog of "Add" of the versions page highlights every folder
 	not added as a version yet instead (GetServiceVersionFolder, notAddedVersions).
 
