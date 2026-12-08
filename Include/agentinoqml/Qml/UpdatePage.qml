@@ -51,6 +51,20 @@ ViewBase {
 		operatingSystemsRequestSender.send()
 	}
 
+	// Icon of an operating system family: the logo of the system; "Other" and "Unknown" have the general one.
+	function getOperatingSystemIcon(family){
+		switch (family){
+		case "Windows":
+			return "Icons/Windows"
+		case "Linux":
+			return "Icons/Linux"
+		case "macOS":
+			return "Icons/Apple"
+		}
+
+		return "Icons/System"
+	}
+
 	function setOperatingSystems(names, hasUnknown){
 		updatePage.operatingSystemsModel.clear()
 
@@ -59,14 +73,14 @@ ViewBase {
 			let key = "os:" + names[i]
 			// Families come from the server: "Windows", "Linux", "macOS" are names, "Other" is translated.
 			let name = names[i] === "Other" ? qsTr("Other") : names[i]
-			updatePage.operatingSystemsModel.append({"key": key, "name": name, "icon": "Icons/System"})
+			updatePage.operatingSystemsModel.append({"key": key, "name": name, "icon": updatePage.getOperatingSystemIcon(names[i])})
 			if (key === updatePage.selectedOsKey){
 				selectionFound = true
 			}
 		}
 
 		if (hasUnknown){
-			updatePage.operatingSystemsModel.append({"key": "unknown", "name": qsTr("Unknown"), "icon": "Icons/System"})
+			updatePage.operatingSystemsModel.append({"key": "unknown", "name": qsTr("Unknown"), "icon": updatePage.getOperatingSystemIcon("")})
 			if (updatePage.selectedOsKey === "unknown"){
 				selectionFound = true
 			}
