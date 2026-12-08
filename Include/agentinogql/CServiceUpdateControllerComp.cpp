@@ -1357,9 +1357,37 @@ QStringList CServiceUpdateControllerComp::GetNotAddedVersions(
 		return retVal;
 	}
 
+	// The folders of the versions: on the disk of this server or in the version repository.
+	QStringList folderNames;
 	const QDir folder(folderPath);
-	if (!folder.exists() || !folder.isReadable()){
-		return retVal;
+	if (folder.exists()){
+		if (!folder.isReadable()){
+			return retVal;
+		}
+
+		folderNames = folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
+	}
+	else{
+		if (!m_serviceVersionFileSystemCompPtr.IsValid()){
+			return retVal;
+		}
+
+		imtfile::IFileSystemStructureProvider::FileSystemQuery query;
+		query.path = folderPath;
+
+		imtfile::IFileSystemStructureProvider::FileSystemListing listing;
+		QString error;
+		if (!m_serviceVersionFileSystemCompPtr->GetEntries(query, listing, error)){
+			return retVal;
+		}
+
+		for (const imtfile::IFileSystemStructureProvider::FileSystemEntry& entry : listing.entries){
+			if (entry.type == imtfile::IFileSystemStructureProvider::FileSystemEntry::Type::Dir){
+				folderNames << entry.name;
+			}
+		}
+
+		folderNames.sort(Qt::CaseInsensitive);
 	}
 
 	// The versions already added for the family. AddServiceVersion refuses a version whose name is there,
@@ -1384,7 +1412,6 @@ QStringList CServiceUpdateControllerComp::GetNotAddedVersions(
 		}
 	}
 
-	const QStringList folderNames = folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
 	for (const QString& folderName : folderNames){
 		if (!addedVersions.contains(folderName.toLower())){
 			retVal << folderName;
