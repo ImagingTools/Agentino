@@ -4,6 +4,7 @@
 
 // Qt includes
 #include <QtCore/QByteArray>
+#include <QtCore/QList>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 
@@ -21,7 +22,8 @@ namespace agentinodata
 
 	Adoption (Architecture residual #4): re-attach by **explicit PID** from durable
 	supervisor state after agent restart. Image path is verified when provided.
-	No image-name kill, no table walk.
+	No image-name kill. The only table walk is FindUntrackedProcesses: the update of a
+	service looks for the processes of its executable started outside the agent.
 
 	Derives from istd::IChangeable so the ACF model-component wrapper
 	(TModelCompWrap on registration) has the change interface to override.
@@ -55,6 +57,13 @@ public:
 	virtual bool ForceKill(const QByteArray& serviceId, QString& errorMessage) = 0;
 	virtual bool IsRunning(const QByteArray& serviceId) const = 0;
 	virtual qint64 Pid(const QByteArray& serviceId) const = 0;
+	/**
+		PIDs of the running processes of the executable \a program (compared by the canonical
+		path) that the host does not track: started outside the agent, or left by a start script.
+		Walks the process table: for the update of a service only, whose files must not be
+		replaced while a process of them runs.
+	*/
+	virtual QList<qint64> FindUntrackedProcesses(const QString& program) const = 0;
 	/**
 		Drop tracking for \a serviceId. Does not kill an adopted process
 		(use ForceKill/SignalStop for intentional stop). Spawned QProcess children

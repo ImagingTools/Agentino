@@ -3,20 +3,28 @@
 
 
 // Qt includes
+#include <QtCore/QCoreApplication>
+#include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QMetaObject>
+#include <QtCore/QSet>
 #include <QtCore/QThread>
+#include <QtCore/QVector>
 
 #ifdef Q_OS_WIN
 #	ifndef WIN32_LEAN_AND_MEAN
 #		define WIN32_LEAN_AND_MEAN
 #	endif
 #	include <windows.h>
+#	include <tlhelp32.h>
 #else
 #	include <errno.h>
 #	include <signal.h>
 #	include <unistd.h>
+#	ifdef Q_OS_MACOS
+#		include <libproc.h>
+#	endif
 #endif
 
 
@@ -277,6 +285,54 @@ qint64 CProcessHostComp::Pid(const QByteArray& serviceId) const
 		return 0;
 	}
 	return m_children[serviceId].pid;
+}
+
+
+QList<qint64> CProcessHostComp::FindUntrackedProcesses(const QString& program) const
+{
+	QList<qint64> pids;
+
+	const QString expectedPath = QFileInfo(program).canonicalFilePath();
+	if (expectedPath.isEmpty()){
+		return pids;
+	}
+
+	// The processes of the host and the agent itself are not looked at.
+	QSet<qint64> knownPids;
+	knownPids.insert(QCoreApplication::applicationPid());
+	for (auto it = m_children.constBegin(); it != m_children.constEnd(); ++it){
+		if (it->pid > 0){
+			knownPids.insert(it->pid);
+		}
+	}
+
+#ifdef Q_OS_LINUX
+	const Qt::CaseSensitivity pathCase = Qt::CaseSensitive;
+#else
+	const Qt::CaseSensitivity pathCase = Qt::CaseInsensitive;
+#endif
+
+	const QList<qint64> processIds = ListProcessIds();
+	for (const qint64 pid : processIds){
+		// An ended process may still be listed (its handles are open).
+		if (pid <= 0 || knownPids.contains(pid) || !IsPidAlive(pid)){
+			continue;
+		}
+
+		// A process the agent may not open is not looked at.
+		QString imagePath;
+		QString errorMessage;
+		if (!QueryProcessImagePath(pid, imagePath, errorMessage)){
+			continue;
+		}
+
+		const QString actualPath = QFileInfo(QDir::fromNativeSeparators(imagePath)).canonicalFilePath();
+		if (!actualPath.isEmpty() && actualPath.compare(expectedPath, pathCase) == 0){
+			pids << pid;
+		}
+	}
+
+	return pids;
 }
 
 
@@ -620,6 +676,53 @@ bool CProcessHostComp::IsPidAlive(qint64 pid)
 }
 
 
+QList<qint64> CProcessHostComp::ListProcessIds()
+{
+	QList<qint64> pids;
+
+#if defined(Q_OS_WIN)
+	HANDLE snapshot = ::CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+	if (snapshot == INVALID_HANDLE_VALUE){
+		return pids;
+	}
+
+	PROCESSENTRY32W entry;
+	entry.dwSize = sizeof(entry);
+	if (::Process32FirstW(snapshot, &entry)){
+		do{
+			pids << static_cast<qint64>(entry.th32ProcessID);
+		} while (::Process32NextW(snapshot, &entry));
+	}
+
+	::CloseHandle(snapshot);
+#elif defined(Q_OS_MACOS)
+	const int count = ::proc_listallpids(nullptr, 0);
+	if (count <= 0){
+		return pids;
+	}
+
+	// Room for the processes started meanwhile.
+	QVector<pid_t> buffer(count + 64);
+	const int listed = ::proc_listallpids(buffer.data(), int(buffer.size() * sizeof(pid_t)));
+	for (int index = 0; index < listed && index < buffer.size(); ++index){
+		pids << static_cast<qint64>(buffer[index]);
+	}
+#else
+	const QStringList entries = QDir(QStringLiteral("/proc")).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+	pids.reserve(entries.size());
+	for (const QString& entry : entries){
+		bool isNumber = false;
+		const qint64 pid = entry.toLongLong(&isNumber);
+		if (isNumber){
+			pids << pid;
+		}
+	}
+#endif
+
+	return pids;
+}
+
+
 bool CProcessHostComp::QueryProcessImagePath(qint64 pid, QString& imagePath, QString& errorMessage)
 {
 	imagePath.clear();
@@ -642,6 +745,16 @@ bool CProcessHostComp::QueryProcessImagePath(qint64 pid, QString& imagePath, QSt
 		return false;
 	}
 	imagePath = QString::fromWCharArray(buffer, static_cast<int>(size));
+	return true;
+#elif defined(Q_OS_MACOS)
+	// macOS has no /proc.
+	char buffer[PROC_PIDPATHINFO_MAXSIZE];
+	const int length = ::proc_pidpath(static_cast<int>(pid), buffer, sizeof(buffer));
+	if (length <= 0){
+		errorMessage = QStringLiteral("proc_pidpath failed for pid %1").arg(pid);
+		return false;
+	}
+	imagePath = QString::fromUtf8(buffer, length);
 	return true;
 #else
 	const QString link = QStringLiteral("/proc/%1/exe").arg(pid);

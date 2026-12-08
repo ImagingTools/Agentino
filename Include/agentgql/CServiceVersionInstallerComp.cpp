@@ -507,6 +507,17 @@ void CServiceVersionInstallerComp::StopService()
 	ReportStage(s_stageStop);
 
 	const QByteArray& serviceId = m_currentUpdate.serviceId;
+
+	// A service started outside the agent is not known to its supervisor: it is taken over to be stopped, otherwise
+	// the install scripts would replace the files of the running process (and rename the files in use to *.old).
+	m_currentUpdate.wasRunning = false;
+	if (IsServiceStopped(serviceId)){
+		bool isAdopted = false;
+		if (!TakeOverExternalProcess(isAdopted)){
+			return;
+		}
+	}
+
 	m_currentUpdate.wasRunning = !IsServiceStopped(serviceId);
 	if (m_currentUpdate.wasRunning){
 		if (!m_serviceControllerCompPtr->StopService(serviceId) && !IsServiceStopped(serviceId)){
@@ -525,12 +536,31 @@ void CServiceVersionInstallerComp::StopService()
 
 void CServiceVersionInstallerComp::CheckServiceStopped()
 {
-	if (IsServiceStopped(m_currentUpdate.serviceId)){
-		m_currentUpdate.installIndex = 0;
+	const QByteArray& serviceId = m_currentUpdate.serviceId;
 
-		InstallNextArchive();
+	if (IsServiceStopped(serviceId)){
+		// One more process of the executable of the service (started outside the agent, or left by its start script)
+		// is stopped as well: the files are replaced when no process of them runs.
+		bool isAdopted = false;
+		if (!TakeOverExternalProcess(isAdopted)){
+			return;
+		}
 
-		return;
+		if (!isAdopted){
+			m_currentUpdate.installIndex = 0;
+
+			InstallNextArchive();
+
+			return;
+		}
+
+		m_currentUpdate.wasRunning = true;
+
+		if (!m_serviceControllerCompPtr->StopService(serviceId) && !IsServiceStopped(serviceId)){
+			FailUpdate(QStringLiteral("Unable to stop the service"), true);
+
+			return;
+		}
 	}
 
 	if (m_currentUpdate.stopDeadline.hasExpired()){
@@ -540,6 +570,29 @@ void CServiceVersionInstallerComp::CheckServiceStopped()
 	}
 
 	QTimer::singleShot(s_stopCheckInterval, this, [this](){ CheckServiceStopped(); });
+}
+
+
+bool CServiceVersionInstallerComp::TakeOverExternalProcess(bool& isAdopted)
+{
+	isAdopted = false;
+
+	QString errorMessage;
+	if (!m_serviceControllerCompPtr->AdoptExternalProcess(m_currentUpdate.serviceId, isAdopted, errorMessage)){
+		FailUpdate(QStringLiteral("The service runs outside Agentino and cannot be stopped: %1").arg(errorMessage), m_currentUpdate.wasRunning);
+
+		return false;
+	}
+
+	if (isAdopted){
+		SendWarningMessage(
+					0,
+					QStringLiteral("The service '%1' runs outside Agentino: it is stopped for the update and started by Agentino after it")
+								.arg(m_currentUpdate.serviceName),
+					"CServiceVersionInstallerComp");
+	}
+
+	return true;
 }
 
 

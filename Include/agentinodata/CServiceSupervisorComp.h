@@ -65,6 +65,7 @@ public:
 	virtual IServiceStatusInfo::ServiceStatus GetServiceStatus(const QByteArray& serviceId) const override;
 	virtual bool StartService(const QByteArray& serviceId) override;
 	virtual bool StopService(const QByteArray& serviceId) override;
+	virtual bool AdoptExternalProcess(const QByteArray& serviceId, bool& isAdopted, QString& errorMessage) override;
 
 protected:
 	// reimplemented (icomp::CComponentBase)

@@ -223,6 +223,119 @@ bool CServiceSupervisorComp::StopService(const QByteArray& serviceId)
 }
 
 
+bool CServiceSupervisorComp::AdoptExternalProcess(const QByteArray& serviceId, bool& isAdopted, QString& errorMessage)
+{
+	if (QThread::currentThread() != thread()){
+		bool ok = false;
+		bool localAdopted = false;
+		QString localError;
+		const bool invoked = QMetaObject::invokeMethod(
+					this,
+					[this, serviceId, &ok, &localAdopted, &localError]() {
+						ok = AdoptExternalProcess(serviceId, localAdopted, localError);
+					},
+					Qt::BlockingQueuedConnection);
+		isAdopted = localAdopted;
+		errorMessage = invoked ? localError : QStringLiteral("Unable to invoke AdoptExternalProcess on the thread of the supervisor");
+
+		return invoked && ok;
+	}
+
+	isAdopted = false;
+
+	if (!m_processHostCompPtr.IsValid() || !m_serviceCollectionCompPtr.IsValid()){
+		errorMessage = QStringLiteral("Supervisor dependencies not configured");
+
+		return false;
+	}
+
+	// The process of the service is supervised already.
+	if (m_processHostCompPtr->IsRunning(serviceId)){
+		return true;
+	}
+
+	imtbase::IObjectCollection::DataPtr dataPtr;
+	if (!m_serviceCollectionCompPtr->GetObjectData(serviceId, dataPtr)){
+		errorMessage = QStringLiteral("Service not found");
+
+		return false;
+	}
+
+	IServiceInfo* infoPtr = dynamic_cast<IServiceInfo*>(dataPtr.GetPtr());
+	if (infoPtr == nullptr){
+		errorMessage = QStringLiteral("Invalid service descriptor");
+
+		return false;
+	}
+
+	const QString executable = QString::fromUtf8(infoPtr->GetServicePath());
+	if (executable.isEmpty()){
+		return true;
+	}
+
+	// The processes are taken over one by one: the next one when this one is stopped.
+	const QList<qint64> pids = m_processHostCompPtr->FindUntrackedProcesses(executable);
+	if (pids.isEmpty()){
+		return true;
+	}
+
+	const qint64 pid = pids.first();
+
+	IProcessHost::AdoptRequest adoptRequest;
+	adoptRequest.serviceId = serviceId;
+	adoptRequest.pid = pid;
+	adoptRequest.expectedProgram = executable;
+	if (!m_processHostCompPtr->TryAdopt(adoptRequest, errorMessage)){
+		// The process has ended meanwhile.
+		if (!m_processHostCompPtr->FindUntrackedProcesses(executable).contains(pid)){
+			errorMessage.clear();
+
+			return true;
+		}
+
+		errorMessage = QStringLiteral("Unable to take over the process %1 of the service started outside the agent: %2").arg(pid).arg(errorMessage);
+
+		return false;
+	}
+
+	CancelTimer(m_restartTimers, serviceId);
+
+	QString program;
+	IProcessHost::SpawnRequest spawnRequest;
+	QString unused;
+	if (BuildSpawnRequest(serviceId, spawnRequest, unused)){
+		program = spawnRequest.program;
+	}
+
+	PersistPid(serviceId, pid, program, executable);
+
+	SendWarningMessage(
+				0,
+				QStringLiteral("Service '%1' runs outside the agent (PID %2): the agent supervises it now")
+						.arg(GetServiceDisplayName(serviceId))
+						.arg(pid),
+				QStringLiteral("ProcessHost"));
+
+	if (!AlignRunning(serviceId, errorMessage)){
+		if (errorMessage.isEmpty()){
+			errorMessage = QStringLiteral("Unable to mark the service as running");
+		}
+
+		errorMessage = QStringLiteral("Unable to take over the process %1 of the service started outside the agent: %2").arg(pid).arg(errorMessage);
+
+		// The process is not supervised then: it is left as it is.
+		m_processHostCompPtr->Release(serviceId);
+		ClearPersistedPid(serviceId);
+
+		return false;
+	}
+
+	isAdopted = true;
+
+	return true;
+}
+
+
 // protected methods
 
 void CServiceSupervisorComp::OnComponentCreated()
