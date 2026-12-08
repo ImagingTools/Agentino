@@ -247,14 +247,16 @@ The main window consists of:
     version's type it runs: it downloads the archives by these URLs over
     HTTP into a temporary folder (`agentino-update-XXXXXX` in the temporary
     folder of the system; if the server knows itself as `localhost`, the
-    agent takes the server address from its own connection settings), stops
-    the service (a process of the service executable started outside
-    Agentino is taken over by the agent and stopped as well, and the agent
-    starts the service itself after the update), unpacks every archive
-    there, finds its install script —
+    agent takes the server address from its own connection settings),
+    unpacks every archive there and finds its install script —
     `Install.bat` on Windows, `Install.sh` on Linux (the one nearest to the
-    root of the archive) — and runs it with the folder of the service
-    executable (**Path** on the *Information* tab of the service) as its
+    root of the archive). The service keeps running meanwhile: a broken
+    archive or one without a script fails the update without stopping the
+    service. Then the agent stops the service (a process of the service
+    executable started outside Agentino is taken over by the agent and
+    stopped as well, and the agent starts the service itself after the
+    update) and runs the install script of every archive with the folder of
+    the service executable (**Path** on the *Information* tab of the service) as its
     argument. Before the script runs, the agent stops every process using
     the files of the service being replaced (and their `<name>.old` left by
     an earlier update): a service of the agent is stopped as a service and
@@ -281,12 +283,12 @@ The main window consists of:
     *Installation: &lt;service&gt; &lt;version&gt;*, which opens as soon as the
     installation has started: the list of the agents (an agent with several
     services of the type has a row for each of them), each with the stages
-    of the installation in their order — *Downloading*, *Stopping the
-    service*, *Unpacking the archive*, *Copying the files* (the install
-    script), *Starting the service*. A finished stage is marked with a
+    of the installation in their order — *Downloading*, *Unpacking the
+    archive*, *Stopping the service*, *Copying the files* (the install
+    scripts), *Starting the service*. A finished stage is marked with a
     success icon, the running one with a spinner, the stage the
     installation failed at with an error icon and the reason below
-    (*Unpacking* and *Copying* repeat for every archive). Until the agent
+    (*Unpacking* and *Copying* cover all archives of the version). Until the agent
     reports the first stage (e.g. it is updating another service first) the
     row says *Waiting for the agent*. When the agent has installed the
     version, a success icon appears next to it (an error icon if it

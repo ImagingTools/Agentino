@@ -66,8 +66,8 @@ static const int s_maxDownloadRedirects = 5;
 
 // Stages of an update reported to the server (ServiceVersionInstallation.stage of Updates.sdl), in this order.
 static const QString s_stageDownload = QStringLiteral("Download");
-static const QString s_stageStop = QStringLiteral("Stop");
 static const QString s_stageUnpack = QStringLiteral("Unpack");
+static const QString s_stageStop = QStringLiteral("Stop");
 static const QString s_stageCopy = QStringLiteral("Copy");
 static const QString s_stageStart = QStringLiteral("Start");
 
@@ -248,7 +248,7 @@ void CServiceVersionInstallerComp::DownloadNextArchive()
 {
 	// 1. Download the archives into the temporary folder, one after another.
 	if (m_currentUpdate.downloadIndex >= m_currentUpdate.archives.count()){
-		StopService();
+		UnpackArchives();
 
 		return;
 	}
@@ -506,7 +506,7 @@ bool CServiceVersionInstallerComp::IsSameOrigin(const QUrl& url1, const QUrl& ur
 
 void CServiceVersionInstallerComp::StopService()
 {
-	// 2. Stop the service.
+	// 3. Stop the service: the archives are ready to be installed, the service is stopped for the copying only.
 	ReportStage(s_stageStop);
 
 	const QByteArray& serviceId = m_currentUpdate.serviceId;
@@ -550,6 +550,9 @@ void CServiceVersionInstallerComp::CheckServiceStopped()
 		}
 
 		if (!isAdopted){
+			// 4. The install scripts copy the content of the archives into the folder of the service.
+			ReportStage(s_stageCopy);
+
 			m_currentUpdate.installIndex = 0;
 
 			InstallNextArchive();
@@ -599,40 +602,45 @@ bool CServiceVersionInstallerComp::TakeOverExternalProcess(bool& isAdopted)
 }
 
 
-void CServiceVersionInstallerComp::InstallNextArchive()
+void CServiceVersionInstallerComp::UnpackArchives()
 {
-	if (m_currentUpdate.installIndex >= m_currentUpdate.archivePaths.count()){
-		CompleteInstallation();
-
-		return;
-	}
-
-	// 3. Unpack the archive in the temporary folder. The unpacking blocks the thread: it begins when the
-	// server knows the stage, so the page of the server shows it while the archive is unpacked.
+	// 2. Unpack the archives in the temporary folder while the service still runs: a broken archive or one without
+	// an install script fails the update before the service is stopped. The unpacking blocks the thread: it begins
+	// when the server knows the stage, so the page of the server shows it while the archives are unpacked.
 	ReportStage(s_stageUnpack);
 
-	RunAfterReports([this](){ UnpackArchive(); });
+	m_currentUpdate.scriptPaths.clear();
+
+	RunAfterReports([this](){ UnpackNextArchive(); });
 }
 
 
-void CServiceVersionInstallerComp::UnpackArchive()
+void CServiceVersionInstallerComp::UnpackNextArchive()
 {
-	if (!m_isUpdateRunning || m_currentUpdate.installIndex >= m_currentUpdate.archivePaths.count()){
+	if (!m_isUpdateRunning){
 		return;
 	}
 
-	const QString archivePath = m_currentUpdate.archivePaths[m_currentUpdate.installIndex];
-	const QString unpackFolder = QDir(m_currentUpdate.workFolder).filePath(s_unpackFolderPrefix + QString::number(m_currentUpdate.installIndex + 1));
+	// The archive being unpacked: the one after those unpacked so far.
+	const int archiveIndex = int(m_currentUpdate.scriptPaths.count());
+	if (archiveIndex >= m_currentUpdate.archivePaths.count()){
+		StopService();
+
+		return;
+	}
+
+	const QString archivePath = m_currentUpdate.archivePaths[archiveIndex];
+	const QString unpackFolder = QDir(m_currentUpdate.workFolder).filePath(s_unpackFolderPrefix + QString::number(archiveIndex + 1));
 
 	QDir(unpackFolder).removeRecursively();
 	if (!QDir().mkpath(unpackFolder)){
-		FailUpdate(QStringLiteral("Unable to create the folder '%1'").arg(QDir::toNativeSeparators(unpackFolder)), m_currentUpdate.wasRunning);
+		FailUpdate(QStringLiteral("Unable to create the folder '%1'").arg(QDir::toNativeSeparators(unpackFolder)), false);
 
 		return;
 	}
 
 	if (!m_fileCompressionCompPtr->DecompressFolder(archivePath, unpackFolder)){
-		FailUpdate(QStringLiteral("Unable to unpack the archive '%1'").arg(QDir::toNativeSeparators(archivePath)), m_currentUpdate.wasRunning);
+		FailUpdate(QStringLiteral("Unable to unpack the archive '%1'").arg(QDir::toNativeSeparators(archivePath)), false);
 
 		return;
 	}
@@ -641,22 +649,47 @@ void CServiceVersionInstallerComp::UnpackArchive()
 	const QString scriptPath = FindInstallScript(unpackFolder);
 	if (scriptPath.isEmpty()){
 		FailUpdate(QStringLiteral("The archive '%1' has no install script '%2'")
-					.arg(QFileInfo(archivePath).fileName(), GetInstallScriptName()), m_currentUpdate.wasRunning);
+					.arg(QFileInfo(archivePath).fileName(), GetInstallScriptName()), false);
 
 		return;
 	}
 
+	m_currentUpdate.scriptPaths << scriptPath;
+
+	SendInfoMessage(
+				0,
+				QStringLiteral("The archive '%1' was unpacked into '%2'")
+							.arg(QFileInfo(archivePath).fileName(), QDir::toNativeSeparators(unpackFolder)),
+				"CServiceVersionInstallerComp");
+
+	// The next archive is unpacked in the next turn of the event loop: the thread is not blocked by all of them at once.
+	QTimer::singleShot(0, this, [this](){ UnpackNextArchive(); });
+}
+
+
+void CServiceVersionInstallerComp::InstallNextArchive()
+{
+	if (!m_isUpdateRunning){
+		return;
+	}
+
+	if (m_currentUpdate.installIndex >= m_currentUpdate.scriptPaths.count()){
+		CompleteInstallation();
+
+		return;
+	}
+
+	const QString scriptPath = m_currentUpdate.scriptPaths[m_currentUpdate.installIndex];
+
 	SendInfoMessage(
 				0,
 				QStringLiteral("The install script '%1' of the archive '%2' installs the version '%3' into '%4'")
-							.arg(QDir::toNativeSeparators(scriptPath), QFileInfo(archivePath).fileName(), m_currentUpdate.version,
-								 QDir::toNativeSeparators(m_currentUpdate.serviceFolder)),
+							.arg(QDir::toNativeSeparators(scriptPath), QFileInfo(m_currentUpdate.archivePaths[m_currentUpdate.installIndex]).fileName(),
+								 m_currentUpdate.version, QDir::toNativeSeparators(m_currentUpdate.serviceFolder)),
 				"CServiceVersionInstallerComp");
 
-	// 4. The install script copies the content of the archive into the folder of the service. The processes using
+	// The install script copies the content of the archive into the folder of the service. The processes using
 	// the files it replaces are stopped first: a file in use is not replaced.
-	ReportStage(s_stageCopy);
-
 	m_currentUpdate.scriptPath = scriptPath;
 	m_currentUpdate.replacedFiles = GetReplacedFiles(QFileInfo(scriptPath).absolutePath());
 
@@ -1295,6 +1328,7 @@ void CServiceVersionInstallerComp::RemoveWorkFolder()
 	const QString workFolder = m_currentUpdate.workFolder;
 	m_currentUpdate.workFolder.clear();
 	m_currentUpdate.archivePaths.clear();
+	m_currentUpdate.scriptPaths.clear();
 
 	if (workFolder.isEmpty() || !QFileInfo(workFolder).isDir()){
 		return;

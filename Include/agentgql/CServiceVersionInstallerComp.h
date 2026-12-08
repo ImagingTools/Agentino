@@ -50,14 +50,16 @@ namespace agentgql
 	   system) and downloads the archives into it over HTTP (GET with the header "clientid" of the agent:
 	   the server gives them to the approved agents only), one after another; an archive is written as
 	   "<name>.part" until it is complete;
-	2. stops the service and waits until its process has ended. A process of the executable of the service the
+	2. unpacks every archive in the temporary folder ("archive-<n>") and finds the install script in it -
+	   Install.bat on Windows, Install.sh on the other systems, the one nearest to the root of the archive.
+	   The service still runs: a broken archive or one without an install script fails the update before the
+	   service is stopped, and the service is stopped for the copying of the files only;
+	3. stops the service and waits until its process has ended. A process of the executable of the service the
 	   agent does not supervise (the service was started outside Agentino, or its start script left it) is taken
 	   over and stopped as well (IServiceController::AdoptExternalProcess): the files of the service are replaced
 	   when no process of them runs. Such a service counts as running: Agentino starts it after the update;
-	3. for every archive: unpacks it in the temporary folder ("archive-<n>"), finds the install script in
-	   it - Install.bat on Windows, Install.sh on the other systems, the one nearest to the root of the
-	   archive - and runs it with the folder of the executable of the service (the path of the service,
-	   IServiceInfo::GetServicePath) as its argument:
+	4. for every archive: runs its install script with the folder of the executable of the service (the path of
+	   the service, IServiceInfo::GetServicePath) as its argument:
 	       cmd.exe /d /s /c ""<folder of the script>\Install.bat" "<folder of the service>""
 	       /bin/sh "<folder of the script>/Install.sh" "<folder of the service>"
 	   The working folder of the script is the folder of the service. The script copies the content of
@@ -71,18 +73,18 @@ namespace agentgql
 	   "<file>.old" by the script and replaced, the agent uses the new one after its restart (a warning in the
 	   log). After the script, a file renamed to "<file>.old" that another process still uses was not replaced:
 	   the update fails with the list of such files;
-	4. starts the service (and the services stopped because they used the replaced files);
-	5. removes the temporary folder (what the scripts have left of it) and sets the version of the service
+	5. starts the service (and the services stopped because they used the replaced files);
+	6. removes the temporary folder (what the scripts have left of it) and sets the version of the service
 	   (IServiceInfo::GetServiceVersion), so the server counts the installation of the version.
 	Examples of the scripts: Docs/ServiceUpdateScripts.
-	The stages of the update - "Download" (1), "Stop" (2), "Unpack" and "Copy" (3, the unpacking and the
-	install script of every archive), "Start" (4) - are reported to the server when they begin
+	The stages of the update - "Download" (1), "Unpack" (2), "Stop" (3), "Copy" (4, the install scripts of the
+	archives), "Start" (5) - are reported to the server when they begin, each one once
 	(ReportServiceVersionInstallationStage of Updates.sdl), the result is reported to the log of the agent and
 	to the server (ReportServiceVersionInstallation); both are sent over the WebSocket client of the agent with
 	the ID of the installation the server sent, one after another: the installation tab of the server shows the
 	progress of the installation with them. A failed update (no script in
 	an archive, the script failed or did not end within InstallScriptTimeout) removes the temporary folder
-	and starts the service again if it was running; the files the script has copied so far stay.
+	and starts the service again if it was stopped by the update; the files the script has copied so far stay.
 
 	A URL without a host (path only) is resolved against the HTTP address of the server the agent is
 	connected to (ServerConnection); a URL whose host is a loopback or unspecified address (the server
@@ -157,9 +159,11 @@ private:
 		QString workFolder;
 		// The archives downloaded so far (in the temporary folder)
 		QStringList archivePaths;
+		// The install scripts of the archives unpacked so far (in the order of archivePaths)
+		QStringList scriptPaths;
 		// The archive being downloaded (index in archives)
 		int downloadIndex = 0;
-		// The archive being installed (index in archivePaths)
+		// The archive being installed (index in scriptPaths)
 		int installIndex = 0;
 		// The service was running before the update
 		bool wasRunning = false;
@@ -189,7 +193,7 @@ private:
 	void StartNextUpdate();
 
 	/**
-		Download the next archive of the current update; when all of them are downloaded, stop the service.
+		Download the next archive of the current update; when all of them are downloaded, unpack them.
 	*/
 	void DownloadNextArchive();
 
@@ -221,6 +225,17 @@ private:
 	void OnDownloadFinished();
 
 	/**
+		Unpack the downloaded archives (UnpackNextArchive) when the server knows the stage "Unpack".
+	*/
+	void UnpackArchives();
+
+	/**
+		Unpack the next downloaded archive in the temporary folder and find its install script; when all archives
+		are unpacked, stop the service. The service still runs: a failure does not restart it.
+	*/
+	void UnpackNextArchive();
+
+	/**
 		Stop the service, then wait for it to stop.
 	*/
 	void StopService();
@@ -239,15 +254,10 @@ private:
 	void CheckServiceStopped();
 
 	/**
-		Install the next archive (UnpackArchive); when all archives are installed, start the service
-		(CompleteInstallation).
+		Install the next unpacked archive: stop the processes using the files it replaces and run its install
+		script; when all archives are installed, start the service (CompleteInstallation).
 	*/
 	void InstallNextArchive();
-
-	/**
-		Unpack the archive being installed in the temporary folder and run its install script.
-	*/
-	void UnpackArchive();
 
 	/**
 		Collect the output of the running install script.
@@ -292,7 +302,7 @@ private:
 
 	/**
 		Report the stage the current update begins to the server (ReportServiceVersionInstallationStage):
-		"Download", "Stop", "Unpack", "Copy" or "Start".
+		"Download", "Unpack", "Stop", "Copy" or "Start".
 	*/
 	void ReportStage(const QString& stage);
 
