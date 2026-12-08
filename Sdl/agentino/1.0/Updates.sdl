@@ -117,7 +117,8 @@ input SetServiceVersionFolderInput {
 
 # New versions of a service type for an operating system family: the folders that have appeared in the
 # folder of its versions ("Set service folder") since the server last looked into it. The server looks into
-# the folders periodically (every 5 minutes by default); the folders found in a folder that is looked into
+# the folders when they change (the version repository tells it by its subscription OnFileSystemChanged, a folder
+# on the disk of the server is watched), not periodically; the folders found in a folder that is looked into
 # for the first time (e.g. just set) are not new.
 type ServiceVersionUpdate {
 	serviceTypeId: ID!

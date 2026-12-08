@@ -28,6 +28,7 @@
 #include <agentinogql/CServiceCollectionSubscriberControllerComp.h>
 #include <agentinogql/CMirroredServiceCollectionControllerComp.h>
 #include <agentinogql/CServiceStatusCollectionSubscriberControllerComp.h>
+#include <agentinogql/CModelChangePublisherComp.h>
 #include <agentinogql/CAgentsSubscriberProxyControllerComp.h>
 #include <agentinogql/CTerminalOutputSubscriberProxyComp.h>
 #include <agentinogql/CAgentinoGqlRemoteRepresentationControllerComp.h>
@@ -50,7 +51,7 @@ typedef agentinogql::CFileSystemControllerProxyComp FileSystemControllerProxy;
 typedef agentinogql::CSecretParamRepresentationControllerComp SecretParamRepresentationController;
 typedef agentinogql::CVersionRepositorySettingsControllerComp VersionRepositorySettingsController;
 typedef agentinogql::CSynchronizedTextParamComp SynchronizedTextParam;
-typedef agentinogql::CSynchronizedServerConnectionComp SynchronizedServerConnection;
+typedef icomp::TModelCompWrap<agentinogql::CSynchronizedServerConnectionComp> SynchronizedServerConnection;
 typedef agentinogql::CServiceVersionFileSystemComp ServiceVersionFileSystem;
 typedef agentinogql::CVersionRepositoryFileSystemComp VersionRepositoryFileSystem;
 typedef agentinogql::CAgentCollectionControllerComp AgentCollectionController;
@@ -62,6 +63,7 @@ typedef agentinogql::CServiceVersionCollectionControllerComp ServiceVersionColle
 typedef agentinogql::CServiceCollectionSubscriberControllerComp ServiceCollectionSubscriberController;
 typedef agentinogql::CMirroredServiceCollectionControllerComp MirroredServiceCollectionController;
 typedef agentinogql::CServiceStatusCollectionSubscriberControllerComp ServiceStatusCollectionSubscriberController;
+typedef agentinogql::CModelChangePublisherComp ModelChangePublisher;
 typedef agentinogql::CAgentsSubscriberProxyControllerComp AgentsSubscriberProxyController;
 typedef agentinogql::CTerminalOutputSubscriberProxyComp TerminalOutputSubscriberProxy;
 typedef agentinogql::CAgentinoGqlRemoteRepresentationControllerComp AgentinoGqlRemoteRepresentationController;

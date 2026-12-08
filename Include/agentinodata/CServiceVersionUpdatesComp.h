@@ -19,6 +19,7 @@
 #include <iser/CArchiveTag.h>
 
 // ImtCore includes
+#include <imtfile/IFileSystemChangeNotifier.h>
 #include <imtfile/IFileSystemStructureProvider.h>
 
 // Agentino includes
@@ -26,6 +27,7 @@
 #include <agentinodata/IServiceVersionUpdates.h>
 
 
+class QFileSystemWatcher;
 class QTimer;
 
 
@@ -35,8 +37,13 @@ namespace agentinodata
 
 /**
 	New versions of the services (see IServiceVersionUpdates): the folders of the versions
-	(ServiceVersionFolders) are looked into every CheckInterval seconds and once a folder of the versions
-	is changed. The folders of the versions known at the last look, and the new versions not seen yet,
+	(ServiceVersionFolders) are looked into when their contents change and once a folder of the versions is set or
+	changed; they are not polled. The changes of a folder on the disk of this server are watched on the disk
+	(QFileSystemWatcher), those of a folder of the version repository come from the repository by its subscription
+	OnFileSystemChanged ('ServiceVersionChangeNotifier'); the subscription reports a change also after each reconnection,
+	so the versions added meanwhile are found as well. Only a folder that could not be read or watched is looked into
+	again after RetryInterval seconds, until it is read and watched.
+	The folders of the versions known at the last look, and the new versions not seen yet,
 	are serializable: a FileAutoPersistence keeps them between the starts of the server, so the versions
 	added while the server was stopped are new as well.
 
@@ -51,7 +58,8 @@ class CServiceVersionUpdatesComp:
 			public ilog::CLoggerComponentBase,
 			public imod::CSingleModelObserverBase,
 			virtual public IServiceVersionUpdates,
-			virtual public iser::ISerializable
+			virtual public iser::ISerializable,
+			virtual public imtfile::IFileSystemChangeListener
 {
 	Q_OBJECT
 public:
@@ -64,7 +72,8 @@ public:
 		I_ASSIGN(m_serviceVersionFoldersCompPtr, "ServiceVersionFolders", "Folders of the versions of the services looked into for new versions", true, "ServiceVersionFolders");
 		I_ASSIGN_TO(m_serviceVersionFoldersModelCompPtr, m_serviceVersionFoldersCompPtr, false);
 		I_ASSIGN(m_serviceVersionFileSystemCompPtr, "ServiceVersionFileSystem", "File system the folders of the versions not on the disk of this server are read in (the version repository)", false, "ServiceVersionFileSystem");
-		I_ASSIGN(m_checkIntervalAttrPtr, "CheckInterval", "Time in seconds between two looks into the folders of the versions for new versions", false, 300);
+		I_ASSIGN(m_serviceVersionChangeNotifierCompPtr, "ServiceVersionChangeNotifier", "Changes of the folders of the versions not on the disk of this server (the subscription OnFileSystemChanged of the version repository)", false, "ServiceVersionChangeNotifier");
+		I_ASSIGN(m_retryIntervalAttrPtr, "RetryInterval", "Time in seconds after which a folder of the versions that could not be read or watched is looked into again", false, 300);
 	I_END_COMPONENT;
 
 	CServiceVersionUpdatesComp();
@@ -80,6 +89,9 @@ public:
 	// reimplemented (istd::IChangeable)
 	virtual int GetSupportedOperations() const override;
 	virtual bool ResetData(CompatibilityMode mode = CM_WITHOUT_REFS) override;
+
+	// reimplemented (imtfile::IFileSystemChangeListener)
+	virtual void OnFileSystemChanged(const QByteArray& watchId, const QString& path) override;
 
 protected:
 	// reimplemented (icomp::CComponentBase)
@@ -117,12 +129,20 @@ private:
 	struct FolderContents
 	{
 		QString path;
+		// The folder is on the disk of this server (otherwise in the version repository)
+		bool isLocal = false;
 		// The folder could be read (it may be a network share that is not reachable at the moment)
 		bool isRead = false;
 		QStringList versions;
 	};
 
 	typedef QMap<FolderKey, FolderContents> FolderContentsMap;
+
+	/**
+		Watch the folders that were looked into, and only them; a folder that could not be read or watched is looked
+		into again after the retry interval. Called on the thread of the component (the watcher of the disk lives there).
+	*/
+	void UpdateWatches(const FolderContentsMap& contents);
 
 	/**
 		Look into the folders of the versions on the thread of the looks (from any thread); a look asked for while
@@ -174,10 +194,16 @@ private:
 	I_REF(IServiceVersionFolders, m_serviceVersionFoldersCompPtr);
 	I_REF(imod::IModel, m_serviceVersionFoldersModelCompPtr);
 	I_REF(imtfile::IFileSystemStructureProvider, m_serviceVersionFileSystemCompPtr);
-	I_ATTR(int, m_checkIntervalAttrPtr);
+	I_REF(imtfile::IFileSystemChangeNotifier, m_serviceVersionChangeNotifierCompPtr);
+	I_ATTR(int, m_retryIntervalAttrPtr);
 
-	// Created on the main thread: it asks for the looks into the folders.
-	QTimer* m_checkTimerPtr;
+	// Created on the main thread: the watcher of the folders on the disk of this server, and the timer of the next look
+	// while a folder could not be read or watched.
+	QFileSystemWatcher* m_folderWatcherPtr;
+	QTimer* m_retryTimerPtr;
+	// The watches of the folders of the version repository: the watch ID by the path of the folder
+	QMutex m_watchMutex;
+	QMap<QString, QByteArray> m_remoteWatches;
 	// The thread of the looks into the folders (one thread, kept alive)
 	QThreadPool m_checkPool;
 	// Set while a look waits for its turn

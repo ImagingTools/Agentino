@@ -621,11 +621,14 @@
         <Element Id="ServiceVersionUpdates" PackageId="AgentinoDataPck" ComponentId="ServiceVersionUpdates">
             <Data IsEnabled="true" Flags="0">
                 <AttributeInfoMap>
-                    <AttributeInfo Id="CheckInterval" Type="Integer" ExportId="">
-                        <Data IsEnabled="true" Value="300"/>
-                    </AttributeInfo>
                     <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                         <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RetryInterval" Type="Integer" ExportId="">
+                        <Data IsEnabled="true" Value="300"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionChangeNotifier" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionFileSystem/FileSystem"/>
                     </AttributeInfo>
                     <AttributeInfo Id="ServiceVersionFileSystem" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ServiceVersionFileSystem/FileSystem"/>
@@ -746,6 +749,9 @@
                     </AttributeInfo>
                     <AttributeInfo Id="ServiceStatusRepository" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="Repositories/ServiceStatusCollection"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionUpdates" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionUpdates"/>
                     </AttributeInfo>
                     <AttributeInfo Id="ServiceVersionInstallationTracker" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ServiceVersionInstallationTracker"/>
@@ -892,6 +898,7 @@
                                 <Value>Subscribers/AgentStatusCollectionSubscriber</Value>
                                 <Value>Subscribers/AgentsSubscriberController</Value>
                                 <Value>Subscribers/TopologySubscriber</Value>
+                                <Value>Subscribers/ServiceVersionUpdatesSubscriber</Value>
                                 <Value>ServiceStatusSubscriberController</Value>
                                 <Value>Subscribers/LogSubscriberProxyController</Value>
                                 <Value>Subscribers/TerminalOutputSubscriberProxy</Value>
@@ -1208,6 +1215,31 @@
                             </AttributeInfoMap>
                         </Data>
                     </Element>
+                    <Element Id="ServiceVersionUpdatesSubscriber" PackageId="AgentinoGqlPck" ComponentId="ModelChangePublisher">
+                        <Data IsEnabled="true" Flags="0">
+                            <AttributeInfoMap>
+                                <AttributeInfo Id="CommandIds" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>OnServiceVersionUpdatesChanged</Value>
+                                        </Values>
+                                    </Data>
+                                </AttributeInfo>
+                                <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="Model" Type="Reference" ExportId="ServiceVersionUpdates">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="RequestManager" Type="Reference" ExportId="RequestManager">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="TracingConfiguration" Type="Reference" ExportId="TracingConfiguration">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                            </AttributeInfoMap>
+                        </Data>
+                    </Element>
                     <Element Id="TerminalOutputSubscriberProxy" PackageId="AgentinoGqlPck" ComponentId="TerminalOutputSubscriberProxy">
                         <Data IsEnabled="true" Flags="0">
                             <AttributeInfoMap>
@@ -1316,6 +1348,7 @@
                     <Component ExportedId="RolesSubscriberController" ComponentId="RolesSubscriberController"/>
                     <Component ExportedId="ServiceCollectionSubscriberController" ComponentId="ServiceCollectionSubscriberController"/>
                     <Component ExportedId="ServiceStatusCollectionSubscriberController" ComponentId="ServiceStatusCollectionSubscriberController"/>
+                    <Component ExportedId="ServiceVersionUpdatesSubscriber" ComponentId="ServiceVersionUpdatesSubscriber"/>
                     <Component ExportedId="TerminalOutputSubscriberProxy" ComponentId="TerminalOutputSubscriberProxy"/>
                     <Component ExportedId="TopologySubscriber" ComponentId="TopologySubscriber"/>
                     <Component ExportedId="UserGroupsSubscriberController" ComponentId="UserGroupsSubscriberController"/>

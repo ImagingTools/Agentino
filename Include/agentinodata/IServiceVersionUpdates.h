@@ -17,7 +17,7 @@ namespace agentinodata
 /**
 	New versions of the services: the folders that have appeared in the folders of the versions
 	(IServiceVersionFolders, "Set service folder" of the versions page) since they were last looked into.
-	The folders are looked into periodically. The folders found in a folder of the versions when it is
+	The folders are looked into when they change (see CServiceVersionUpdatesComp). The folders found in a folder of the versions when it is
 	looked into for the first time (e.g. the folder was just set) are not new.
 
 	A new version is shown on the "Installations" page (the service, its operating system family and the
@@ -55,7 +55,7 @@ public:
 	virtual void SetUpdatesViewed(const QByteArray& serviceTypeId, const QString& operatingSystem) = 0;
 
 	/**
-		Look into the folders of the versions now (they are looked into periodically anyway).
+		Look into the folders of the versions now (they are looked into at each of their changes anyway).
 	*/
 	virtual void CheckUpdates() = 0;
 };

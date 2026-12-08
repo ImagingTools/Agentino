@@ -115,6 +115,11 @@ I_EXPORT_COMPONENT(
 			"Service Status Collection Subscriber Controller");
 
 I_EXPORT_COMPONENT(
+			ModelChangePublisher,
+			"Tells the subscribers that the observed model has changed (thread-safe, e.g. the new versions of the services)",
+			"Model Change Publisher Subscription Notifier");
+
+I_EXPORT_COMPONENT(
 			AgentsSubscriberProxyController,
 			"Agent subscriber proxy controller",
 			"Agent Subscriber Proxy Controller");

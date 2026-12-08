@@ -210,11 +210,17 @@ The main window consists of:
     is not possible); the name of the chosen folder becomes the version of
     the selected operating system family, its path and the date it was added
     are stored with it; a version that already exists for the family is not
-    added again. Every 5 minutes (attribute `CheckInterval` of the
-    component `ServiceVersionUpdates`) and right after a service folder is
-    set the server looks through the service folders: the folders that have
-    appeared there since the last check are new versions (the folders found
-    when a folder is checked for the first time are not new). The number of
+    added again. The server looks through the service folders right after a
+    service folder is set and whenever their contents change, without
+    polling: the version repository itself tells the server about a new
+    folder by its subscription `OnFileSystemChanged`, and the server watches
+    the folders on its own disk. Once the connection to the repository is
+    restored the folders are looked through again, so the versions added
+    meanwhile are found as well. A folder that cannot be read is checked
+    again every 5 minutes (attribute `RetryInterval` of the component
+    `ServiceVersionUpdates`) until it can. The folders that have appeared
+    since the last check are new versions (the folders found when a folder
+    is checked for the first time are not new). The number of
     new versions is shown in an accent mark on the **Installations** entry of
     the menu, on the operating system family in the panel of the page and on
     the name of the service in the table. The marks go away: on the service
@@ -222,8 +228,12 @@ The main window consists of:
     every family of the service); on the family — when every service of the
     family with new versions has been opened; on **Installations** — when
     every family with new versions has been viewed in this way. The marks
-    are common to all users of the server; the page asks the server for
-    them once a minute. In the folder choice of **Add** every folder not
+    are common to all users of the server. The server itself tells the
+    interface (subscription `OnServiceVersionUpdatesChanged`) when a new
+    version is found or the new versions of a service are viewed by any
+    user, and the marks are refreshed at once, without periodic requests;
+    after the connection to the server is restored the marks are asked for
+    again. In the folder choice of **Add** every folder not
     added as a version of the service for the family yet is marked as
     *New*, each time it is opened; **Show only new versions** in its
     toolbar lists only those folders. The **Size** column shows the total
