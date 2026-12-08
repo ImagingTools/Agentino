@@ -110,7 +110,9 @@ void CServiceSubscriberControllerComp::PublishStatusPayload(
 		return;
 	}
 
-	const QString status = StatusWireString(serviceStatus);
+	// While a version is installed on the service its status is UPDATING: the installer stops and starts it itself.
+	const bool isUpdating = m_installationTrackerCompPtr.IsValid() && m_installationTrackerCompPtr->IsServiceUpdating(QByteArray(), serviceId);
+	const QString status = isUpdating ? QStringLiteral("UPDATING") : StatusWireString(serviceStatus);
 	const QString data = QStringLiteral("{ \"serviceid\": \"%1\", \"serviceStatus\": \"%2\" }")
 							   .arg(QString::fromUtf8(serviceId), status);
 

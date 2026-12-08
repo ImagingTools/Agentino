@@ -141,6 +141,7 @@ enum ServiceStatus {
 	RUNNING
 	NOT_RUNNING
 	RUNNING_IMPOSSIBLE
+	UPDATING
 }
 
 type ServiceInput {

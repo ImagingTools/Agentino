@@ -17,6 +17,7 @@
 #include <agentinodata/CServiceCompositeInfoComp.h>
 #include <agentinodata/IServiceManager.h>
 #include <agentinodata/CTopologyView.h>
+#include <agentinogql/IServiceVersionInstallationTracker.h>
 #include <GeneratedFiles/agentinosdl/SDL/1.0/CPP/Topology_fwd.h>
 
 
@@ -35,6 +36,7 @@ public:
 		I_ASSIGN(m_topologyCollectionCompPtr, "TopologyCollection", "Topology collection", true, "TopologyCollection");
 		I_ASSIGN(m_serviceCompositeInfoCompPtr, "ServiceCompositeInfo", "Service composite info", true, "ServiceCompositeInfo");
 		I_ASSIGN(m_agentStatusCollectionCompPtr, "AgentStatusCollection", "Agent status collection used to mark services of offline agents", false, "AgentStatusCollection");
+		I_ASSIGN(m_installationTrackerCompPtr, "InstallationTracker", "Installations of the versions of the services: a service being updated has the status UPDATING", false, "InstallationTracker");
 	I_END_COMPONENT;
 	
 	// reimplemented (sdl::V1_0::agentino::CTopologyGqlHandlerCompBase)
@@ -184,6 +186,7 @@ protected:
 	I_REF(imtbase::IObjectCollection, m_topologyCollectionCompPtr);
 	I_REF(agentinodata::IServiceCompositeInfo, m_serviceCompositeInfoCompPtr);
 	I_REF(imtbase::IObjectCollection, m_agentStatusCollectionCompPtr);
+	I_REF(IServiceVersionInstallationTracker, m_installationTrackerCompPtr);
 };
 
 

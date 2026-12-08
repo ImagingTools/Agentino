@@ -191,6 +191,12 @@ sdl::V1_0::agentino::CTopology CTopologyControllerComp::OnGetTopology(
 						service.status = sdl::V1_0::agentino::ServiceStatus::UNDEFINED;
 						service.icon1 = "Icons/Alert";
 					}
+					else if (m_installationTrackerCompPtr.IsValid() && m_installationTrackerCompPtr->IsServiceUpdating(QByteArray(), serviceElementId)){
+						// A version is being installed: the installer stops and starts the service itself, the
+						// client does not allow to start, stop, rename or delete it meanwhile.
+						service.status = sdl::V1_0::agentino::ServiceStatus::UPDATING;
+						service.icon1 = "Icons/AutoUpdate";
+					}
 					else if (serviceStatus == agentinodata::IServiceStatusInfo::SS_RUNNING){
 						service.status = sdl::V1_0::agentino::ServiceStatus::RUNNING;
 						service.icon1 = "Icons/Running";

@@ -21,6 +21,7 @@
 #include <agentinodata/CServiceStatusInfo.h>
 #include <agentinogql/IEnrollmentController.h>
 #include <agentinogql/IServiceCollectionSynchronizer.h>
+#include <agentinogql/IServiceVersionInstallationTracker.h>
 #include <imtclientgql/CGqlRemoteRepresentationControllerCompBase.h>
 
 #include <GeneratedFiles/imtbasesdl/SDL/1.0/CPP/ImtBaseTypes_fwd.h>
@@ -47,6 +48,10 @@ namespace agentinogql
 
 	Mirror reconcile / Start / Stop use async only (no Wait on the WS path).
 	Other agent mutations still use sync \c SendModelRequest via \c ApiClient.
+
+	While a version is installed on a service (InstallationTracker) the installer stops and starts it
+	itself: the proxy refuses to start, stop, change (rename) or delete it and reports its status as
+	UPDATING.
 */
 class CServiceControllerProxyComp:
 			public QObject,
@@ -68,6 +73,7 @@ public:
 		I_ASSIGN(m_agentCollectionCompPtr, "AgentCollection", "Agent collection", false, "AgentCollection");
 		I_ASSIGN(m_enrollmentControllerCompPtr, "EnrollmentController", "Gate reconcile/mirror for non-Approved agents", false, "EnrollmentStore");
 		I_ASSIGN(m_asyncApiClientCompPtr, "AsyncApiClient", "Asynchronous API Client (IAsyncGqlClient)", true, "AsyncApiClient");
+		I_ASSIGN(m_installationTrackerCompPtr, "InstallationTracker", "Installations of the versions of the services: a service being updated may not be started, stopped, changed or deleted", false, "InstallationTracker");
 		// ApiClient comes from the base wrap.
 		// Wire both to WebSocketServerFramework (IGqlClient via SyncAdapter, IAsyncGqlClient via SubscriptionManager).
 	I_END_COMPONENT;
@@ -253,6 +259,17 @@ private:
 	*/
 	QString DescribeProxyError(const QByteArray& serviceId, const QString& errorMessage) const;
 
+	/**
+		Check whether a version is being installed on the service (InstallationTracker).
+	*/
+	bool IsServiceUpdating(const QByteArray& serviceId) const;
+
+	/**
+		Refuse a command on the services a version is being installed on.
+		Returns false (with the error message) if one of the services is being updated.
+	*/
+	bool CheckServicesNotUpdating(const QByteArray& agentId, const QByteArrayList& serviceIds, QString& errorMessage) const;
+
 	/** Candidate producers across the fleet for one output slot (used by OnAvailableConnections). */
 	QList<sdl::V1_0::agentino::CDependantConnectionInfo> BuildAvailableConnections(const QByteArray& connectionUsageId) const;
 	istd::TSharedInterfacePtr<imtcom::CServerConnectionInterfaceParam> GetDependantServerConnectionParam(const QByteArray& dependantId) const;
@@ -327,6 +344,7 @@ protected:
 	I_REF(imtbase::IObjectCollection, m_agentCollectionCompPtr);
 	I_REF(IEnrollmentController, m_enrollmentControllerCompPtr);
 	I_REF(imtclientgql::IAsyncGqlClient, m_asyncApiClientCompPtr);
+	I_REF(IServiceVersionInstallationTracker, m_installationTrackerCompPtr);
 
 	// Agents with an async ServicesList reconcile in flight. Coalesces overlapping
 	// reconciles: a request that arrives while one is running is deferred, not dropped.

@@ -55,6 +55,7 @@ QtObject {
 			if (n === serviceStatusModel.failed || n === serviceStatusModel.crashed) return "RUNNING_IMPOSSIBLE"
 			if (n === serviceStatusModel.stopped) return "NOT_RUNNING"
 			if (n === serviceStatusModel.unknown) return "UNDEFINED"
+			if (n === serviceStatusModel.updating) return "UPDATING"
 		}
 		return "UNDEFINED"
 	}
