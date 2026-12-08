@@ -58,6 +58,9 @@ static const int s_maxScriptOutputSize = 256 * 1024;
 // Lines of the output of an install script shown in the error of a failed update.
 static const int s_scriptErrorLineCount = 20;
 
+// Suffix the install scripts give a file of the service in use (Docs/ServiceUpdateScripts/Install.bat).
+static const QString s_oldFileSuffix = QStringLiteral(".old");
+
 // Redirects a download of an archive may follow (the server redirects the archives of the version repository).
 static const int s_maxDownloadRedirects = 5;
 
@@ -650,11 +653,104 @@ void CServiceVersionInstallerComp::UnpackArchive()
 								 QDir::toNativeSeparators(m_currentUpdate.serviceFolder)),
 				"CServiceVersionInstallerComp");
 
-	// 4. The install script copies the content of the archive into the folder of the service.
+	// 4. The install script copies the content of the archive into the folder of the service. The processes using
+	// the files it replaces are stopped first: a file in use is not replaced.
 	ReportStage(s_stageCopy);
 
+	m_currentUpdate.scriptPath = scriptPath;
+	m_currentUpdate.replacedFiles = GetReplacedFiles(QFileInfo(scriptPath).absolutePath());
+
+	// The "<file>.old" of an earlier update: a process using one of them runs the old file.
+	m_currentUpdate.releasedFiles = m_currentUpdate.replacedFiles;
+	for (const QString& filePath : m_currentUpdate.replacedFiles){
+		const QString oldFilePath = filePath + s_oldFileSuffix;
+		if (QFileInfo(oldFilePath).isFile()){
+			m_currentUpdate.releasedFiles << oldFilePath;
+		}
+	}
+
+	m_currentUpdate.releaseDeadline = QDeadlineTimer(qint64(m_currentUpdate.stopTimeout) * 1000);
+	m_currentUpdate.isReleaseReported = false;
+
+	ReleaseReplacedFiles();
+}
+
+
+void CServiceVersionInstallerComp::ReleaseReplacedFiles()
+{
+	if (!m_isUpdateRunning){
+		return;
+	}
+
+	// The processes that have not ended within the first half of the time are killed.
+	const bool force = m_currentUpdate.releaseDeadline.remainingTime() < qint64(m_currentUpdate.stopTimeout) * 500;
+
+	QList<QByteArray> stoppedServiceIds;
+	QStringList agentFilePaths;
+	QStringList remainingProcesses;
 	QString errorMessage;
-	if (!StartInstallScript(scriptPath, errorMessage)){
+	if (!m_serviceControllerCompPtr->StopFileUsers(m_currentUpdate.releasedFiles, force, stoppedServiceIds, agentFilePaths, remainingProcesses, errorMessage)){
+		FailUpdate(QStringLiteral("Unable to stop the processes using the files of the service: %1").arg(errorMessage), m_currentUpdate.wasRunning);
+
+		return;
+	}
+
+	for (const QByteArray& serviceId : stoppedServiceIds){
+		if (serviceId != m_currentUpdate.serviceId && !m_currentUpdate.stoppedServiceIds.contains(serviceId)){
+			m_currentUpdate.stoppedServiceIds << serviceId;
+		}
+	}
+
+	for (const QString& filePath : agentFilePaths){
+		if (!m_currentUpdate.agentFilePaths.contains(filePath)){
+			m_currentUpdate.agentFilePaths << filePath;
+		}
+	}
+
+	if (remainingProcesses.isEmpty()){
+		// The "<file>.old" of an earlier update are not used any more (except by the agent): they are removed. The
+		// ones left are not counted as renamed by the script.
+		m_currentUpdate.oldFilesBefore.clear();
+		for (const QString& filePath : m_currentUpdate.replacedFiles){
+			const QString oldFilePath = filePath + s_oldFileSuffix;
+			if (QFileInfo::exists(oldFilePath) && !QFile::remove(oldFilePath)){
+				m_currentUpdate.oldFilesBefore.insert(oldFilePath);
+			}
+		}
+
+		RunInstallScript();
+
+		return;
+	}
+
+	if (!m_currentUpdate.isReleaseReported){
+		m_currentUpdate.isReleaseReported = true;
+
+		SendWarningMessage(
+					0,
+					QStringLiteral("The files of the service '%1' are used by the processes %2: they are stopped")
+								.arg(m_currentUpdate.serviceName, remainingProcesses.join(QStringLiteral(", "))),
+					"CServiceVersionInstallerComp");
+	}
+
+	if (m_currentUpdate.releaseDeadline.hasExpired()){
+		FailUpdate(
+					QStringLiteral("The files of the service are used by the processes that have not ended within %1 seconds: %2")
+								.arg(m_currentUpdate.stopTimeout)
+								.arg(remainingProcesses.join(QStringLiteral("; "))),
+					m_currentUpdate.wasRunning);
+
+		return;
+	}
+
+	QTimer::singleShot(s_stopCheckInterval, this, [this](){ ReleaseReplacedFiles(); });
+}
+
+
+void CServiceVersionInstallerComp::RunInstallScript()
+{
+	QString errorMessage;
+	if (!StartInstallScript(m_currentUpdate.scriptPath, errorMessage)){
 		FailUpdate(errorMessage, m_currentUpdate.wasRunning);
 	}
 }
@@ -714,6 +810,28 @@ void CServiceVersionInstallerComp::OnInstallScriptFinished(int exitCode, QProces
 							.arg(QDir::toNativeSeparators(m_scriptPath), output.isEmpty() ? QString() : QStringLiteral(". Output:\n") + output),
 				"CServiceVersionInstallerComp");
 
+	// A file in use is renamed to "<file>.old" by the script: the process using it runs the old file.
+	QStringList notReplacedFiles;
+	QStringList agentFiles;
+	CheckReplacedFiles(notReplacedFiles, agentFiles);
+
+	if (!agentFiles.isEmpty()){
+		SendWarningMessage(
+					0,
+					QStringLiteral("The files of the service '%1' loaded by the agent were renamed to *%2 and replaced: the agent uses the new ones after its restart: %3")
+								.arg(m_currentUpdate.serviceName, s_oldFileSuffix, agentFiles.join(QStringLiteral(", "))),
+					"CServiceVersionInstallerComp");
+	}
+
+	if (!notReplacedFiles.isEmpty()){
+		FailUpdate(
+					QStringLiteral("Not all files were replaced: these files are in use by other processes (renamed to *%1): %2")
+								.arg(s_oldFileSuffix, notReplacedFiles.join(QStringLiteral(", "))),
+					m_currentUpdate.wasRunning);
+
+		return;
+	}
+
 	m_currentUpdate.installIndex++;
 
 	QTimer::singleShot(0, this, [this](){ InstallNextArchive(); });
@@ -733,6 +851,8 @@ void CServiceVersionInstallerComp::CompleteInstallation()
 								.arg(m_currentUpdate.serviceName, m_currentUpdate.version),
 					"CServiceVersionInstallerComp");
 	}
+
+	StartStoppedServices();
 
 	// 6. Remove the temporary folder (what the install scripts have left of it).
 	RemoveWorkFolder();
@@ -779,6 +899,8 @@ void CServiceVersionInstallerComp::FailUpdate(const QString& errorMessage, bool 
 						"CServiceVersionInstallerComp");
 		}
 	}
+
+	StartStoppedServices();
 
 	ReportResult(false, errorMessage);
 
@@ -1183,6 +1305,89 @@ void CServiceVersionInstallerComp::RemoveWorkFolder()
 					0,
 					QStringLiteral("Unable to remove the temporary folder '%1'").arg(QDir::toNativeSeparators(workFolder)),
 					"CServiceVersionInstallerComp");
+	}
+}
+
+
+QStringList CServiceVersionInstallerComp::GetReplacedFiles(const QString& sourceFolder) const
+{
+	QStringList filePaths;
+
+	const QDir sourceDir(sourceFolder);
+	const QDir serviceDir(m_currentUpdate.serviceFolder);
+
+	QDirIterator iterator(sourceFolder, QDir::Files | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+	while (iterator.hasNext()){
+		const QString sourcePath = iterator.next();
+		const QString relativePath = sourceDir.relativeFilePath(sourcePath);
+
+		// The install scripts next to the content of the archive are not copied.
+		if (relativePath.compare(QStringLiteral("Install.bat"), Qt::CaseInsensitive) == 0 ||
+					relativePath.compare(QStringLiteral("Install.sh"), Qt::CaseInsensitive) == 0){
+			continue;
+		}
+
+		const QString targetPath = QDir::cleanPath(serviceDir.filePath(relativePath));
+		if (QFileInfo(targetPath).isFile()){
+			filePaths << targetPath;
+		}
+	}
+
+	return filePaths;
+}
+
+
+void CServiceVersionInstallerComp::CheckReplacedFiles(QStringList& notReplacedFiles, QStringList& agentFiles)
+{
+	notReplacedFiles.clear();
+	agentFiles.clear();
+
+	const QDir serviceDir(m_currentUpdate.serviceFolder);
+
+	for (const QString& filePath : m_currentUpdate.replacedFiles){
+		const QString oldFilePath = filePath + s_oldFileSuffix;
+		if (!QFileInfo::exists(oldFilePath) || m_currentUpdate.oldFilesBefore.contains(oldFilePath)){
+			continue;
+		}
+
+		// The process using the file has ended meanwhile: the file is replaced.
+		if (QFile::remove(oldFilePath)){
+			continue;
+		}
+
+		const QString relativePath = QDir::toNativeSeparators(serviceDir.relativeFilePath(filePath));
+		if (m_currentUpdate.agentFilePaths.contains(filePath)){
+			agentFiles << relativePath;
+		}
+		else{
+			notReplacedFiles << relativePath;
+		}
+	}
+}
+
+
+void CServiceVersionInstallerComp::StartStoppedServices()
+{
+	const QList<QByteArray> serviceIds = m_currentUpdate.stoppedServiceIds;
+	m_currentUpdate.stoppedServiceIds.clear();
+
+	for (const QByteArray& serviceId : serviceIds){
+		if (!IsServiceStopped(serviceId)){
+			continue;
+		}
+
+		if (!m_serviceControllerCompPtr->StartService(serviceId)){
+			QString serviceName = m_serviceCollectionCompPtr->GetElementInfo(serviceId, imtbase::ICollectionInfo::EIT_NAME).toString();
+			if (serviceName.isEmpty()){
+				serviceName = QString::fromUtf8(serviceId);
+			}
+
+			SendErrorMessage(
+						0,
+						QStringLiteral("Unable to start the service '%1' again: it was stopped for the update of the service '%2'")
+									.arg(serviceName, m_currentUpdate.serviceName),
+						"CServiceVersionInstallerComp");
+		}
 	}
 }
 

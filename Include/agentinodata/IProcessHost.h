@@ -4,6 +4,7 @@
 
 // Qt includes
 #include <QtCore/QByteArray>
+#include <QtCore/QHash>
 #include <QtCore/QList>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
@@ -22,8 +23,9 @@ namespace agentinodata
 
 	Adoption (Architecture residual #4): re-attach by **explicit PID** from durable
 	supervisor state after agent restart. Image path is verified when provided.
-	No image-name kill. The only table walk is FindUntrackedProcesses: the update of a
-	service looks for the processes of its executable started outside the agent.
+	No image-name kill. The only table walks are FindUntrackedProcesses and FindFileUsers:
+	the update of a service looks for the processes of its executable started outside the
+	agent and for the processes using its files.
 
 	Derives from istd::IChangeable so the ACF model-component wrapper
 	(TModelCompWrap on registration) has the change interface to override.
@@ -64,6 +66,22 @@ public:
 		replaced while a process of them runs.
 	*/
 	virtual QList<qint64> FindUntrackedProcesses(const QString& program) const = 0;
+	/**
+		The processes using the files \a filePaths (they have opened, loaded or run them), by the
+		files: the keys are the paths as given, only the used files are listed. The agent itself
+		is included. Walks the process table: for the update of a service only. Nothing is found
+		on macOS: a file in use is replaced there anyway (the old one is unlinked).
+	*/
+	virtual QHash<QString, QList<qint64>> FindFileUsers(const QStringList& filePaths) const = 0;
+	/**
+		End a process the host does not track (not the agent itself): \a force kills it,
+		otherwise it is asked to end (SIGTERM); on Windows it is terminated either way.
+	*/
+	virtual bool EndUntrackedProcess(qint64 pid, bool force, QString& errorMessage) = 0;
+	/**
+		Path of the executable of a process; empty if it is not known.
+	*/
+	virtual QString GetProcessPath(qint64 pid) const = 0;
 	/**
 		Drop tracking for \a serviceId. Does not kill an adopted process
 		(use ForceKill/SignalStop for intentional stop). Spawned QProcess children

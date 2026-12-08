@@ -66,6 +66,13 @@ public:
 	virtual bool StartService(const QByteArray& serviceId) override;
 	virtual bool StopService(const QByteArray& serviceId) override;
 	virtual bool AdoptExternalProcess(const QByteArray& serviceId, bool& isAdopted, QString& errorMessage) override;
+	virtual bool StopFileUsers(
+				const QStringList& filePaths,
+				bool force,
+				QList<QByteArray>& stoppedServiceIds,
+				QStringList& agentFilePaths,
+				QStringList& remainingProcesses,
+				QString& errorMessage) override;
 
 protected:
 	// reimplemented (icomp::CComponentBase)

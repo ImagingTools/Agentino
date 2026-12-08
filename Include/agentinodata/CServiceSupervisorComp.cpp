@@ -336,6 +336,128 @@ bool CServiceSupervisorComp::AdoptExternalProcess(const QByteArray& serviceId, b
 }
 
 
+bool CServiceSupervisorComp::StopFileUsers(
+			const QStringList& filePaths,
+			bool force,
+			QList<QByteArray>& stoppedServiceIds,
+			QStringList& agentFilePaths,
+			QStringList& remainingProcesses,
+			QString& errorMessage)
+{
+	if (QThread::currentThread() != thread()){
+		bool ok = false;
+		QList<QByteArray> localStoppedServiceIds;
+		QStringList localAgentFilePaths;
+		QStringList localRemainingProcesses;
+		QString localError;
+		const bool invoked = QMetaObject::invokeMethod(
+					this,
+					[&]() {
+						ok = StopFileUsers(filePaths, force, localStoppedServiceIds, localAgentFilePaths, localRemainingProcesses, localError);
+					},
+					Qt::BlockingQueuedConnection);
+		stoppedServiceIds = localStoppedServiceIds;
+		agentFilePaths = localAgentFilePaths;
+		remainingProcesses = localRemainingProcesses;
+		errorMessage = invoked ? localError : QStringLiteral("Unable to invoke StopFileUsers on the thread of the supervisor");
+
+		return invoked && ok;
+	}
+
+	stoppedServiceIds.clear();
+	agentFilePaths.clear();
+	remainingProcesses.clear();
+
+	if (!m_processHostCompPtr.IsValid()){
+		errorMessage = QStringLiteral("ProcessHost not configured");
+
+		return false;
+	}
+
+	const QHash<QString, QList<qint64>> fileUsers = m_processHostCompPtr->FindFileUsers(filePaths);
+	if (fileUsers.isEmpty()){
+		return true;
+	}
+
+	// The agent itself is not stopped: the files it uses are only reported.
+	const qint64 agentPid = QCoreApplication::applicationPid();
+	QList<qint64> pids;
+	for (auto it = fileUsers.constBegin(); it != fileUsers.constEnd(); ++it){
+		for (const qint64 pid : it.value()){
+			if (pid == agentPid){
+				if (!agentFilePaths.contains(it.key())){
+					agentFilePaths << it.key();
+				}
+			}
+			else if (!pids.contains(pid)){
+				pids << pid;
+			}
+		}
+	}
+
+	// The services of the agent by their processes.
+	QHash<qint64, QByteArray> serviceIdsByPid;
+	for (auto it = m_states.constBegin(); it != m_states.constEnd(); ++it){
+		if (m_processHostCompPtr->IsRunning(it.key())){
+			const qint64 pid = m_processHostCompPtr->Pid(it.key());
+			if (pid > 0){
+				serviceIdsByPid.insert(pid, it.key());
+			}
+		}
+	}
+
+	for (const qint64 pid : pids){
+		const QString processPath = m_processHostCompPtr->GetProcessPath(pid);
+		const QString processName = QStringLiteral("%1 (PID %2)")
+					.arg(processPath.isEmpty() ? QStringLiteral("?") : QFileInfo(processPath).fileName())
+					.arg(pid);
+
+		if (serviceIdsByPid.contains(pid)){
+			remainingProcesses << processName;
+
+			// A service of the agent: stopped as a service, it is started again after the update.
+			const QByteArray serviceId = serviceIdsByPid.value(pid);
+			const ServiceRuntimeStatus status = EnsureState(serviceId).status;
+			if (status != ServiceRuntimeStatus::Running && status != ServiceRuntimeStatus::Starting){
+				continue;
+			}
+
+			QString stopError;
+			if (Stop(serviceId, stopError)){
+				stoppedServiceIds << serviceId;
+
+				SendInfoMessage(
+							0,
+							QStringLiteral("Service '%1' is stopped: it uses the files being replaced by an update")
+									.arg(GetServiceDisplayName(serviceId)),
+							QStringLiteral("StopFileUsers"));
+			}
+			else{
+				SendWarningMessage(
+							0,
+							QStringLiteral("Unable to stop service '%1' using the files being replaced by an update: %2")
+									.arg(GetServiceDisplayName(serviceId), stopError),
+							QStringLiteral("StopFileUsers"));
+			}
+
+			continue;
+		}
+
+		// Another process: it is ended; the next call finds it again until it has ended. The reason of a failure is
+		// given with the process (the calls are repeated: no message of every one).
+		QString endError;
+		if (m_processHostCompPtr->EndUntrackedProcess(pid, force, endError)){
+			remainingProcesses << processName;
+		}
+		else{
+			remainingProcesses << QStringLiteral("%1: %2").arg(processName, endError);
+		}
+	}
+
+	return true;
+}
+
+
 // protected methods
 
 void CServiceSupervisorComp::OnComponentCreated()

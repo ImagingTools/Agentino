@@ -62,8 +62,16 @@ namespace agentgql
 	       /bin/sh "<folder of the script>/Install.sh" "<folder of the service>"
 	   The working folder of the script is the folder of the service. The script copies the content of
 	   the archive (the files next to it and below, except itself) into the folder of the service and
-	   removes its own folder; the exit code 0 means success. The output of the script goes to the log;
-	4. starts the service;
+	   removes its own folder; the exit code 0 means success. The output of the script goes to the log.
+	   Before the script runs, the processes using the files it replaces (the existing files of the folder of
+	   the service the archive has, and their "<file>.old" left by an earlier update) are stopped
+	   (IServiceController::StopFileUsers): a service of the agent is stopped as a service and started again
+	   after the update, another process is ended; the update fails if they have not ended within StopTimeout.
+	   The agent itself is not stopped: a file it uses (a plugin of the service it has loaded) is renamed to
+	   "<file>.old" by the script and replaced, the agent uses the new one after its restart (a warning in the
+	   log). After the script, a file renamed to "<file>.old" that another process still uses was not replaced:
+	   the update fails with the list of such files;
+	4. starts the service (and the services stopped because they used the replaced files);
 	5. removes the temporary folder (what the scripts have left of it) and sets the version of the service
 	   (IServiceInfo::GetServiceVersion), so the server counts the installation of the version.
 	Examples of the scripts: Docs/ServiceUpdateScripts.
@@ -155,9 +163,24 @@ private:
 		int installIndex = 0;
 		// The service was running before the update
 		bool wasRunning = false;
-		// Time in seconds to wait for the service to stop
+		// Time in seconds to wait for the service to stop (and for the processes using its files to end)
 		int stopTimeout = 60;
 		QDeadlineTimer stopDeadline;
+		// The install script of the archive being installed
+		QString scriptPath;
+		// The files of the service the install script replaces (they exist) and their "<file>.old" left by an
+		// earlier update: the processes using them are stopped before the script runs
+		QStringList replacedFiles;
+		QStringList releasedFiles;
+		QDeadlineTimer releaseDeadline;
+		bool isReleaseReported = false;
+		// The "<file>.old" of the replaced files that could not be removed before the script
+		QSet<QString> oldFilesBefore;
+		// The files of the service the agent itself uses (the plugins of the service it has loaded): it cannot
+		// be stopped, the scripts rename such a file to "<file>.old"
+		QStringList agentFilePaths;
+		// The other services of the agent stopped because they use the replaced files: they run again after the update
+		QList<QByteArray> stoppedServiceIds;
 	};
 
 	/**
@@ -317,6 +340,36 @@ private:
 		Start the install script with the folder of the service as its argument (see the class description).
 	*/
 	bool StartInstallScript(const QString& scriptPath, QString& errorMessage);
+
+	/**
+		The files of the folder of the service the content of \c sourceFolder (the unpacked archive, without the
+		install scripts) replaces: the existing ones.
+	*/
+	QStringList GetReplacedFiles(const QString& sourceFolder) const;
+
+	/**
+		Stop the processes using the replaced files (IServiceController::StopFileUsers), again and again until no
+		one is left, then run the install script; the update fails if they do not end within the stop timeout.
+	*/
+	void ReleaseReplacedFiles();
+
+	/**
+		Run the install script of the archive being installed.
+	*/
+	void RunInstallScript();
+
+	/**
+		Check that the install script has replaced the files: a file in use is renamed to "<file>.old" by it, the
+		process using it runs the old one.
+		\param notReplacedFiles	Set to the files still in use by another process than the agent (relative paths).
+		\param agentFiles		Set to the files the agent itself uses: it uses the new ones after its restart.
+	*/
+	void CheckReplacedFiles(QStringList& notReplacedFiles, QStringList& agentFiles);
+
+	/**
+		Start the other services of the agent stopped because they used the replaced files.
+	*/
+	void StartStoppedServices();
 
 	/**
 		Stop the running install script.
