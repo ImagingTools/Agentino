@@ -247,7 +247,10 @@ The main window consists of:
     HTTP into a temporary folder (`agentino-update-XXXXXX` in the temporary
     folder of the system; if the server knows itself as `localhost`, the
     agent takes the server address from its own connection settings), stops
-    the service, unpacks every archive there, finds its install script —
+    the service (a process of the service executable started outside
+    Agentino is taken over by the agent and stopped as well, and the agent
+    starts the service itself after the update), unpacks every archive
+    there, finds its install script —
     `Install.bat` on Windows, `Install.sh` on Linux (the one nearest to the
     root of the archive) — and runs it with the folder of the service
     executable (**Path** on the *Information* tab of the service) as its

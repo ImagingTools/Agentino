@@ -50,7 +50,10 @@ namespace agentgql
 	   system) and downloads the archives into it over HTTP (GET with the header "clientid" of the agent:
 	   the server gives them to the approved agents only), one after another; an archive is written as
 	   "<name>.part" until it is complete;
-	2. stops the service and waits until its process has ended;
+	2. stops the service and waits until its process has ended. A process of the executable of the service the
+	   agent does not supervise (the service was started outside Agentino, or its start script left it) is taken
+	   over and stopped as well (IServiceController::AdoptExternalProcess): the files of the service are replaced
+	   when no process of them runs. Such a service counts as running: Agentino starts it after the update;
 	3. for every archive: unpacks it in the temporary folder ("archive-<n>"), finds the install script in
 	   it - Install.bat on Windows, Install.sh on the other systems, the one nearest to the root of the
 	   archive - and runs it with the folder of the executable of the service (the path of the service,
@@ -198,6 +201,14 @@ private:
 		Stop the service, then wait for it to stop.
 	*/
 	void StopService();
+
+	/**
+		Take over a process of the service started outside the agent (IServiceController::AdoptExternalProcess), so
+		it is stopped for the update; the update fails if the process cannot be taken over.
+		\param isAdopted	Set to \c true if a process was taken over: the service runs then.
+		\return	\c false if the update has failed.
+	*/
+	bool TakeOverExternalProcess(bool& isAdopted);
 
 	/**
 		Wait for the service to stop, then install the archives.
