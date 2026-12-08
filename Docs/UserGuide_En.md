@@ -228,8 +228,9 @@ The main window consists of:
     *New*, each time it is opened; **Show only new versions** in its
     toolbar lists only those folders. The **Size** column shows the total
     size of the files of each folder. New versions and the folders marked
-    as *New* are looked for only in the folders on the disk of the server,
-    not yet in the folders of the version repository. **Remove** (after a
+    as *New* are looked for both in the folders on the disk of the server
+    and in the folders of the version repository; a folder of the
+    repository that cannot be reached is checked the next time. **Remove** (after a
     confirmation) removes the selected versions from the list; their folders
     are kept. **Install** opens a dialog
     with the approved agents to install the version on (check boxes and

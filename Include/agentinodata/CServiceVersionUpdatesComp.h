@@ -9,6 +9,7 @@
 #include <QtCore/QObject>
 #include <QtCore/QPair>
 #include <QtCore/QStringList>
+#include <QtCore/QThreadPool>
 
 // ACF includes
 #include <ilog/TLoggerCompWrap.h>
@@ -16,6 +17,9 @@
 #include <imod/CSingleModelObserverBase.h>
 #include <iser/ISerializable.h>
 #include <iser/CArchiveTag.h>
+
+// ImtCore includes
+#include <imtfile/IFileSystemStructureProvider.h>
 
 // Agentino includes
 #include <agentinodata/IServiceVersionFolders.h>
@@ -36,8 +40,11 @@ namespace agentinodata
 	are serializable: a FileAutoPersistence keeps them between the starts of the server, so the versions
 	added while the server was stopped are new as well.
 
-	One instance is shared by the request handlers of all the worker threads: the folders are looked into
-	on the thread of the component (the main thread), the requests read and change the state under a mutex.
+	A folder of the versions on the disk of this server is read from the disk, another one (a folder of the version
+	repository) by ServiceVersionFileSystem.
+	One instance is shared by the request handlers of all the worker threads: the folders are looked into on a thread
+	of the component, one look at a time (reading a folder of the repository waits for its server, which must not
+	block the main thread); the requests read and change the state under a mutex.
 */
 class CServiceVersionUpdatesComp:
 			public QObject,
@@ -56,6 +63,7 @@ public:
 		I_REGISTER_INTERFACE(istd::IChangeable);
 		I_ASSIGN(m_serviceVersionFoldersCompPtr, "ServiceVersionFolders", "Folders of the versions of the services looked into for new versions", true, "ServiceVersionFolders");
 		I_ASSIGN_TO(m_serviceVersionFoldersModelCompPtr, m_serviceVersionFoldersCompPtr, false);
+		I_ASSIGN(m_serviceVersionFileSystemCompPtr, "ServiceVersionFileSystem", "File system the folders of the versions not on the disk of this server are read in (the version repository)", false, "ServiceVersionFileSystem");
 		I_ASSIGN(m_checkIntervalAttrPtr, "CheckInterval", "Time in seconds between two looks into the folders of the versions for new versions", false, 300);
 	I_END_COMPONENT;
 
@@ -117,7 +125,8 @@ private:
 	typedef QMap<FolderKey, FolderContents> FolderContentsMap;
 
 	/**
-		Look into the folders of the versions on the thread of the component (from any thread).
+		Look into the folders of the versions on the thread of the looks (from any thread); a look asked for while
+		another one waits is not repeated.
 	*/
 	void ScheduleCheck();
 
@@ -164,10 +173,15 @@ private:
 private:
 	I_REF(IServiceVersionFolders, m_serviceVersionFoldersCompPtr);
 	I_REF(imod::IModel, m_serviceVersionFoldersModelCompPtr);
+	I_REF(imtfile::IFileSystemStructureProvider, m_serviceVersionFileSystemCompPtr);
 	I_ATTR(int, m_checkIntervalAttrPtr);
 
-	// Created on the component and moved to the main thread with it: the folders are looked into there.
+	// Created on the main thread: it asks for the looks into the folders.
 	QTimer* m_checkTimerPtr;
+	// The thread of the looks into the folders (one thread, kept alive)
+	QThreadPool m_checkPool;
+	// Set while a look waits for its turn
+	QAtomicInt m_isCheckQueued;
 	// Set while the component is alive: a queued look after its destruction is skipped.
 	QAtomicInt m_isActive;
 

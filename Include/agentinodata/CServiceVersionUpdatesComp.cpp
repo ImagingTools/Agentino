@@ -26,8 +26,12 @@ static const int s_defaultCheckInterval = 300;
 
 CServiceVersionUpdatesComp::CServiceVersionUpdatesComp()
 	:m_checkTimerPtr(nullptr),
-	m_isActive(0)
+	m_isActive(0),
+	m_isCheckQueued(0)
 {
+	// One look at a time, on a thread that stays: it keeps its network access to the version repository.
+	m_checkPool.setMaxThreadCount(1);
+	m_checkPool.setExpiryTimeout(-1);
 }
 
 
@@ -259,9 +263,7 @@ void CServiceVersionUpdatesComp::OnComponentCreated()
 			m_checkTimerPtr = new QTimer(this);
 
 			connect(m_checkTimerPtr, &QTimer::timeout, this, [this](){
-				if (m_isActive.loadAcquire()){
-					CheckUpdates();
-				}
+				ScheduleCheck();
 			});
 		}
 
@@ -272,7 +274,7 @@ void CServiceVersionUpdatesComp::OnComponentCreated()
 
 		m_checkTimerPtr->start(checkInterval * 1000);
 
-		CheckUpdates();
+		ScheduleCheck();
 	}, Qt::QueuedConnection);
 
 	// A folder of the versions is set or changed: it is looked into at once (the folders found in a new
@@ -293,6 +295,10 @@ void CServiceVersionUpdatesComp::OnComponentDestroyed()
 		m_checkTimerPtr->stop();
 	}
 
+	// A look waiting for its turn is dropped, a running one is waited for.
+	m_checkPool.clear();
+	m_checkPool.waitForDone();
+
 	BaseClass::OnComponentDestroyed();
 }
 
@@ -301,7 +307,7 @@ void CServiceVersionUpdatesComp::OnComponentDestroyed()
 
 void CServiceVersionUpdatesComp::OnUpdate(const istd::IChangeable::ChangeSet& /*changeSet*/)
 {
-	// The folders are changed by a request on a worker thread: they are looked into on the main thread.
+	// The folders are changed by a request on a worker thread: they are looked into on the thread of the looks.
 	ScheduleCheck();
 }
 
@@ -310,11 +316,22 @@ void CServiceVersionUpdatesComp::OnUpdate(const istd::IChangeable::ChangeSet& /*
 
 void CServiceVersionUpdatesComp::ScheduleCheck()
 {
-	QMetaObject::invokeMethod(this, [this](){
+	if (!m_isActive.loadAcquire()){
+		return;
+	}
+
+	// A look waits for its turn already: it sees the changes this one is asked for.
+	if (!m_isCheckQueued.testAndSetOrdered(0, 1)){
+		return;
+	}
+
+	m_checkPool.start([this](){
+		m_isCheckQueued.storeRelease(0);
+
 		if (m_isActive.loadAcquire()){
 			CheckUpdates();
 		}
-	}, Qt::QueuedConnection);
+	});
 }
 
 
@@ -331,10 +348,33 @@ CServiceVersionUpdatesComp::FolderContentsMap CServiceVersionUpdatesComp::ReadFo
 		FolderContents contents;
 		contents.path = folder.path;
 
-		const QDir dir(folder.path);
-		contents.isRead = !folder.path.isEmpty() && dir.exists() && dir.isReadable();
-		if (contents.isRead){
-			contents.versions = dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
+		if (!folder.path.isEmpty()){
+			const QDir dir(folder.path);
+			if (dir.exists()){
+				// A folder on the disk of this server
+				contents.isRead = dir.isReadable();
+				if (contents.isRead){
+					contents.versions = dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
+				}
+			}
+			else if (m_serviceVersionFileSystemCompPtr.IsValid()){
+				// A folder of the version repository (not reachable at the moment: not read, its state is kept)
+				imtfile::IFileSystemStructureProvider::FileSystemQuery query;
+				query.path = folder.path;
+
+				imtfile::IFileSystemStructureProvider::FileSystemListing listing;
+				QString error;
+				contents.isRead = m_serviceVersionFileSystemCompPtr->GetEntries(query, listing, error);
+				if (contents.isRead){
+					for (const imtfile::IFileSystemStructureProvider::FileSystemEntry& entry : listing.entries){
+						if (entry.type == imtfile::IFileSystemStructureProvider::FileSystemEntry::Type::Dir){
+							contents.versions << entry.name;
+						}
+					}
+
+					contents.versions.sort(Qt::CaseInsensitive);
+				}
+			}
 		}
 
 		retVal.insert(FolderKey(folder.serviceTypeId, folder.operatingSystem), contents);
