@@ -23,6 +23,9 @@
         <Element ComponentName="Repositories" X="825" Y="525" Note=""/>
         <Element ComponentName="RoleCollectionDocumentService" X="1300" Y="225" Note=""/>
         <Element ComponentName="ServerSettings" X="125" Y="400" Note=""/>
+        <Element ComponentName="ServerTokenApiClient" X="950" Y="900" Note=""/>
+        <Element ComponentName="ServerTokenClientEngine" X="1200" Y="900" Note=""/>
+        <Element ComponentName="ServerTokenIssuer" X="700" Y="900" Note=""/>
         <Element ComponentName="ServiceControllerProxy" X="200" Y="800" Note=""/>
         <Element ComponentName="ServiceStatusSubscriberController" X="700" Y="800" Note=""/>
         <Element ComponentName="ServiceVersionCollection" X="1200" Y="625" Note=""/>
