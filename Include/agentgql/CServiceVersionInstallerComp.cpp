@@ -885,6 +885,13 @@ void CServiceVersionInstallerComp::OnInstallScriptFinished(int exitCode, QProces
 
 void CServiceVersionInstallerComp::CompleteInstallation()
 {
+	// A service that did not run before the update is not started: the update is complete without the stage "Start".
+	if (!m_currentUpdate.wasRunning){
+		StartUpdatedService();
+
+		return;
+	}
+
 	// 5. Start the service when the server knows the stage, so its page shows the stage while the service starts.
 	ReportStage(s_stageStart);
 
@@ -898,7 +905,8 @@ void CServiceVersionInstallerComp::StartUpdatedService()
 		return;
 	}
 
-	const bool isStarted = m_serviceControllerCompPtr->StartService(m_currentUpdate.serviceId);
+	// The service runs after the update only if it ran before it.
+	const bool isStarted = !m_currentUpdate.wasRunning || m_serviceControllerCompPtr->StartService(m_currentUpdate.serviceId);
 	if (!isStarted){
 		SendErrorMessage(
 					0,
@@ -923,7 +931,10 @@ void CServiceVersionInstallerComp::StartUpdatedService()
 	if (isStarted){
 		SendInfoMessage(
 					0,
-					QStringLiteral("The service '%1' was updated to the version '%2'").arg(m_currentUpdate.serviceName, m_currentUpdate.version),
+					m_currentUpdate.wasRunning
+								? QStringLiteral("The service '%1' was updated to the version '%2'").arg(m_currentUpdate.serviceName, m_currentUpdate.version)
+								: QStringLiteral("The service '%1' was updated to the version '%2'; it did not run before the update and is not started")
+											.arg(m_currentUpdate.serviceName, m_currentUpdate.version),
 					"CServiceVersionInstallerComp");
 	}
 

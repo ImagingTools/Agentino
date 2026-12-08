@@ -73,7 +73,8 @@ namespace agentgql
 	   "<file>.old" by the script and replaced, the agent uses the new one after its restart (a warning in the
 	   log). After the script, a file renamed to "<file>.old" that another process still uses was not replaced:
 	   the update fails with the list of such files;
-	5. starts the service (and the services stopped because they used the replaced files);
+	5. starts the service if it ran before the update (a service that did not run stays stopped, the stage "Start"
+	   is not reported), and the services stopped because they used the replaced files;
 	6. removes the temporary folder (what the scripts have left of it) and sets the version of the service
 	   (IServiceInfo::GetServiceVersion), so the server counts the installation of the version.
 	Examples of the scripts: Docs/ServiceUpdateScripts.
@@ -276,12 +277,13 @@ private:
 	void OnInstallScriptFinished(int exitCode, QProcess::ExitStatus exitStatus);
 
 	/**
-		Report the stage "Start", then start the service (StartUpdatedService) when the server knows it.
+		Report the stage "Start", then start the service (StartUpdatedService) when the server knows it; a service that
+		did not run before the update is not started (StartUpdatedService at once, without the stage).
 	*/
 	void CompleteInstallation();
 
 	/**
-		Start the service, remove the temporary folder and set the version of the service.
+		Start the service if it ran before the update, remove the temporary folder and set the version of the service.
 	*/
 	void StartUpdatedService();
 

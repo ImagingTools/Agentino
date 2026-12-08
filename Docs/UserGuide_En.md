@@ -270,9 +270,10 @@ The main window consists of:
     update fails with the list of such files (at the *Copy* stage of the
     installation tab). A file used by the agent itself (a plugin of the
     service it has loaded) is replaced through `<name>.old`: the agent uses
-    the new file after its restart, a warning goes to the log. Then the agent starts the service,
-    removes what is left of the temporary folder and sets the service
-    version to the installed one. An archive without a script, a script
+    the new file after its restart, a warning goes to the log. Then the agent starts the service
+    if it ran before the update (a stopped service stays stopped, the stage
+    *Starting the service* is skipped), removes what is left of the
+    temporary folder and sets the service version to the installed one. An archive without a script, a script
     with a non-zero exit code or one that has not ended within 10 minutes
     (attribute `InstallScriptTimeout`) fails the update. Example scripts
     are in `Docs/ServiceUpdateScripts` (they rename a file in use to
