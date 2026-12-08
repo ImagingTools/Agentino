@@ -79,7 +79,8 @@ namespace agentgql
 	Examples of the scripts: Docs/ServiceUpdateScripts.
 	The stages of the update - "Download" (1), "Unpack" (2), "Stop" (3), "Copy" (4, the install scripts of the
 	archives), "Start" (5) - are reported to the server when they begin, each one once
-	(ReportServiceVersionInstallationStage of Updates.sdl), the result is reported to the log of the agent and
+	(ReportServiceVersionInstallationStage of Updates.sdl); the stages from "Unpack" on begin when the server has
+	accepted their report, so the page of the server shows a stage while it runs. The result is reported to the log of the agent and
 	to the server (ReportServiceVersionInstallation); both are sent over the WebSocket client of the agent with
 	the ID of the installation the server sent, one after another: the installation tab of the server shows the
 	progress of the installation with them. A failed update (no script in
@@ -236,9 +237,14 @@ private:
 	void UnpackNextArchive();
 
 	/**
-		Stop the service, then wait for it to stop.
+		Report the stage "Stop", then stop the service (StopServiceProcess) when the server knows it.
 	*/
 	void StopService();
+
+	/**
+		Stop the service, then wait for it to stop.
+	*/
+	void StopServiceProcess();
 
 	/**
 		Take over a process of the service started outside the agent (IServiceController::AdoptExternalProcess), so
@@ -270,9 +276,14 @@ private:
 	void OnInstallScriptFinished(int exitCode, QProcess::ExitStatus exitStatus);
 
 	/**
-		Start the service, remove the temporary folder and set the version of the service.
+		Report the stage "Start", then start the service (StartUpdatedService) when the server knows it.
 	*/
 	void CompleteInstallation();
+
+	/**
+		Start the service, remove the temporary folder and set the version of the service.
+	*/
+	void StartUpdatedService();
 
 	/**
 		End the current update with an error: the downloaded files are removed, the service is started
