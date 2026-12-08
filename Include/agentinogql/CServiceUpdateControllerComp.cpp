@@ -894,7 +894,7 @@ sdl::V1_0::agentino::CServiceVersionInstallationReportResponse CServiceUpdateCon
 
 	// The stages the web client knows (ServiceVersionInstallation.stage of Updates.sdl).
 	static const QStringList stages = {
-		QStringLiteral("Download"), QStringLiteral("Stop"), QStringLiteral("Unpack"), QStringLiteral("Copy"), QStringLiteral("Start")
+		QStringLiteral("Download"), QStringLiteral("Unpack"), QStringLiteral("Stop"), QStringLiteral("Copy"), QStringLiteral("Start")
 	};
 	if (!stages.contains(stage)){
 		errorMessage = QStringLiteral("Unable to accept the stage of the installation. Error: Unknown stage '%1'").arg(stage);

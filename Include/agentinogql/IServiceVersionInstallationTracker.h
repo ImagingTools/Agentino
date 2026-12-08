@@ -44,7 +44,7 @@ public:
 		QString serviceName;
 		InstallationState state = IS_RUNNING;
 		// Stage the agent has reported last (ServiceVersionInstallation.stage of Updates.sdl: "Download",
-		// "Stop", "Unpack", "Copy", "Start"); a failed installation keeps the stage it failed at. Empty until
+		// "Unpack", "Stop", "Copy", "Start"); a failed installation keeps the stage it failed at. Empty until
 		// the agent reports the first one.
 		QString stage;
 		// Why the installation failed

@@ -163,15 +163,15 @@ type ServiceVersionInstallation {
 	serviceId: ID
 	serviceName: String
 	# The agent was asked to install the version (UpdateServiceVersion of Services.sdl); the agent
-	# downloads the archives over HTTP, stops, unpacks and starts the service on its own, reports the
-	# result to the server (ReportServiceVersionInstallation) and to its log
+	# downloads the archives over HTTP and unpacks them, then stops, updates and starts the service on its
+	# own, reports the result to the server (ReportServiceVersionInstallation) and to its log
 	started: Boolean
 	# State of a started installation: "Running", "Succeeded" or "Failed"; empty if it was not started
 	state: String
 	# Stage of a started installation on the agent, reported by the agent (ReportServiceVersionInstallationStage),
-	# in this order: "Download" (the archives are downloaded), "Stop" (the service is stopped), "Unpack" (an
-	# archive is unpacked), "Copy" (the install script of the archive copies its files into the folder of the
-	# service), "Start" (the service is started). "Unpack" and "Copy" are repeated for every archive.
+	# in this order: "Download" (the archives are downloaded), "Unpack" (the archives are unpacked; the service
+	# still runs), "Stop" (the service is stopped), "Copy" (the install scripts of the archives copy their files
+	# into the folder of the service), "Start" (the service is started). Every stage is reported once.
 	# A failed installation keeps the stage it failed at. Empty until the agent reports the first stage
 	# (the agent updates another service yet, or it does not report the stages).
 	stage: String
@@ -257,7 +257,7 @@ input ServiceVersionInstallationStageInput {
 	# ID of the installation, as sent to the agent (UpdateServiceVersionInput.installationId)
 	installationId: ID!
 	serviceId: ID!
-	# One of ServiceVersionInstallation.stage: "Download", "Stop", "Unpack", "Copy", "Start"
+	# One of ServiceVersionInstallation.stage: "Download", "Unpack", "Stop", "Copy", "Start"
 	stage: String!
 }
 

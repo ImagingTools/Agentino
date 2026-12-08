@@ -12,8 +12,8 @@ import agentinoUpdatesSdl 1.0
 // ID is the ID of the installation (InstallServiceVersionPayload.installationId); the versions page opens the
 // tab and switches to it as soon as the installation has started.
 // The tab lists the services of the agents the version is installed on, one row each, with the stages of the
-// installation on the agent in their order - download of the archives, stop of the service, unpacking of the
-// archive, copying of the files (the install script of the archive), start of the service - as the agent
+// installation on the agent in their order - download of the archives, unpacking of the archives, stop of the
+// service, copying of the files (the install scripts of the archives), start of the service - as the agent
 // reports them (ServiceVersionInstallation.stage of Updates.sdl): the done stages are marked by StateOk, the
 // running one by a spinner, the stage an installation has failed at by Error with the reason below. An agent
 // that has installed the version gets StateOk on the right; when the installation has ended on every agent,
@@ -76,11 +76,11 @@ ViewBase {
 	}
 
 	// The stages of an installation on an agent, in their order (ServiceVersionInstallation.stage of Updates.sdl)
-	readonly property var stageIds: ["Download", "Stop", "Unpack", "Copy", "Start"]
+	readonly property var stageIds: ["Download", "Unpack", "Stop", "Copy", "Start"]
 	readonly property var stageNames: [
 		qsTr("Downloading"),
-		qsTr("Stopping the service"),
 		qsTr("Unpacking the archive"),
+		qsTr("Stopping the service"),
 		qsTr("Copying the files"),
 		qsTr("Starting the service")
 	]
