@@ -424,8 +424,16 @@ bool CMirroredServiceCollectionControllerComp::SetupGqlItem(
 				}
 			}
 
-			const agentinodata::ProcessStateEnum processState =
+			agentinodata::ProcessStateEnum processState =
 						agentinodata::GetProcceStateRepresentation(status);
+
+			// The installer of a version stops and starts the service itself: it is shown as updating
+			// meanwhile, and the clients do not allow to start, stop, rename or delete it.
+			if (m_installationTrackerCompPtr.IsValid() && m_installationTrackerCompPtr->IsServiceUpdating(QByteArray(), collectionId)){
+				processState.id = QByteArrayLiteral("updating");
+				processState.name = QStringLiteral("Updating");
+			}
+
 			elementInformation = (informationId == "status") ? processState.id : processState.name;
 		}
 		else if (informationId == "dependencyStatus"){

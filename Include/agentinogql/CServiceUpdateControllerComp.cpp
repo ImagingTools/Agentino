@@ -520,6 +520,14 @@ sdl::V1_0::agentino::CInstallServiceVersionPayload CServiceUpdateControllerComp:
 			installation.serviceId = service.id;
 			installation.serviceName = service.name;
 
+			// Another installation is running on the service: they would replace the same files.
+			if (m_installationTrackerCompPtr.IsValid() && m_installationTrackerCompPtr->IsServiceUpdating(agentId, service.id)){
+				installation.message = QStringLiteral("The service '%1' is being updated already").arg(service.name);
+				installations << installation;
+
+				continue;
+			}
+
 			targetIndexes << installations.count();
 			installations << installation;
 		}

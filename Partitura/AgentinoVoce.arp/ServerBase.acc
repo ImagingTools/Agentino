@@ -481,6 +481,9 @@
                     <AttributeInfo Id="EnrollmentController" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="EnrollmentManager"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="InstallationTracker" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionInstallationTracker"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
@@ -693,6 +696,9 @@
                             </Values>
                         </Data>
                     </AttributeInfo>
+                    <AttributeInfo Id="InstallationTracker" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionInstallationTracker"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
@@ -740,6 +746,9 @@
                     </AttributeInfo>
                     <AttributeInfo Id="ServiceStatusRepository" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="Repositories/ServiceStatusCollection"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionInstallationTracker" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionInstallationTracker"/>
                     </AttributeInfo>
                     <AttributeInfo Id="SubscriptionManager" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="SubscriptionManager"/>
@@ -1177,6 +1186,9 @@
                                             <Value>OnServiceStatusChanged</Value>
                                         </Values>
                                     </Data>
+                                </AttributeInfo>
+                                <AttributeInfo Id="InstallationTracker" Type="Reference" ExportId="ServiceVersionInstallationTracker">
+                                    <Data IsEnabled="false"/>
                                 </AttributeInfo>
                                 <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                                     <Data IsEnabled="false"/>

@@ -209,6 +209,9 @@ DocumentViewBase {
 	// ServiceStatusModel state: unlike serviceStatus it tells a failed service from an unknown one
 	property string serviceState: ""
 	readonly property bool serviceFailed: serviceStatusModel.isFailed(serviceState)
+	// A version is being installed on the service: the installer stops and starts it itself,
+	// so it is neither started nor stopped from the editor (the server refuses to save its changes).
+	readonly property bool serviceUpdating: serviceStatusModel.isUpdating(serviceState)
 	property bool operationInProgress: false
 	property string operationDescription: ""
 	property bool serviceIsDirty: false
@@ -238,6 +241,8 @@ DocumentViewBase {
 			if (n === serviceStatusModel.starting) return ServiceStatus.s_Starting
 			if (n === serviceStatusModel.stopping) return ServiceStatus.s_Stopping
 			if (n === serviceStatusModel.stopped) return ServiceStatus.s_NotRunning
+			// No token in agentino.ServiceStatus; the legacy mapping below would make it "stopped".
+			if (n === serviceStatusModel.updating) return "updating"
 			if (n === serviceStatusModel.unknown
 						|| n === serviceStatusModel.failed
 						|| n === serviceStatusModel.crashed)
@@ -438,11 +443,12 @@ DocumentViewBase {
 			(serviceEditorContainer.isNewService ? 0 : 10)
 		property string statusText: serviceEditorContainer.operationInProgress ? serviceEditorContainer.operationDescription :
 			(serviceEditorContainer.isNewService ? qsTr("Not saved yet") :
+				(serviceEditorContainer.serviceUpdating ? qsTr("Updating") :
 				(serviceEditorContainer.serviceStatus === ServiceStatus.s_Running ? qsTr("Running") :
 					(serviceEditorContainer.serviceStatus === ServiceStatus.s_Starting ? qsTr("Starting") :
 						(serviceEditorContainer.serviceStatus === ServiceStatus.s_Stopping ? qsTr("Stopping") :
 							(serviceEditorContainer.serviceStatus === ServiceStatus.s_NotRunning ? qsTr("Stopped") :
-									(serviceEditorContainer.serviceFailed ? qsTr("Failed") : qsTr("Unknown")))))))
+									(serviceEditorContainer.serviceFailed ? qsTr("Failed") : qsTr("Unknown"))))))))
 		anchors.top: parent.top
 		anchors.right: parent.right
 		anchors.topMargin: Style.marginXL
@@ -458,7 +464,8 @@ DocumentViewBase {
 			(serviceEditorContainer.isNewService ? Style.borderColor :
 				(serviceEditorContainer.serviceRunning ? Style.greenColor :
 					(serviceEditorContainer.serviceStatus === ServiceStatus.s_Starting ||
-					serviceEditorContainer.serviceStatus === ServiceStatus.s_Stopping ? Style.lightBlueColor :
+					serviceEditorContainer.serviceStatus === ServiceStatus.s_Stopping ||
+					serviceEditorContainer.serviceUpdating ? Style.lightBlueColor :
 						// Undefined (agent offline / not yet known) is not an error like a crashed/
 						// failed service - it's neutral "we don't know", so it gets a neutral gray
 						// instead of the same red used for a real failure.
@@ -486,6 +493,7 @@ DocumentViewBase {
 				radius: 5
 				anchors.verticalCenter: parent.verticalCenter
 				color: serviceEditorContainer.serviceRunning ? Style.greenColor :
+					serviceEditorContainer.serviceUpdating ? Style.lightBlueColor :
 					(serviceEditorContainer.serviceStatus === ServiceStatus.s_Undefined && !serviceEditorContainer.serviceFailed ? Style.subtitleColor : Style.errorColor)
 				visible: !serviceEditorContainer.isNewService && !serviceEditorContainer.operationInProgress
 			}

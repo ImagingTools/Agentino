@@ -22,6 +22,9 @@ namespace agentinogql
 	The installations of the versions of the services, kept in memory (see IServiceVersionInstallationTracker).
 	A service whose agent has not reported the result within the timeout is failed; the installations are
 	forgotten a day after they were started.
+
+	The component is a model (TModelCompWrap in AgentinoGqlPck): the publisher of the statuses of the services
+	observes it to show the services being updated.
 */
 class CServiceVersionInstallationTrackerComp:
 			public ilog::CLoggerComponentBase,
@@ -49,6 +52,7 @@ public:
 				const QByteArray& agentId,
 				const QByteArray& serviceId,
 				const QString& stage) override;
+	virtual bool IsServiceUpdating(const QByteArray& agentId, const QByteArray& serviceId) const override;
 
 private:
 	struct InstallationRecord
@@ -63,6 +67,12 @@ private:
 	void CheckTimeout(InstallationRecord& record) const;
 
 	int GetTimeout() const;
+
+	/**
+		Tell the observers that the services being updated have changed (the mutex must not be locked:
+		the observers ask the tracker again).
+	*/
+	void NotifyUpdatingServicesChanged();
 
 private:
 	I_ATTR(int, m_timeoutAttrPtr);

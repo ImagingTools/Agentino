@@ -8,7 +8,7 @@
 #include <QtCore/QString>
 
 // ACF includes
-#include <istd/IPolymorphic.h>
+#include <istd/IChangeable.h>
 
 
 namespace agentinogql
@@ -22,10 +22,25 @@ namespace agentinogql
 
 	The server handles the requests with a set of handlers per worker thread: the tracker is one component
 	of the server shared by them, so all its methods are thread-safe.
+
+	The tracker tells its observers (CF_UPDATING_SERVICES_CHANGED) when a service starts or ends being
+	updated: while it is, the server shows the status of the service as UPDATING and refuses to start,
+	stop, rename or delete it. The notification is sent outside the lock of the tracker, on the thread
+	of the request that changed it.
 */
-class IServiceVersionInstallationTracker: virtual public istd::IPolymorphic
+class IServiceVersionInstallationTracker: virtual public istd::IChangeable
 {
 public:
+	enum ChangeFlags
+	{
+		/**
+			A service started or ended being updated (see IsServiceUpdating). A service whose agent
+			does not report the result within the timeout ends being updated without a notification:
+			it is seen at the next query.
+		*/
+		CF_UPDATING_SERVICES_CHANGED = 0x5e7a1c30
+	};
+
 	enum InstallationState
 	{
 		IS_RUNNING,
@@ -94,6 +109,13 @@ public:
 				const QByteArray& agentId,
 				const QByteArray& serviceId,
 				const QString& stage) = 0;
+
+	/**
+		Check whether a version is being installed on the service: an installation on it is running
+		(it has not ended and has not run out of time).
+		\param agentId	agent of the service; empty for the service of any agent.
+	*/
+	virtual bool IsServiceUpdating(const QByteArray& agentId, const QByteArray& serviceId) const = 0;
 };
 
 

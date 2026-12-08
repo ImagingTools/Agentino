@@ -304,7 +304,20 @@ The main window consists of:
     tab is closed like any other tab. The agent reports the
     stages and the result to the server and the result to its log; an agent
     that has not reported the result within an hour counts as not updated. If the update fails the downloaded archive is removed and a service stopped
-    for it is started again. Requires the *View Services* right.
+    for it is started again. While a version is installed on a service its
+    status is **Updating** (in the services list of the agent, in the service
+    editor and on the **Topology** page): the agent stops and starts the
+    service itself, so **Start**, **Stop**, **Remove** (services list),
+    **Rename** and **Remove service** (**Topology**) are not available for it,
+    and the server refuses such requests and saving the changes of the
+    service in the editor with the message *The service '<name>' is being
+    updated. Wait until the update is finished and try again.* A new
+    installation does not start on a service that is still being updated
+    (the service is listed in the warnings). When the agent has reported the
+    result, the service shows its status again and the commands are
+    available; if the agent has not reported the result within an hour, the
+    lock is released and the status is refreshed at its next change or when
+    the page is opened. Requires the *View Services* right.
 * **The command panel** (toolbar) above the work area: New, Edit, Remove,
   Start, Stop, Approve, etc. The set of commands depends on the page, and
   their availability depends on the selected item and its state.
@@ -403,8 +416,8 @@ You can work with services from three places:
 
 The editor opens by double-clicking a service, with the **Edit** command, or
 with the **Enter** key on the selected topology item. The upper part shows
-the current service status (Running, Stopped, Starting, Stopping, Unknown, or
-*Not saved yet* for an unsaved service).
+the current service status (Running, Stopped, Starting, Stopping, Updating,
+Unknown, or *Not saved yet* for an unsaved service).
 
 #### General → Information
 
@@ -469,7 +482,8 @@ be offered to save them when starting (*This service has unsaved changes.
 Save and start it?*).
 
 If the agent is disconnected, the service status is unknown and the
-start/stop commands are unavailable.
+start/stop commands are unavailable. While a version is installed on the
+service (status **Updating**), it can be neither started, stopped nor removed.
 
 ### 9.4. Removing a service
 
@@ -511,6 +525,10 @@ Features:
 * **Rename** (or **F2**) — rename the selected group or service. A service is
   renamed on its agent, so the agent must be connected; agents are renamed in
   the agent editor.
+* While a version is installed on a service, its block shows the status
+  **Updating** (an update icon), and **Start**, **Stop**, **Rename** and
+  **Remove service** are not available for it (**Remove** from a
+  user-defined view is).
 * **Undo / Redo** (the first buttons of the toolbar; **Ctrl+Z**, **Ctrl+Shift+Z** or
   **Ctrl+Y**) — the changes of the topology are saved on the server at once;
   **Undo** reverts the last change and **Redo** applies the reverted change
@@ -729,7 +747,7 @@ Pages of the local interface:
 | Agent in Pending status | The agent is awaiting approval — run **Approve** |
 | Cannot open an agent (Edit is disabled) | The agent is not yet approved, is suspended or rejected |
 | Agent in Disconnected status | The agent service is stopped or there is no network connection to the server |
-| Start/Stop are disabled | The agent is disconnected (service status unknown) or you lack the rights |
+| Start/Stop are disabled | The agent is disconnected (service status unknown), a version is being installed on the service (status **Updating**) or you lack the rights |
 | *Cannot delete the service while the agent is disconnected* | Restore the connection to the agent and retry the removal |
 | *Failed to load plugin* | Wrong **Path** or the file is not accessible on the agent machine — fix the path and click **Reload** |
 | No suitable **Available Connections** | A service of the required type has not yet been added on any agent |
@@ -765,5 +783,6 @@ Pages of the local interface:
 | **Stopped** | The service is stopped |
 | **Starting** | Starting is in progress |
 | **Stopping** | Stopping is in progress |
+| **Updating** | A new version of the service is being installed; starting, stopping, renaming and removing are not available |
 | **Unknown** | The state is unknown (usually the agent is disconnected) |
 | **Not saved yet** | The service has been created but not saved yet |
