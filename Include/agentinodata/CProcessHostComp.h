@@ -22,8 +22,9 @@ namespace agentinodata
 /**
 	QProcess-based ProcessHost: owns child handles; emits ChildExited on death.
 	Supports TryAdopt(pid) for durable re-attach after agent restart.
-	No image-name kill; the process table is walked by FindUntrackedProcesses only (the
-	update of a service).
+	No image-name kill; the process table is walked by FindUntrackedProcesses and
+	FindFileUsers only (the update of a service). The users of the files are found by the
+	Restart Manager on Windows, by /proc/<pid>/fd and /proc/<pid>/maps on Linux.
 */
 class CProcessHostComp:
 			public QObject,
@@ -47,6 +48,9 @@ public:
 	virtual bool IsRunning(const QByteArray& serviceId) const override;
 	virtual qint64 Pid(const QByteArray& serviceId) const override;
 	virtual QList<qint64> FindUntrackedProcesses(const QString& program) const override;
+	virtual QHash<QString, QList<qint64>> FindFileUsers(const QStringList& filePaths) const override;
+	virtual bool EndUntrackedProcess(qint64 pid, bool force, QString& errorMessage) override;
+	virtual QString GetProcessPath(qint64 pid) const override;
 	virtual void Release(const QByteArray& serviceId) override;
 
 Q_SIGNALS:
@@ -87,6 +91,10 @@ private:
 		PIDs of all processes of the system (the agent may not open some of them).
 	*/
 	static QList<qint64> ListProcessIds();
+	/**
+		The processes using any of the files (Windows: one session of the Restart Manager).
+	*/
+	static QList<qint64> FindProcessesUsingFiles(const QStringList& filePaths);
 	static bool QueryProcessImagePath(qint64 pid, QString& imagePath, QString& errorMessage);
 	static bool ImagePathMatches(const QString& actualPath, const QString& expectedProgram);
 

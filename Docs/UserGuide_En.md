@@ -254,16 +254,26 @@ The main window consists of:
     `Install.bat` on Windows, `Install.sh` on Linux (the one nearest to the
     root of the archive) — and runs it with the folder of the service
     executable (**Path** on the *Information* tab of the service) as its
-    argument. The script copies the content of its folder (except the
+    argument. Before the script runs, the agent stops every process using
+    the files of the service being replaced (and their `<name>.old` left by
+    an earlier update): a service of the agent is stopped as a service and
+    started again after the update, another process is ended; if they have
+    not ended within the stop time (attribute `StopTimeout`, 60 seconds),
+    the update fails. The script copies the content of its folder (except the
     install scripts) into the folder of the service and removes its
     temporary folder; the exit code 0 means success, the output of the
-    script goes to the log of the agent. Then the agent starts the service,
+    script goes to the log of the agent. A file renamed to `<name>.old` by
+    the script and still used by another process was not replaced: the
+    update fails with the list of such files (at the *Copy* stage of the
+    installation tab). A file used by the agent itself (a plugin of the
+    service it has loaded) is replaced through `<name>.old`: the agent uses
+    the new file after its restart, a warning goes to the log. Then the agent starts the service,
     removes what is left of the temporary folder and sets the service
     version to the installed one. An archive without a script, a script
     with a non-zero exit code or one that has not ended within 10 minutes
     (attribute `InstallScriptTimeout`) fails the update. Example scripts
-    are in `Docs/ServiceUpdateScripts` (they rename a file in use, e.g. a
-    plugin loaded by the agent, to `<name>.old`). A
+    are in `Docs/ServiceUpdateScripts` (they rename a file in use to
+    `<name>.old`). A
     warning lists each agent the installation did not start on (another
     operating system family, no service of the type, agent not approved).
     The progress on the other agents is shown in a new tab
