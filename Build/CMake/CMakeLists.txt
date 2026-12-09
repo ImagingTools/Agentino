@@ -4,7 +4,6 @@ project(Agentino)
 
 
 option(WEB_COMPILE "Build whith web compatibility" ON)
-option(USE_NEW_WEB "Use new web compilation (jq_compile_web)" ON)
 option(BUILD_TESTING "Configures projects for testing" ON)
 
 set(JQML_WEB_ALL_VERSIONS "ON")
