@@ -3552,6 +3552,38 @@
         <source>Select an agent to open its terminal</source>
         <translation>选择一个代理以打开其终端</translation>
     </message>
+    <message>
+        <source>Log</source>
+        <translation>日志</translation>
+    </message>
+    <message>
+        <source>No events yet</source>
+        <translation>暂无事件</translation>
+    </message>
+    <message>
+        <source>The installation was started</source>
+        <translation>安装已开始</translation>
+    </message>
+    <message>
+        <source>The version %1 is installed</source>
+        <translation>版本 %1 已安装</translation>
+    </message>
+    <message>
+        <source>The version is installed</source>
+        <translation>版本已安装</translation>
+    </message>
+    <message>
+        <source>Unknown error</source>
+        <translation>未知错误</translation>
+    </message>
+    <message>
+        <source>Failed at the stage &quot;%1&quot;: %2</source>
+        <translation>在阶段“%1”失败：%2</translation>
+    </message>
+    <message>
+        <source>Failed: %1</source>
+        <translation>失败：%1</translation>
+    </message>
 </context>
 <context>
     <name>InstallServiceVersionDialog</name>

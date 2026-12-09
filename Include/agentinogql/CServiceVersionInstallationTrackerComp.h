@@ -66,6 +66,16 @@ private:
 	*/
 	void CheckTimeout(InstallationRecord& record) const;
 
+	/**
+		Write an event of the installation on the service to the log of the installation (the mutex is locked).
+		The stage of the entry is the current stage of the service.
+	*/
+	static void AddLogEntry(
+				Installation& installation,
+				const ServiceInstallation& service,
+				LogEventType type,
+				const QString& message = QString());
+
 	int GetTimeout() const;
 
 	/**

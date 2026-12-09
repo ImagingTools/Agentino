@@ -4,6 +4,7 @@
 
 // Qt includes
 #include <QtCore/QByteArray>
+#include <QtCore/QDateTime>
 #include <QtCore/QList>
 #include <QtCore/QString>
 
@@ -27,6 +28,8 @@ namespace agentinogql
 	updated: while it is, the server shows the status of the service as UPDATING and refuses to start,
 	stop, rename or delete it. The notification is sent outside the lock of the tracker, on the thread
 	of the request that changed it.
+	Every change of the installation on a service - its start, each stage begun, its result - is written to the
+	log of the installation (Installation::log) with its time.
 */
 class IServiceVersionInstallationTracker: virtual public istd::IChangeable
 {
@@ -67,6 +70,48 @@ public:
 	};
 
 	/**
+		Events of the log of an installation.
+	*/
+	enum LogEventType
+	{
+		/**
+			The agent was asked to install the version on the service.
+		*/
+		LET_STARTED,
+		/**
+			The agent began a stage (LogEntry::stage).
+		*/
+		LET_STAGE,
+		/**
+			The version is installed on the service.
+		*/
+		LET_SUCCEEDED,
+		/**
+			The installation on the service failed (LogEntry::message), at the stage LogEntry::stage if the agent
+			had reported one.
+		*/
+		LET_FAILED
+	};
+
+	/**
+		An event of an installation on a service, in the log of the installation.
+	*/
+	struct LogEntry
+	{
+		// Time of the event (UTC)
+		QDateTime time;
+		QByteArray agentId;
+		QString agentName;
+		QByteArray serviceId;
+		QString serviceName;
+		LogEventType type = LET_STARTED;
+		// LET_STAGE: the stage begun; LET_FAILED: the stage the installation failed at (empty if none was reported)
+		QString stage;
+		// LET_FAILED: why the installation failed
+		QString message;
+	};
+
+	/**
 		An installation of a version on the services of the agents.
 	*/
 	struct Installation
@@ -74,6 +119,8 @@ public:
 		QByteArray installationId;
 		QString version;
 		QList<ServiceInstallation> services;
+		// The events of the installation on all its services, in the order they happened
+		QList<LogEntry> log;
 	};
 
 	/**

@@ -3552,6 +3552,38 @@
         <source>Select an agent to open its terminal</source>
         <translation>エージェントを選択するとそのターミナルが開きます</translation>
     </message>
+    <message>
+        <source>Log</source>
+        <translation>ログ</translation>
+    </message>
+    <message>
+        <source>No events yet</source>
+        <translation>イベントはまだありません</translation>
+    </message>
+    <message>
+        <source>The installation was started</source>
+        <translation>インストールを開始しました</translation>
+    </message>
+    <message>
+        <source>The version %1 is installed</source>
+        <translation>バージョン %1 がインストールされました</translation>
+    </message>
+    <message>
+        <source>The version is installed</source>
+        <translation>バージョンがインストールされました</translation>
+    </message>
+    <message>
+        <source>Unknown error</source>
+        <translation>不明なエラー</translation>
+    </message>
+    <message>
+        <source>Failed at the stage &quot;%1&quot;: %2</source>
+        <translation>ステージ「%1」で失敗しました: %2</translation>
+    </message>
+    <message>
+        <source>Failed: %1</source>
+        <translation>失敗しました: %1</translation>
+    </message>
 </context>
 <context>
     <name>InstallServiceVersionDialog</name>

@@ -1745,6 +1745,38 @@
         <source>Select an agent to open its terminal</source>
         <translation>Выберите агента, чтобы открыть его терминал</translation>
     </message>
+    <message>
+        <source>Log</source>
+        <translation>Лог</translation>
+    </message>
+    <message>
+        <source>No events yet</source>
+        <translation>Событий пока нет</translation>
+    </message>
+    <message>
+        <source>The installation was started</source>
+        <translation>Установка запущена</translation>
+    </message>
+    <message>
+        <source>The version %1 is installed</source>
+        <translation>Версия %1 установлена</translation>
+    </message>
+    <message>
+        <source>The version is installed</source>
+        <translation>Версия установлена</translation>
+    </message>
+    <message>
+        <source>Unknown error</source>
+        <translation>Неизвестная ошибка</translation>
+    </message>
+    <message>
+        <source>Failed at the stage &quot;%1&quot;: %2</source>
+        <translation>Ошибка на этапе «%1»: %2</translation>
+    </message>
+    <message>
+        <source>Failed: %1</source>
+        <translation>Ошибка: %1</translation>
+    </message>
 </context>
 <context>
     <name>InstallServiceVersionDialog</name>

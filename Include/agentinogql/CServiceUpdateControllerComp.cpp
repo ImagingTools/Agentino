@@ -642,10 +642,27 @@ sdl::V1_0::agentino::CInstallServiceVersionPayload CServiceUpdateControllerComp:
 		installations << item;
 	}
 
+	QList<sdl::V1_0::agentino::CServiceVersionInstallationLogEntry> logEntries;
+	for (const IServiceVersionInstallationTracker::LogEntry& entry : std::as_const(installation.log)){
+		sdl::V1_0::agentino::CServiceVersionInstallationLogEntry item;
+		item.timestamp = entry.time.toUTC().toString(Qt::ISODateWithMs);
+		item.agentId = entry.agentId;
+		item.agentName = entry.agentName;
+		item.serviceId = entry.serviceId;
+		item.serviceName = entry.serviceName;
+		item.eventType = GetLogEventTypeName(entry.type);
+		item.stage = entry.stage;
+		item.message = entry.message;
+
+		logEntries << item;
+	}
+
 	payload.installationId = installation.installationId;
 	payload.version = installation.version;
 	payload.installations.Emplace();
 	payload.installations->FromList(installations);
+	payload.logEntries.Emplace();
+	payload.logEntries->FromList(logEntries);
 
 	return payload;
 }
@@ -1465,6 +1482,24 @@ QString CServiceUpdateControllerComp::GetInstallationStateName(IServiceVersionIn
 
 	default:
 		return QStringLiteral("Running");
+	}
+}
+
+
+QString CServiceUpdateControllerComp::GetLogEventTypeName(IServiceVersionInstallationTracker::LogEventType type)
+{
+	switch (type){
+	case IServiceVersionInstallationTracker::LET_STAGE:
+		return QStringLiteral("Stage");
+
+	case IServiceVersionInstallationTracker::LET_SUCCEEDED:
+		return QStringLiteral("Succeeded");
+
+	case IServiceVersionInstallationTracker::LET_FAILED:
+		return QStringLiteral("Failed");
+
+	default:
+		return QStringLiteral("Started");
 	}
 }
 
