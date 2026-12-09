@@ -169,6 +169,11 @@ bool CServiceVersionCollectionControllerComp::CreateRepresentationFromObject(
 		representationObject.installationCount = GetVersionAgentNames(serviceTypeId, version, operatingSystem).count();
 	}
 
+	if (requestInfo.items.isLatestRequested){
+		representationObject.latest = (versionInfoPtr != nullptr)
+					&& IsLatestVersion(versionInfoPtr->GetServiceTypeId(), versionInfoPtr->GetOperatingSystem(), versionInfoPtr->GetVersion());
+	}
+
 	return true;
 }
 
@@ -555,6 +560,27 @@ QList<CServiceVersionCollectionControllerComp::VersionElement> CServiceVersionCo
 	}
 
 	return retVal;
+}
+
+
+bool CServiceVersionCollectionControllerComp::IsLatestVersion(
+			const QByteArray& serviceTypeId,
+			const QString& operatingSystem,
+			const QString& version) const
+{
+	const QString checkedVersion = version.trimmed();
+	if (serviceTypeId.isEmpty() || checkedVersion.isEmpty()){
+		return false;
+	}
+
+	const QList<VersionElement> elements = GetVersionElements(serviceTypeId, &operatingSystem);
+	for (const VersionElement& element : elements){
+		if (CompareVersions(element.version.trimmed(), checkedVersion) > 0){
+			return false;
+		}
+	}
+
+	return true;
 }
 
 

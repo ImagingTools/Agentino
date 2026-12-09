@@ -30,6 +30,9 @@ namespace agentinogql
 	of the request that changed it.
 	Every change of the installation on a service - its start, each stage begun, its result - is written to the
 	log of the installation (Installation::log) with its time.
+	The user can cancel the installation on an agent (CancelServiceVersionInstallation of Updates.sdl) until the
+	service is stopped: the services are marked as being cancelled (RequestServiceInstallationCancel), the agent is
+	asked to cancel their updates, its answer ends the cancellation (EndServiceInstallationCancel).
 */
 class IServiceVersionInstallationTracker: virtual public istd::IChangeable
 {
@@ -48,7 +51,12 @@ public:
 	{
 		IS_RUNNING,
 		IS_SUCCEEDED,
-		IS_FAILED
+		IS_FAILED,
+		/**
+			The installation was cancelled by the user (RequestServiceInstallationCancel): the agent dropped the
+			update before the service was stopped.
+		*/
+		IS_CANCELLED
 	};
 
 	/**
@@ -65,8 +73,13 @@ public:
 		// "Unpack", "Stop", "Copy", "Start"); a failed installation keeps the stage it failed at. Empty until
 		// the agent reports the first one.
 		QString stage;
-		// Why the installation failed
+		// Progress of the stage in percent (0-100) as the agent has reported it last; -1 if the stage has no progress
+		// or the agent does not report it. An ended installation keeps the progress it ended at.
+		int progress = -1;
+		// Why the installation failed or was cancelled
 		QString message;
+		// The cancellation of the running installation was requested: the agent has not answered yet
+		bool cancelling = false;
 	};
 
 	/**
@@ -90,7 +103,19 @@ public:
 			The installation on the service failed (LogEntry::message), at the stage LogEntry::stage if the agent
 			had reported one.
 		*/
-		LET_FAILED
+		LET_FAILED,
+		/**
+			The user asked to cancel the installation on the service.
+		*/
+		LET_CANCEL_REQUESTED,
+		/**
+			The installation on the service was cancelled (LogEntry::message).
+		*/
+		LET_CANCELLED,
+		/**
+			The agent did not cancel the installation on the service (LogEntry::message): it goes on.
+		*/
+		LET_CANCEL_REFUSED
 	};
 
 	/**
@@ -107,7 +132,7 @@ public:
 		LogEventType type = LET_STARTED;
 		// LET_STAGE: the stage begun; LET_FAILED: the stage the installation failed at (empty if none was reported)
 		QString stage;
-		// LET_FAILED: why the installation failed
+		// LET_FAILED, LET_CANCELLED, LET_CANCEL_REFUSED: why
 		QString message;
 	};
 
@@ -137,6 +162,8 @@ public:
 
 	/**
 		End the installation on a service of an agent. An ended installation is not changed again.
+		A failure of an installation being cancelled (the agent reports the update it has dropped on the cancellation
+		before it has answered it) ends it as cancelled.
 		\return false if the installation has no such service of the agent.
 	*/
 	virtual bool FinishServiceInstallation(
@@ -147,15 +174,53 @@ public:
 				const QString& message) = 0;
 
 	/**
-		Set the stage the installation on a service of an agent has reached. The stage of an ended
-		installation is not changed.
+		Set the stage the installation on a service of an agent has reached and its progress. The stage and
+		the progress of an ended installation are not changed. The current stage again changes its progress only.
+		\param progress	progress of the stage in percent (0-100), -1 if the stage has no progress.
 		\return false if the installation has no such service of the agent.
 	*/
 	virtual bool SetServiceInstallationStage(
 				const QByteArray& installationId,
 				const QByteArray& agentId,
 				const QByteArray& serviceId,
-				const QString& stage) = 0;
+				const QString& stage,
+				int progress) = 0;
+
+	/**
+		Mark the running installations on the services of an agent as being cancelled (ServiceInstallation::cancelling):
+		those not being cancelled yet, at a stage the agent can cancel (IsCancellableStage).
+		\param serviceIds	set to the services marked: the agent is asked to cancel their updates, the answer is
+							given to EndServiceInstallationCancel.
+		\param errorMessage	why no service is marked.
+		\return false if no service is marked.
+	*/
+	virtual bool RequestServiceInstallationCancel(
+				const QByteArray& installationId,
+				const QByteArray& agentId,
+				QList<QByteArray>& serviceIds,
+				QString& errorMessage) = 0;
+
+	/**
+		End the cancellation of the installation on a service of an agent with the answer of the agent.
+		\param cancelled	the installation is cancelled (with \a message): it ends as cancelled unless it has ended
+							already; otherwise it goes on (the agent refused the cancellation: \a message).
+		\return false if the installation has no such service of the agent.
+	*/
+	virtual bool EndServiceInstallationCancel(
+				const QByteArray& installationId,
+				const QByteArray& agentId,
+				const QByteArray& serviceId,
+				bool cancelled,
+				const QString& message) = 0;
+
+	/**
+		Check whether the agent can cancel an installation at the stage it has reported: before the service is stopped
+		(no stage yet, "Download" or "Unpack").
+	*/
+	static bool IsCancellableStage(const QString& stage)
+	{
+		return stage.isEmpty() || stage == QStringLiteral("Download") || stage == QStringLiteral("Unpack");
+	}
 
 	/**
 		Check whether a version is being installed on the service: an installation on it is running

@@ -160,6 +160,12 @@ protected:
 		const sdl::V1_0::agentino::CUpdateServiceVersionGqlRequest& updateServiceVersionRequest,
 		const ::imtgql::CGqlRequest& gqlRequest,
 		QString& errorMessage) const override;
+	// Not proxied (not in CommandIds): the tab of an installation cancels it with CancelServiceVersionInstallation of
+	// Updates.sdl, the server sends the request to the agent itself (CServiceUpdateControllerComp).
+	virtual sdl::V1_0::agentino::CCancelServiceVersionUpdateResponse OnCancelServiceVersionUpdate(
+		const sdl::V1_0::agentino::CCancelServiceVersionUpdateGqlRequest& cancelServiceVersionUpdateRequest,
+		const ::imtgql::CGqlRequest& gqlRequest,
+		QString& errorMessage) const override;
 	// Handles the generic 'RemoveElements' command (imtbase collection schema) for the
 	// 'Services' collection - forwards it to the owning Agent, mirroring OnServicesRemove.
 	virtual sdl::V1_0::imtbase::CRemoveElementsPayload OnRemoveElements(

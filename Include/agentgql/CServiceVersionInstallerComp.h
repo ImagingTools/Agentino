@@ -7,6 +7,7 @@
 
 // Qt includes
 #include <QtCore/QDeadlineTimer>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QList>
 #include <QtCore/QMutex>
@@ -81,7 +82,10 @@ namespace agentgql
 	The stages of the update - "Download" (1), "Unpack" (2), "Stop" (3), "Copy" (4, the install scripts of the
 	archives), "Start" (5) - are reported to the server when they begin, each one once
 	(ReportServiceVersionInstallationStage of Updates.sdl); the stages from "Unpack" on begin when the server has
-	accepted their report, so the page of the server shows a stage while it runs. The result is reported to the log of the agent and
+	accepted their report, so the page of the server shows a stage while it runs. "Download", "Unpack" and "Copy"
+	have a progress in percent (the received part of the archives, the archives unpacked, the archives installed):
+	it is reported with the stage (0) and then with the same stage again as it changes, at most once a second
+	(SetStageProgress). The result is reported to the log of the agent and
 	to the server (ReportServiceVersionInstallation); both are sent over the WebSocket client of the agent with
 	the ID of the installation the server sent, one after another: the installation tab of the server shows the
 	progress of the installation with them. A failed update (no script in
@@ -99,6 +103,12 @@ namespace agentgql
 
 	The updates run on the thread of this component (the main thread), one after another; the downloads
 	and the install scripts are asynchronous.
+
+	An update can be cancelled by the server (CancelServiceVersionUpdate) while the service still runs: an update
+	waiting for its turn is dropped; the running one is cancelled in the stages "Download" and "Unpack" - the running
+	download is aborted, the next step of the update fails it (FailUpdate: the temporary folder is removed, the end is
+	reported to the server as failed). From the stage "Stop" on the update is not cancelled: the service would be
+	left half replaced.
 */
 class CServiceVersionInstallerComp:
 			public QObject,
@@ -129,6 +139,10 @@ public:
 				const QStringList& archiveUrls,
 				const QByteArray& installationId,
 				QString& errorMessage) override;
+	virtual CancelResult CancelServiceVersionUpdate(
+				const QByteArray& serviceId,
+				const QByteArray& installationId,
+				QString& message) override;
 
 protected:
 	// reimplemented (icomp::CComponentBase)
@@ -187,7 +201,28 @@ private:
 		QStringList agentFilePaths;
 		// The other services of the agent stopped because they use the replaced files: they run again after the update
 		QList<QByteArray> stoppedServiceIds;
+		// The stage begun last ("Download", "Unpack", "Stop", "Copy", "Start"): the update can be cancelled before "Stop"
+		QString stage;
+		// Progress of the stage in percent (0-100), -1 if the stage has no progress ("Stop", "Start"): the archives
+		// downloaded ("Download"), unpacked ("Unpack"), installed by their install scripts ("Copy")
+		int progress = -1;
+		// The progress reported to the server last, and since when (see SetStageProgress)
+		int reportedProgress = -1;
+		QElapsedTimer progressReportTimer;
+		// The update was cancelled (CancelServiceVersionUpdate): it fails at its next step
+		bool isCancelRequested = false;
 	};
+
+	/**
+		Cancel the update of the service on the thread of the component (see CancelServiceVersionUpdate).
+	*/
+	CancelResult CancelUpdate(const QByteArray& serviceId, const QByteArray& installationId, QString& message);
+
+	/**
+		End the current update if it was cancelled: it fails with the message of the cancellation.
+		\return \c true if it was cancelled: the step calling it does nothing more.
+	*/
+	bool FailIfCancelled();
 
 	/**
 		Start the next update of the queue unless one is running.
@@ -220,6 +255,12 @@ private:
 		Write the received data of the download into the file.
 	*/
 	void OnDownloadDataReceived();
+
+	/**
+		Set the progress of the stage "Download" from the received part of the archive being downloaded.
+		\param bytesTotal	Size of the archive, -1 if it is not known: the archives downloaded so far count only.
+	*/
+	void OnDownloadProgress(qint64 bytesReceived, qint64 bytesTotal);
 
 	/**
 		End the download of the archive: check it, rename the file and download the next archive.
@@ -309,6 +350,8 @@ private:
 		// The result (ReportServiceVersionInstallation), otherwise a stage (ReportServiceVersionInstallationStage)
 		bool isResult = false;
 		QString stage;
+		// Progress of the stage in percent, -1 if it has none
+		int progress = -1;
 		bool succeeded = false;
 		QString message;
 	};
@@ -316,8 +359,17 @@ private:
 	/**
 		Report the stage the current update begins to the server (ReportServiceVersionInstallationStage):
 		"Download", "Unpack", "Stop", "Copy" or "Start".
+		\param progress	Progress of the stage in percent at its beginning (0), -1 for a stage without progress.
 	*/
-	void ReportStage(const QString& stage);
+	void ReportStage(const QString& stage, int progress = -1);
+
+	/**
+		Set the progress of the current stage in percent (0-100) of the \c doneCount of \c totalCount parts (the
+		archives) and report it to the server (the stage again with the new progress) at most once per
+		s_progressReportInterval: a change within the interval is reported with the next one, or not at all when
+		the next stage begins first.
+	*/
+	void SetStageProgress(double doneCount, int totalCount);
 
 	/**
 		Report the result of the current update to the server (ReportServiceVersionInstallation).
@@ -330,7 +382,8 @@ private:
 	bool IsReported();
 
 	/**
-		Queue the report: the reports are sent one after another, in their order.
+		Queue the report: the reports are sent one after another, in their order. The progress of a stage replaces
+		that of the same stage queued last and not sent yet: the server gets the last progress only.
 	*/
 	void EnqueueReport(const Report& report);
 

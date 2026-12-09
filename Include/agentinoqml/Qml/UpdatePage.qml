@@ -12,7 +12,10 @@ import agentinoUpdatesSdl 1.0
 // The panel on the left filters the table by the operating system family of the agents
 // (Windows / Linux / macOS / Other, Unknown for the agents that did not report one); there is no item
 // for all of them: the first item is selected once the families are known.
-// "Latest version" and "Auto-update" are not provided by the server yet, so the columns stay empty.
+// "Latest version" is the latest of the versions of the service added on its versions page (for the selected family,
+// for all of them under "Unknown"); "Auto-update" is not provided by the server yet, so the column stays empty.
+// "Status" (the last column): "Latest" if all the services of the type run the latest version of the family of their
+// agent, "Outdated" if some of them runs an older one, nothing otherwise.
 // A double click on a service opens the versions page of the service (ServiceVersionsView.qml) in a new tab;
 // a double click on a version there opens the tab of the version (ServiceVersionInfoView.qml).
 // New versions found by the server in the folders of the versions (ServiceVersionUpdatesModel) are counted on
@@ -180,6 +183,30 @@ ViewBase {
 	// An installation tab has seen an agent install a version: the versions pages request the installations again.
 	signal serviceVersionInstalled()
 
+	// A versions page has added or removed versions: the column "Latest version" is requested again (the collection
+	// of the versions sends no change notifications).
+	function serviceVersionsChanged(){
+		updatePage.loadServices()
+	}
+
+	// An agent has installed a version: the column "Status" changes. The server takes the new version of the
+	// service from the agent a moment after the agent has reported it (as on the versions page), so the services
+	// are requested once more a little later.
+	function reloadServicesAfterInstallation(){
+		updatePage.loadServices()
+		servicesRefreshTimer.restart()
+	}
+
+	Timer {
+		id: servicesRefreshTimer
+
+		interval: 3000
+
+		onTriggered: {
+			updatePage.loadServices()
+		}
+	}
+
 	Component {
 		id: serviceVersionsViewComp
 
@@ -200,6 +227,7 @@ ViewBase {
 		ServiceVersionInstallationView {
 			onVersionInstalled: {
 				updatePage.serviceVersionInstalled()
+				updatePage.reloadServicesAfterInstallation()
 			}
 		}
 	}
@@ -364,6 +392,10 @@ ViewBase {
 			headersModel.setData("id", "autoUpdate", index)
 			headersModel.setData("name", qsTr("Auto-update"), index)
 
+			index = headersModel.insertNewItem()
+			headersModel.setData("id", "status", index)
+			headersModel.setData("name", qsTr("Status"), index)
+
 			servicesTable.headers = headersModel
 		}
 	}
@@ -395,6 +427,59 @@ ViewBase {
 
 			onReused: {
 				autoUpdateCell.autoUpdate = autoUpdateCell.getValue() === true
+			}
+		}
+	}
+
+	// "Status" cell: whether the services of the type run the latest version - "Latest" with the StateOk icon,
+	// "Outdated" (some service runs an older version) with the Warning icon, nothing for any other value.
+	Component {
+		id: statusCellComp
+
+		TableCellDelegateBase {
+			id: statusCell
+
+			property string status: ""
+			readonly property bool isLatest: statusCell.status === "Latest"
+			readonly property bool isOutdated: statusCell.status === "Outdated"
+			readonly property real textLeftMargin: statusCell.rowDelegate ? statusCell.rowDelegate.textLeftMargin : Style.marginL
+			readonly property real textRightMargin: statusCell.rowDelegate ? statusCell.rowDelegate.textRightMargin : Style.marginL
+
+			Image {
+				id: statusIcon
+
+				anchors.left: parent.left
+				anchors.leftMargin: statusCell.textLeftMargin
+				anchors.verticalCenter: parent.verticalCenter
+
+				width: Style.iconSizeS
+				height: width
+				fillMode: Image.PreserveAspectFit
+				sourceSize.width: width
+				sourceSize.height: height
+
+				visible: statusCell.isLatest || statusCell.isOutdated
+				source: statusCell.isLatest ? "qrc:/" + Style.getIconPath("Icons/StateOk", Icon.State.On, Icon.Mode.Normal)
+											: statusCell.isOutdated ? "qrc:/" + Style.getIconPath("Icons/Warning", Icon.State.On, Icon.Mode.Normal) : ""
+			}
+
+			BaseText {
+				anchors.left: statusIcon.right
+				anchors.leftMargin: Style.marginS
+				anchors.right: parent.right
+				anchors.rightMargin: statusCell.textRightMargin
+				anchors.verticalCenter: parent.verticalCenter
+
+				visible: statusIcon.visible
+				text: statusCell.isLatest ? qsTr("Latest") : statusCell.isOutdated ? qsTr("Outdated") : ""
+				color: statusCell.isOutdated ? Style.errorTextColor : Style.textColor
+				font.pixelSize: Style.fontSizeM
+				elide: Text.ElideRight
+			}
+
+			onReused: {
+				let value = statusCell.getValue()
+				statusCell.status = value ? String(value) : ""
 			}
 		}
 	}
@@ -481,6 +566,7 @@ ViewBase {
 		onHeadersChanged: {
 			servicesTable.setColumnContentById("name", nameCellComp)
 			servicesTable.setColumnContentById("autoUpdate", autoUpdateCellComp)
+			servicesTable.setColumnContentById("status", statusCellComp)
 		}
 
 		onDoubleClicked: {
@@ -558,6 +644,7 @@ ViewBase {
 			itemsFields.InsertField("agentCount")
 			itemsFields.InsertField("latestVersion")
 			itemsFields.InsertField("autoUpdate")
+			itemsFields.InsertField("status")
 			payloadFields.InsertFieldObject(itemsFields)
 
 			return payloadFields

@@ -31,7 +31,9 @@ QByteArray CServiceVersionInstallationTrackerComp::CreateInstallation(const QStr
 	for (ServiceInstallation& service : record.installation.services){
 		service.state = IS_RUNNING;
 		service.stage.clear();
+		service.progress = -1;
 		service.message.clear();
+		service.cancelling = false;
 
 		AddLogEntry(record.installation, service, LET_STARTED);
 	}
@@ -102,10 +104,14 @@ bool CServiceVersionInstallationTrackerComp::FinishServiceInstallation(
 
 			// The first result counts (e.g. a timeout is not overwritten by a late report).
 			if (service.state == IS_RUNNING){
-				service.state = succeeded ? IS_SUCCEEDED : IS_FAILED;
-				service.message = message;
+				// The agent reports the update it has dropped on the cancellation, maybe before its answer to it.
+				const bool isCancelled = !succeeded && service.cancelling;
 
-				AddLogEntry(iter->installation, service, succeeded ? LET_SUCCEEDED : LET_FAILED, message);
+				service.state = succeeded ? IS_SUCCEEDED : (isCancelled ? IS_CANCELLED : IS_FAILED);
+				service.message = message;
+				service.cancelling = false;
+
+				AddLogEntry(iter->installation, service, succeeded ? LET_SUCCEEDED : (isCancelled ? LET_CANCELLED : LET_FAILED), message);
 
 				isEnded = true;
 			}
@@ -129,7 +135,8 @@ bool CServiceVersionInstallationTrackerComp::SetServiceInstallationStage(
 			const QByteArray& installationId,
 			const QByteArray& agentId,
 			const QByteArray& serviceId,
-			const QString& stage)
+			const QString& stage,
+			int progress)
 {
 	QMutexLocker locker(&m_mutex);
 
@@ -143,18 +150,155 @@ bool CServiceVersionInstallationTrackerComp::SetServiceInstallationStage(
 			continue;
 		}
 
-		// A late report does not change an ended installation: it keeps the stage it ended at. A repeated
-		// report of the current stage is not logged again.
-		if (service.state == IS_RUNNING && service.stage != stage){
-			service.stage = stage;
+		// A late report does not change an ended installation: it keeps the stage and the progress it ended at.
+		// A repeated report of the current stage changes its progress only: it is not logged again.
+		if (service.state == IS_RUNNING){
+			if (service.stage != stage){
+				service.stage = stage;
 
-			AddLogEntry(iter->installation, service, LET_STAGE);
+				AddLogEntry(iter->installation, service, LET_STAGE);
+			}
+
+			service.progress = progress;
 		}
 
 		return true;
 	}
 
 	return false;
+}
+
+
+bool CServiceVersionInstallationTrackerComp::RequestServiceInstallationCancel(
+			const QByteArray& installationId,
+			const QByteArray& agentId,
+			QList<QByteArray>& serviceIds,
+			QString& errorMessage)
+{
+	serviceIds.clear();
+	errorMessage.clear();
+
+	QMutexLocker locker(&m_mutex);
+
+	auto iter = m_installations.find(installationId);
+	if (iter == m_installations.end()){
+		errorMessage = QStringLiteral("The installation does not exist");
+
+		return false;
+	}
+
+	CheckTimeout(*iter);
+
+	bool hasAgent = false;
+	bool hasRunning = false;
+	bool hasCancelling = false;
+	for (ServiceInstallation& service : iter->installation.services){
+		if (service.agentId != agentId){
+			continue;
+		}
+
+		hasAgent = true;
+
+		if (service.state != IS_RUNNING){
+			continue;
+		}
+
+		hasRunning = true;
+
+		if (service.cancelling){
+			hasCancelling = true;
+
+			continue;
+		}
+
+		// The service is stopped for the copying of the files from the stage "Stop" on: it would be left half replaced.
+		if (!IsCancellableStage(service.stage)){
+			continue;
+		}
+
+		service.cancelling = true;
+
+		AddLogEntry(iter->installation, service, LET_CANCEL_REQUESTED);
+
+		serviceIds << service.serviceId;
+	}
+
+	if (!serviceIds.isEmpty()){
+		return true;
+	}
+
+	if (!hasAgent){
+		errorMessage = QStringLiteral("The installation has no service of the agent");
+	}
+	else if (!hasRunning){
+		errorMessage = QStringLiteral("The installation on the agent has ended");
+	}
+	else if (hasCancelling){
+		errorMessage = QStringLiteral("The installation on the agent is being cancelled already");
+	}
+	else{
+		errorMessage = QStringLiteral("The service is being replaced: the installation cannot be cancelled any more");
+	}
+
+	return false;
+}
+
+
+bool CServiceVersionInstallationTrackerComp::EndServiceInstallationCancel(
+			const QByteArray& installationId,
+			const QByteArray& agentId,
+			const QByteArray& serviceId,
+			bool cancelled,
+			const QString& message)
+{
+	bool isFound = false;
+	bool isEnded = false;
+
+	{
+		QMutexLocker locker(&m_mutex);
+
+		auto iter = m_installations.find(installationId);
+		if (iter == m_installations.end()){
+			return false;
+		}
+
+		for (ServiceInstallation& service : iter->installation.services){
+			if (service.agentId != agentId || service.serviceId != serviceId){
+				continue;
+			}
+
+			isFound = true;
+
+			// The installation may have ended meanwhile: by the report of the agent (a cancelled update is reported
+			// as failed, see FinishServiceInstallation) or by the timeout.
+			if (service.state != IS_RUNNING || !service.cancelling){
+				break;
+			}
+
+			service.cancelling = false;
+
+			if (cancelled){
+				service.state = IS_CANCELLED;
+				service.message = message;
+
+				AddLogEntry(iter->installation, service, LET_CANCELLED, message);
+
+				isEnded = true;
+			}
+			else{
+				AddLogEntry(iter->installation, service, LET_CANCEL_REFUSED, message);
+			}
+
+			break;
+		}
+	}
+
+	// The service is not updated any more: its real status is shown again and its commands are allowed.
+	if (isEnded){
+		NotifyUpdatingServicesChanged();
+	}
+
+	return isFound;
 }
 
 
@@ -194,6 +338,7 @@ void CServiceVersionInstallationTrackerComp::CheckTimeout(InstallationRecord& re
 	for (ServiceInstallation& service : record.installation.services){
 		if (service.state == IS_RUNNING){
 			service.state = IS_FAILED;
+			service.cancelling = false;
 			service.message = QStringLiteral("The agent did not report the result within %1 minutes").arg(timeout / 60);
 
 			AddLogEntry(record.installation, service, LET_FAILED, service.message);

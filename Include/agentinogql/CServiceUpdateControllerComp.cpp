@@ -17,6 +17,7 @@
 
 // Agentino includes
 #include <agentinodata/IServiceInfo.h>
+#include <agentinogql/CServiceVersionCollectionControllerComp.h>
 #include <agentinogql/CServiceVersionPaths.h>
 #include <agentinogql/CVersionInfoFile.h>
 
@@ -152,13 +153,16 @@ sdl::V1_0::agentino::CServiceUpdateListPayload CServiceUpdateControllerComp::OnS
 
 	QList<sdl::V1_0::agentino::CServiceUpdateItem> items;
 
-	const QMap<QString, int> serviceAgentCounts = GetServiceAgentCounts(operatingSystemFamilyPtr);
-	for (QMap<QString, int>::const_iterator iter = serviceAgentCounts.constBegin(); iter != serviceAgentCounts.constEnd(); ++iter){
+	const QMap<QString, ServiceTypeSummary> serviceTypeSummaries = GetServiceTypeSummaries(operatingSystemFamilyPtr);
+	const QMap<QString, QString> latestVersions = GetLatestVersions(operatingSystemFamilyPtr);
+	for (QMap<QString, ServiceTypeSummary>::const_iterator iter = serviceTypeSummaries.constBegin(); iter != serviceTypeSummaries.constEnd(); ++iter){
 		sdl::V1_0::agentino::CServiceUpdateItem item;
 		item.id = iter.key().toUtf8();
 		item.name = iter.key();
-		item.agentCount = iter.value();
-		item.latestVersion = QString();
+		item.agentCount = iter.value().agentCount;
+		// Empty if no version of the service type is added for the family
+		item.latestVersion = latestVersions.value(iter.key());
+		item.status = GetServiceTypeStatus(iter.value());
 		// item.autoUpdate is not provided yet: left unset, the page shows no icon.
 
 		items << item;
@@ -628,7 +632,10 @@ sdl::V1_0::agentino::CInstallServiceVersionPayload CServiceUpdateControllerComp:
 		item.serviceName = service.serviceName;
 		item.started = true;
 		item.state = GetInstallationStateName(service.state);
+		item.cancelling = service.cancelling;
 		item.stage = service.stage;
+		// Always set: -1 tells the web client the stage has no progress (an absent Int is 0 there).
+		item.progress = service.progress;
 		item.message = service.message;
 
 		installations << item;
@@ -655,6 +662,72 @@ sdl::V1_0::agentino::CInstallServiceVersionPayload CServiceUpdateControllerComp:
 	payload.installations->FromList(installations);
 	payload.logEntries.Emplace();
 	payload.logEntries->FromList(logEntries);
+
+	return payload;
+}
+
+
+sdl::V1_0::agentino::CCancelServiceVersionInstallationPayload CServiceUpdateControllerComp::OnCancelServiceVersionInstallation(
+			const sdl::V1_0::agentino::CCancelServiceVersionInstallationGqlRequest& cancelServiceVersionInstallationRequest,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::CCancelServiceVersionInstallationPayload payload;
+	payload.requested = false;
+
+	if (!m_installationTrackerCompPtr.IsValid() || !m_asyncApiClientCompPtr.IsValid()){
+		errorMessage = QStringLiteral("Unable to cancel the installation of the service version. Error: Component references 'InstallationTracker' or 'AsyncApiClient' were not set");
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return payload;
+	}
+
+	const sdl::V1_0::agentino::CancelServiceVersionInstallationRequestArguments arguments = cancelServiceVersionInstallationRequest.GetRequestedArguments();
+
+	QByteArray installationId;
+	QByteArray agentId;
+	if (arguments.input.has_value()){
+		if (arguments.input->installationId.has_value()){
+			installationId = *arguments.input->installationId;
+		}
+		if (arguments.input->agentId.has_value()){
+			agentId = *arguments.input->agentId;
+		}
+	}
+
+	if (installationId.isEmpty() || agentId.isEmpty()){
+		errorMessage = QStringLiteral("Unable to cancel the installation of the service version. Error: The installation or the agent is not set");
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return payload;
+	}
+
+	// The services the agent may still cancel are marked as being cancelled until it answers.
+	QList<QByteArray> serviceIds;
+	QString cancelError;
+	if (!m_installationTrackerCompPtr->RequestServiceInstallationCancel(installationId, agentId, serviceIds, cancelError)){
+		// Not an error of the server: the installation has ended or gone too far meanwhile, the page says why.
+		payload.message = cancelError;
+
+		SendWarningMessage(
+					0,
+					QStringLiteral("The installation '%1' on the agent '%2' is not cancelled: %3")
+								.arg(QString::fromUtf8(installationId), QString::fromUtf8(agentId), cancelError),
+					"CServiceUpdateControllerComp");
+
+		return payload;
+	}
+
+	for (const QByteArray& serviceId : std::as_const(serviceIds)){
+		SendCancelServiceVersionUpdateRequest(agentId, serviceId, installationId);
+	}
+
+	SendInfoMessage(
+				0,
+				QStringLiteral("Cancellation of the installation '%1' requested on the agent '%2'").arg(QString::fromUtf8(installationId), QString::fromUtf8(agentId)),
+				"CServiceUpdateControllerComp");
+
+	payload.requested = true;
 
 	return payload;
 }
@@ -897,6 +970,8 @@ sdl::V1_0::agentino::CServiceVersionInstallationReportResponse CServiceUpdateCon
 	QByteArray installationId;
 	QByteArray serviceId;
 	QString stage;
+	// Not reported: the stage has no progress, or the agent does not report it
+	int progress = -1;
 	if (arguments.input.has_value()){
 		if (arguments.input->installationId.has_value()){
 			installationId = *arguments.input->installationId;
@@ -906,6 +981,9 @@ sdl::V1_0::agentino::CServiceVersionInstallationReportResponse CServiceUpdateCon
 		}
 		if (arguments.input->stage.has_value()){
 			stage = *arguments.input->stage;
+		}
+		if (arguments.input->progress.has_value()){
+			progress = qBound(0, int(*arguments.input->progress), 100);
 		}
 	}
 
@@ -920,7 +998,7 @@ sdl::V1_0::agentino::CServiceVersionInstallationReportResponse CServiceUpdateCon
 		return response;
 	}
 
-	if (!m_installationTrackerCompPtr->SetServiceInstallationStage(installationId, agentId, serviceId, stage)){
+	if (!m_installationTrackerCompPtr->SetServiceInstallationStage(installationId, agentId, serviceId, stage, progress)){
 		errorMessage = QStringLiteral("Unable to accept the stage of the installation. Error: The installation '%1' has no service '%2' of the agent '%3'")
 					.arg(QString::fromUtf8(installationId), QString::fromUtf8(serviceId), QString::fromUtf8(agentId));
 		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
@@ -1015,13 +1093,18 @@ QStringList CServiceUpdateControllerComp::GetOperatingSystemFamilies(bool& hasUn
 }
 
 
-QMap<QString, int> CServiceUpdateControllerComp::GetServiceAgentCounts(const QString* operatingSystemFamilyPtr) const
+QMap<QString, CServiceUpdateControllerComp::ServiceTypeSummary> CServiceUpdateControllerComp::GetServiceTypeSummaries(
+			const QString* operatingSystemFamilyPtr) const
 {
-	QMap<QString, int> retVal;
+	QMap<QString, ServiceTypeSummary> retVal;
+
+	// The latest versions by the family of the agents (an empty family: of all the families), read once per family
+	QMap<QString, QMap<QString, QString>> latestVersionsByFamily;
 
 	const imtbase::ICollectionInfo::Ids agentIds = m_agentCollectionCompPtr->GetElementIds();
 	for (const imtbase::ICollectionInfo::Id& agentId : agentIds){
-		if (operatingSystemFamilyPtr != nullptr && GetAgentOperatingSystemFamily(agentId) != *operatingSystemFamilyPtr){
+		const QString agentFamily = GetAgentOperatingSystemFamily(agentId);
+		if (operatingSystemFamilyPtr != nullptr && agentFamily != *operatingSystemFamilyPtr){
 			continue;
 		}
 
@@ -1029,6 +1112,12 @@ QMap<QString, int> CServiceUpdateControllerComp::GetServiceAgentCounts(const QSt
 		if (serviceCollectionPtr == nullptr){
 			continue;
 		}
+
+		if (!latestVersionsByFamily.contains(agentFamily)){
+			latestVersionsByFamily.insert(agentFamily, GetLatestVersions(&agentFamily));
+		}
+
+		const QMap<QString, QString>& latestVersions = latestVersionsByFamily[agentFamily];
 
 		QSet<QString> agentServiceTypes;
 
@@ -1049,13 +1138,93 @@ QMap<QString, int> CServiceUpdateControllerComp::GetServiceAgentCounts(const QSt
 				serviceType = serviceInfoPtr->GetServiceName();
 			}
 
-			if (!serviceType.isEmpty()){
-				agentServiceTypes.insert(serviceType);
+			if (serviceType.isEmpty()){
+				continue;
+			}
+
+			agentServiceTypes.insert(serviceType);
+
+			ServiceTypeSummary& summary = retVal[serviceType];
+			summary.serviceCount++;
+
+			const QString latestVersion = latestVersions.value(serviceType);
+			const QString serviceVersion = serviceInfoPtr->GetServiceVersion().trimmed();
+			if (latestVersion.isEmpty() || serviceVersion.isEmpty()){
+				continue;
+			}
+
+			const int comparison = CServiceVersionCollectionControllerComp::CompareVersions(serviceVersion, latestVersion);
+			if (comparison == 0){
+				summary.latestCount++;
+			}
+			else if (comparison < 0){
+				summary.outdatedCount++;
 			}
 		}
 
 		for (const QString& serviceType : agentServiceTypes){
-			retVal[serviceType]++;
+			retVal[serviceType].agentCount++;
+		}
+	}
+
+	return retVal;
+}
+
+
+QString CServiceUpdateControllerComp::GetServiceTypeStatus(const ServiceTypeSummary& summary)
+{
+	if (summary.outdatedCount > 0){
+		return QStringLiteral("Outdated");
+	}
+
+	if (summary.serviceCount > 0 && summary.latestCount == summary.serviceCount){
+		return QStringLiteral("Latest");
+	}
+
+	return QString();
+}
+
+
+QMap<QString, QString> CServiceUpdateControllerComp::GetLatestVersions(const QString* operatingSystemFamilyPtr) const
+{
+	QMap<QString, QString> retVal;
+
+	if (!m_serviceVersionCollectionCompPtr.IsValid()){
+		return retVal;
+	}
+
+	// "Unknown" (an empty family): the agents did not report their operating system, the versions of all
+	// the families are taken.
+	const bool isFamilyFiltered = (operatingSystemFamilyPtr != nullptr) && !operatingSystemFamilyPtr->isEmpty();
+
+	const imtbase::ICollectionInfo::Ids versionIds = m_serviceVersionCollectionCompPtr->GetElementIds();
+	for (const imtbase::ICollectionInfo::Id& versionId : versionIds){
+		imtbase::IObjectCollection::DataPtr versionDataPtr;
+		if (!m_serviceVersionCollectionCompPtr->GetObjectData(versionId, versionDataPtr)){
+			continue;
+		}
+
+		const agentinodata::IServiceVersionInfo* versionInfoPtr = dynamic_cast<const agentinodata::IServiceVersionInfo*>(versionDataPtr.GetPtr());
+		if (versionInfoPtr == nullptr){
+			continue;
+		}
+
+		if (isFamilyFiltered && versionInfoPtr->GetOperatingSystem().compare(*operatingSystemFamilyPtr, Qt::CaseInsensitive) != 0){
+			continue;
+		}
+
+		const QString serviceTypeId = QString::fromUtf8(versionInfoPtr->GetServiceTypeId());
+		const QString version = versionInfoPtr->GetVersion().trimmed();
+		if (serviceTypeId.isEmpty() || version.isEmpty()){
+			continue;
+		}
+
+		QMap<QString, QString>::iterator latestIter = retVal.find(serviceTypeId);
+		if (latestIter == retVal.end()){
+			retVal.insert(serviceTypeId, version);
+		}
+		else if (CServiceVersionCollectionControllerComp::CompareVersions(version, latestIter.value()) > 0){
+			latestIter.value() = version;
 		}
 	}
 
@@ -1090,7 +1259,7 @@ QList<CServiceUpdateControllerComp::AgentService> CServiceUpdateControllerComp::
 			continue;
 		}
 
-		// The same matching as on the "Update" page (GetServiceAgentCounts).
+		// The same matching as on the "Update" page (GetServiceTypeSummaries).
 		QString serviceType = serviceInfoPtr->GetServiceTypeId();
 		if (serviceType.isEmpty()){
 			serviceType = serviceInfoPtr->GetServiceName();
@@ -1185,6 +1354,92 @@ bool CServiceUpdateControllerComp::SendUpdateServiceVersionRequest(
 				});
 
 	return true;
+}
+
+
+void CServiceUpdateControllerComp::SendCancelServiceVersionUpdateRequest(
+			const QByteArray& agentId,
+			const QByteArray& serviceId,
+			const QByteArray& installationId) const
+{
+	// The installation tracker is a component of the server: it outlives the handlers of this thread.
+	IServiceVersionInstallationTracker* trackerPtr = m_installationTrackerCompPtr.GetPtr();
+
+	// Machine-to-agent request, as UpdateServiceVersion (SendUpdateServiceVersionRequest).
+	imtgql::CGqlRequest gqlRequest(imtgql::IGqlRequest::RT_MUTATION);
+
+	imtgql::CGqlContext* gqlContextPtr = new imtgql::CGqlContext();
+	imtgql::IGqlContext::Headers headers;
+	headers.insert(QByteArrayLiteral("clientid"), agentId);
+	gqlContextPtr->SetHeaders(headers);
+	gqlRequest.SetGqlContext(gqlContextPtr);
+
+	sdl::V1_0::agentino::CancelServiceVersionUpdateRequestArguments arguments;
+	arguments.input.emplace();
+	arguments.input->serviceId = serviceId;
+	arguments.input->installationId = installationId;
+
+	if (!sdl::V1_0::agentino::CCancelServiceVersionUpdateGqlRequest::SetupGqlRequest(gqlRequest, arguments)){
+		const QString error = QStringLiteral("Unable to create the request 'CancelServiceVersionUpdate'");
+		SendErrorMessage(0, error, "CServiceUpdateControllerComp");
+
+		trackerPtr->EndServiceInstallationCancel(installationId, agentId, serviceId, false, error);
+
+		return;
+	}
+
+	gqlRequest.AddSimpleField(QByteArrayLiteral("cancelled"));
+	gqlRequest.AddSimpleField(QByteArrayLiteral("found"));
+	gqlRequest.AddSimpleField(QByteArrayLiteral("message"));
+
+	const QString agentIdText = QString::fromUtf8(agentId);
+	const QString serviceIdText = QString::fromUtf8(serviceId);
+
+	// The continuation runs on the thread of this component.
+	CServiceUpdateControllerComp* self = const_cast<CServiceUpdateControllerComp*>(this);
+	m_asyncApiClientCompPtr->SendModelRequest<sdl::V1_0::agentino::CCancelServiceVersionUpdateResponse>(gqlRequest)
+				.then(self, [self, trackerPtr, installationId, agentId, serviceId, agentIdText, serviceIdText](
+							const imtclientgql::IAsyncGqlClient::GqlModelResult<sdl::V1_0::agentino::CCancelServiceVersionUpdateResponse>& result){
+					if (!result){
+						// The agent is not reachable: the update goes on there if it runs.
+						const QString error = QStringLiteral("The agent did not answer: %1")
+									.arg(result.errorMessage.isEmpty() ? QStringLiteral("unknown error") : result.errorMessage);
+						trackerPtr->EndServiceInstallationCancel(installationId, agentId, serviceId, false, error);
+
+						self->SendWarningMessage(
+									0,
+									QStringLiteral("The installation on the service '%1' of the agent '%2' is not cancelled. Error: %3").arg(serviceIdText, agentIdText, error),
+									"CServiceUpdateControllerComp");
+
+						return;
+					}
+
+					const bool cancelled = result.model.cancelled.has_value() && *result.model.cancelled;
+					const bool found = !result.model.found.has_value() || *result.model.found;
+					const QString message = result.model.message.has_value() ? *result.model.message : QString();
+
+					if (cancelled){
+						trackerPtr->EndServiceInstallationCancel(installationId, agentId, serviceId, true, QStringLiteral("Cancelled by the user"));
+					}
+					else if (!found){
+						// The agent does not run the update (it has ended, or the agent was restarted): it is not waited for.
+						trackerPtr->EndServiceInstallationCancel(installationId, agentId, serviceId, true, QStringLiteral("Cancelled by the user: the agent does not run the update"));
+					}
+					else{
+						trackerPtr->EndServiceInstallationCancel(
+									installationId,
+									agentId,
+									serviceId,
+									false,
+									message.isEmpty() ? QStringLiteral("The agent refused the cancellation") : message);
+					}
+
+					self->SendInfoMessage(
+								0,
+								QStringLiteral("The agent '%1' answered the cancellation of the installation on the service '%2': %3")
+											.arg(agentIdText, serviceIdText, cancelled ? QStringLiteral("cancelled") : (found ? QStringLiteral("refused: ") + message : QStringLiteral("no such update"))),
+								"CServiceUpdateControllerComp");
+				});
 }
 
 
@@ -1492,6 +1747,9 @@ QString CServiceUpdateControllerComp::GetInstallationStateName(IServiceVersionIn
 	case IServiceVersionInstallationTracker::IS_FAILED:
 		return QStringLiteral("Failed");
 
+	case IServiceVersionInstallationTracker::IS_CANCELLED:
+		return QStringLiteral("Cancelled");
+
 	default:
 		return QStringLiteral("Running");
 	}
@@ -1509,6 +1767,15 @@ QString CServiceUpdateControllerComp::GetLogEventTypeName(IServiceVersionInstall
 
 	case IServiceVersionInstallationTracker::LET_FAILED:
 		return QStringLiteral("Failed");
+
+	case IServiceVersionInstallationTracker::LET_CANCEL_REQUESTED:
+		return QStringLiteral("CancelRequested");
+
+	case IServiceVersionInstallationTracker::LET_CANCELLED:
+		return QStringLiteral("Cancelled");
+
+	case IServiceVersionInstallationTracker::LET_CANCEL_REFUSED:
+		return QStringLiteral("CancelRefused");
 
 	default:
 		return QStringLiteral("Started");

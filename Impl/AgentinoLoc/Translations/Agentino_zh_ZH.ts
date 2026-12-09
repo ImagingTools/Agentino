@@ -3334,6 +3334,18 @@
         <source>Auto-update</source>
         <translation>自动更新</translation>
     </message>
+    <message>
+        <source>Status</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Latest</source>
+        <translation>最新</translation>
+    </message>
+    <message>
+        <source>Outdated</source>
+        <translation>已过时</translation>
+    </message>
 </context>
 <context>
     <name>ServiceVersionsView</name>
@@ -3587,6 +3599,54 @@
     <message>
         <source>Failed: %1</source>
         <translation>失败：%1</translation>
+    </message>
+    <message>
+        <source>The cancellation was requested</source>
+        <translation>已请求取消</translation>
+    </message>
+    <message>
+        <source>Cancelled: %1</source>
+        <translation>已取消: %1</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>已取消</translation>
+    </message>
+    <message>
+        <source>Not cancelled: %1</source>
+        <translation>未取消: %1</translation>
+    </message>
+    <message>
+        <source>Cancel the update</source>
+        <translation>取消更新</translation>
+    </message>
+    <message>
+        <source>Cancel the update of the services of the agent %1? The services keep their current version.</source>
+        <translation>取消代理 %1 的服务更新? 服务将保持当前版本。</translation>
+    </message>
+    <message>
+        <source>The installation of the version %1 was cancelled</source>
+        <translation>版本 %1 的安装已取消</translation>
+    </message>
+    <message>
+        <source>The update is not cancelled: %1</source>
+        <translation>更新未取消: %1</translation>
+    </message>
+    <message>
+        <source>Cancelling...</source>
+        <translation>正在取消...</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Cancel the update of the services of the agent</source>
+        <translation>取消代理的服务更新</translation>
+    </message>
+    <message>
+        <source>%1 (%2%)</source>
+        <translation>%1 (%2%)</translation>
     </message>
 </context>
 <context>

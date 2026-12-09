@@ -370,6 +370,7 @@
                                 <Value>SetOutputConnection</Value>
                                 <Value>ClearServiceLog</Value>
                                 <Value>UpdateServiceVersion</Value>
+                                <Value>CancelServiceVersionUpdate</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>

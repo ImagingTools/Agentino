@@ -206,6 +206,29 @@ type UpdateServiceVersionResponse {
 	started: Boolean!
 }
 
+# Cancel the update of a service started by UpdateServiceVersion (the server cancels an installation on an agent:
+# CancelServiceVersionInstallation of Updates.sdl). An update waiting for its turn is dropped; the running one is
+# cancelled while the archives are downloaded or unpacked (the stages "Download" and "Unpack": the service still
+# runs, the downloaded files are removed). Once the service is stopped for the copying of the files, the update
+# cannot be cancelled: the service would be left half replaced.
+input CancelServiceVersionUpdateInput {
+	serviceId: ID!
+	# ID of the installation on the server, as sent with UpdateServiceVersion; empty: the update of the service
+	# whatever its installation
+	installationId: ID
+}
+
+type CancelServiceVersionUpdateResponse {
+	# The update is cancelled: it does not change the service any more (the running one reports its end to the
+	# server as failed, an update waiting for its turn is not reported)
+	cancelled: Boolean!
+	# The agent knows the update: false if it has ended already or never reached the agent (e.g. the agent was
+	# restarted)
+	found: Boolean
+	# Why the update is not cancelled
+	message: String
+}
+
 type Query {
 	ServicesList (input: ServiceListInput): ServiceListPayload!
 	GetService (input: InputId): ServiceData!
@@ -229,6 +252,7 @@ type Mutation {
 	UpdateServiceSettings (input: ServiceSettingsInput): ServiceSettingsPayload!
 	SetOutputConnection (input: SetOutputConnectionInput): SetOutputConnectionResponse!
 	UpdateServiceVersion (input: UpdateServiceVersionInput): UpdateServiceVersionResponse!
+	CancelServiceVersionUpdate (input: CancelServiceVersionUpdateInput): CancelServiceVersionUpdateResponse!
 }
 
 collectionSchema {

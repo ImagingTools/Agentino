@@ -12,6 +12,7 @@
 #include <QtCore/QProcessEnvironment>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QTemporaryDir>
+#include <QtCore/QThread>
 #include <QtNetwork/QHostAddress>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
@@ -70,6 +71,13 @@ static const QString s_stageUnpack = QStringLiteral("Unpack");
 static const QString s_stageStop = QStringLiteral("Stop");
 static const QString s_stageCopy = QStringLiteral("Copy");
 static const QString s_stageStart = QStringLiteral("Start");
+
+// The shortest time in milliseconds between two reports of the progress of a stage: the server is not flooded by
+// the progress of a fast download.
+static const int s_progressReportInterval = 1000;
+
+// The end of a cancelled update (CancelServiceVersionUpdate), reported to the server and to the log.
+static const QString s_cancelledMessage = QStringLiteral("The update was cancelled");
 
 
 // reimplemented (IServiceVersionInstaller)
@@ -196,6 +204,38 @@ bool CServiceVersionInstallerComp::StartServiceVersionUpdate(
 }
 
 
+IServiceVersionInstaller::CancelResult CServiceVersionInstallerComp::CancelServiceVersionUpdate(
+			const QByteArray& serviceId,
+			const QByteArray& installationId,
+			QString& message)
+{
+	message.clear();
+
+	CancelResult result = CR_NOT_FOUND;
+	QString cancelMessage;
+
+	// The updates are touched on the thread of this component only; the request comes on a GQL worker thread and
+	// waits for the answer. The thread of the component handles the call between the steps of the update, also
+	// while it waits for the server to accept a report (in the local event loop of the GQL client).
+	const auto cancel = [this, &serviceId, &installationId, &result, &cancelMessage](){
+		result = CancelUpdate(serviceId, installationId, cancelMessage);
+	};
+
+	if (QThread::currentThread() == thread()){
+		cancel();
+	}
+	else if (!QMetaObject::invokeMethod(this, cancel, Qt::BlockingQueuedConnection)){
+		message = QStringLiteral("Unable to cancel the update of the service '%1'").arg(QString::fromUtf8(serviceId));
+
+		return CR_REFUSED;
+	}
+
+	message = cancelMessage;
+
+	return result;
+}
+
+
 // protected methods
 
 // reimplemented (icomp::CComponentBase)
@@ -215,6 +255,88 @@ void CServiceVersionInstallerComp::OnComponentDestroyed()
 
 
 // private methods
+
+IServiceVersionInstaller::CancelResult CServiceVersionInstallerComp::CancelUpdate(
+			const QByteArray& serviceId,
+			const QByteArray& installationId,
+			QString& message)
+{
+	// An update waiting for its turn has done nothing yet: it is dropped (it has reported nothing to the server).
+	for (int i = 0; i < m_pendingUpdates.count(); ++i){
+		const Update& update = m_pendingUpdates[i];
+		if (update.serviceId != serviceId || (!installationId.isEmpty() && update.installationId != installationId)){
+			continue;
+		}
+
+		const QString serviceName = update.serviceName;
+		const QString version = update.version;
+
+		m_pendingUpdates.removeAt(i);
+
+		{
+			QMutexLocker locker(&m_servicesMutex);
+			m_updatedServices.remove(serviceId);
+		}
+
+		SendInfoMessage(
+					0,
+					QStringLiteral("The update of the service '%1' to the version '%2' was cancelled before it began").arg(serviceName, version),
+					"CServiceVersionInstallerComp");
+
+		return CR_CANCELLED;
+	}
+
+	if (!m_isUpdateRunning
+				|| m_currentUpdate.serviceId != serviceId
+				|| (!installationId.isEmpty() && m_currentUpdate.installationId != installationId)){
+		message = QStringLiteral("No update of the service '%1' is running").arg(QString::fromUtf8(serviceId));
+
+		return CR_NOT_FOUND;
+	}
+
+	if (m_currentUpdate.isCancelRequested){
+		return CR_CANCELLED;
+	}
+
+	// The service is stopped for the copying of the files from the stage "Stop" on: it would be left half replaced.
+	const QString& stage = m_currentUpdate.stage;
+	if (!stage.isEmpty() && stage != s_stageDownload && stage != s_stageUnpack){
+		message = QStringLiteral("The files of the service '%1' are being replaced (the stage '%2'): the update cannot be cancelled any more")
+					.arg(m_currentUpdate.serviceName, stage);
+
+		SendWarningMessage(0, QStringLiteral("The cancellation of the update was refused: %1").arg(message), "CServiceVersionInstallerComp");
+
+		return CR_REFUSED;
+	}
+
+	m_currentUpdate.isCancelRequested = true;
+
+	SendInfoMessage(
+				0,
+				QStringLiteral("The update of the service '%1' to the version '%2' is cancelled").arg(m_currentUpdate.serviceName, m_currentUpdate.version),
+				"CServiceVersionInstallerComp");
+
+	// A running download is the only step of the update going on (no other one waits): it is aborted and the update
+	// ends at once. Otherwise the next step of the update ends it (DownloadNextArchive, UnpackNextArchive).
+	if (!m_downloadReplyPtr.isNull()){
+		FailUpdate(s_cancelledMessage, false);
+	}
+
+	return CR_CANCELLED;
+}
+
+
+bool CServiceVersionInstallerComp::FailIfCancelled()
+{
+	if (!m_isUpdateRunning || !m_currentUpdate.isCancelRequested){
+		return false;
+	}
+
+	FailUpdate(s_cancelledMessage, false);
+
+	return true;
+}
+
 
 void CServiceVersionInstallerComp::StartNextUpdate()
 {
@@ -238,7 +360,7 @@ void CServiceVersionInstallerComp::StartNextUpdate()
 	workDir.setAutoRemove(false);
 	m_currentUpdate.workFolder = QDir::cleanPath(workDir.path());
 
-	ReportStage(s_stageDownload);
+	ReportStage(s_stageDownload, 0);
 
 	QTimer::singleShot(0, this, [this](){ DownloadNextArchive(); });
 }
@@ -246,6 +368,10 @@ void CServiceVersionInstallerComp::StartNextUpdate()
 
 void CServiceVersionInstallerComp::DownloadNextArchive()
 {
+	if (!m_isUpdateRunning || FailIfCancelled()){
+		return;
+	}
+
 	// 1. Download the archives into the temporary folder, one after another.
 	if (m_currentUpdate.downloadIndex >= m_currentUpdate.archives.count()){
 		UnpackArchives();
@@ -305,6 +431,7 @@ void CServiceVersionInstallerComp::RequestArchive(const QUrl& url)
 	m_downloadReplyPtr = replyPtr;
 
 	connect(replyPtr, &QNetworkReply::readyRead, this, &CServiceVersionInstallerComp::OnDownloadDataReceived);
+	connect(replyPtr, &QNetworkReply::downloadProgress, this, &CServiceVersionInstallerComp::OnDownloadProgress);
 	connect(replyPtr, &QNetworkReply::finished, this, &CServiceVersionInstallerComp::OnDownloadFinished);
 
 #if QT_CONFIG(ssl)
@@ -342,6 +469,29 @@ void CServiceVersionInstallerComp::OnDownloadDataReceived()
 		// OnDownloadFinished reports the error.
 		replyPtr->abort();
 	}
+}
+
+
+void CServiceVersionInstallerComp::OnDownloadProgress(qint64 bytesReceived, qint64 bytesTotal)
+{
+	QNetworkReply* replyPtr = m_downloadReplyPtr.data();
+	if (replyPtr == nullptr || sender() != replyPtr || !m_downloadError.isEmpty()){
+		return;
+	}
+
+	// The body of a redirect or of an error response is not the archive.
+	const QVariant statusCode = replyPtr->attribute(QNetworkRequest::HttpStatusCodeAttribute);
+	if (statusCode.isValid() && statusCode.toInt() != 200){
+		return;
+	}
+
+	// The archives downloaded so far and the received part of the current one.
+	double doneCount = m_currentUpdate.downloadIndex;
+	if (bytesTotal > 0){
+		doneCount += double(qBound<qint64>(0, bytesReceived, bytesTotal)) / double(bytesTotal);
+	}
+
+	SetStageProgress(doneCount, int(m_currentUpdate.archives.count()));
 }
 
 
@@ -432,6 +582,8 @@ void CServiceVersionInstallerComp::OnDownloadFinished()
 
 	m_currentUpdate.downloadIndex++;
 
+	SetStageProgress(m_currentUpdate.downloadIndex, int(m_currentUpdate.archives.count()));
+
 	QTimer::singleShot(0, this, [this](){ DownloadNextArchive(); });
 }
 
@@ -516,7 +668,8 @@ void CServiceVersionInstallerComp::StopService()
 
 void CServiceVersionInstallerComp::StopServiceProcess()
 {
-	if (!m_isUpdateRunning){
+	// A cancellation is refused from the stage "Stop" on; one accepted before it ends the update here at the latest.
+	if (!m_isUpdateRunning || FailIfCancelled()){
 		return;
 	}
 
@@ -563,7 +716,7 @@ void CServiceVersionInstallerComp::CheckServiceStopped()
 		if (!isAdopted){
 			// 4. The install scripts copy the content of the archives into the folder of the service. They run when
 			// the server knows the stage.
-			ReportStage(s_stageCopy);
+			ReportStage(s_stageCopy, 0);
 
 			m_currentUpdate.installIndex = 0;
 
@@ -619,7 +772,7 @@ void CServiceVersionInstallerComp::UnpackArchives()
 	// 2. Unpack the archives in the temporary folder while the service still runs: a broken archive or one without
 	// an install script fails the update before the service is stopped. The unpacking blocks the thread: it begins
 	// when the server knows the stage, so the page of the server shows it while the archives are unpacked.
-	ReportStage(s_stageUnpack);
+	ReportStage(s_stageUnpack, 0);
 
 	m_currentUpdate.scriptPaths.clear();
 
@@ -629,7 +782,7 @@ void CServiceVersionInstallerComp::UnpackArchives()
 
 void CServiceVersionInstallerComp::UnpackNextArchive()
 {
-	if (!m_isUpdateRunning){
+	if (!m_isUpdateRunning || FailIfCancelled()){
 		return;
 	}
 
@@ -667,6 +820,8 @@ void CServiceVersionInstallerComp::UnpackNextArchive()
 	}
 
 	m_currentUpdate.scriptPaths << scriptPath;
+
+	SetStageProgress(double(m_currentUpdate.scriptPaths.count()), int(m_currentUpdate.archivePaths.count()));
 
 	SendInfoMessage(
 				0,
@@ -879,6 +1034,8 @@ void CServiceVersionInstallerComp::OnInstallScriptFinished(int exitCode, QProces
 
 	m_currentUpdate.installIndex++;
 
+	SetStageProgress(m_currentUpdate.installIndex, int(m_currentUpdate.scriptPaths.count()));
+
 	QTimer::singleShot(0, this, [this](){ InstallNextArchive(); });
 }
 
@@ -974,8 +1131,14 @@ void CServiceVersionInstallerComp::FailUpdate(const QString& errorMessage, bool 
 }
 
 
-void CServiceVersionInstallerComp::ReportStage(const QString& stage)
+void CServiceVersionInstallerComp::ReportStage(const QString& stage, int progress)
 {
+	// The stage decides whether the update can be cancelled (CancelUpdate), reported or not.
+	m_currentUpdate.stage = stage;
+	m_currentUpdate.progress = progress;
+	m_currentUpdate.reportedProgress = progress;
+	m_currentUpdate.progressReportTimer.start();
+
 	if (!IsReported()){
 		return;
 	}
@@ -985,6 +1148,40 @@ void CServiceVersionInstallerComp::ReportStage(const QString& stage)
 	report.serviceId = m_currentUpdate.serviceId;
 	report.serviceName = m_currentUpdate.serviceName;
 	report.stage = stage;
+	report.progress = progress;
+
+	EnqueueReport(report);
+}
+
+
+void CServiceVersionInstallerComp::SetStageProgress(double doneCount, int totalCount)
+{
+	// A stage without progress, or nothing to count.
+	if (m_currentUpdate.progress < 0 || totalCount <= 0){
+		return;
+	}
+
+	const int progress = qBound(0, int(doneCount * 100.0 / totalCount), 100);
+	m_currentUpdate.progress = progress;
+
+	if (progress == m_currentUpdate.reportedProgress || m_currentUpdate.progressReportTimer.elapsed() < s_progressReportInterval){
+		return;
+	}
+
+	// The progress is not reported, as the stages (IsReported warns once per stage, not on every change).
+	if (m_currentUpdate.installationId.isEmpty() || !m_gqlClientCompPtr.IsValid()){
+		return;
+	}
+
+	m_currentUpdate.reportedProgress = progress;
+	m_currentUpdate.progressReportTimer.start();
+
+	Report report;
+	report.installationId = m_currentUpdate.installationId;
+	report.serviceId = m_currentUpdate.serviceId;
+	report.serviceName = m_currentUpdate.serviceName;
+	report.stage = m_currentUpdate.stage;
+	report.progress = progress;
 
 	EnqueueReport(report);
 }
@@ -1026,6 +1223,19 @@ bool CServiceVersionInstallerComp::IsReported()
 
 void CServiceVersionInstallerComp::EnqueueReport(const Report& report)
 {
+	// The progress of the stage queued last and not sent yet: the server gets the last progress only.
+	if (!report.isResult && !m_reports.isEmpty()){
+		Report& lastReport = m_reports.last();
+		if (!lastReport.isResult
+					&& lastReport.installationId == report.installationId
+					&& lastReport.serviceId == report.serviceId
+					&& lastReport.stage == report.stage){
+			lastReport.progress = report.progress;
+
+			return;
+		}
+	}
+
 	m_reports.append(report);
 
 	// Sent after the current signal handler: SendRequest waits for the answer in a local event loop.
@@ -1118,6 +1328,9 @@ void CServiceVersionInstallerComp::SendReport(const Report& report)
 		arguments.input->installationId = report.installationId;
 		arguments.input->serviceId = report.serviceId;
 		arguments.input->stage = report.stage;
+		if (report.progress >= 0){
+			arguments.input->progress = report.progress;
+		}
 
 		isRequestCreated = sdl::V1_0::agentino::CReportServiceVersionInstallationStageGqlRequest::SetupGqlRequest(*gqlRequestPtr, arguments);
 	}

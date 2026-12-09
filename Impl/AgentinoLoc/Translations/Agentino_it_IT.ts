@@ -3334,6 +3334,18 @@
         <source>Auto-update</source>
         <translation>Aggiornamento automatico</translation>
     </message>
+    <message>
+        <source>Status</source>
+        <translation>Stato</translation>
+    </message>
+    <message>
+        <source>Latest</source>
+        <translation>Aggiornata</translation>
+    </message>
+    <message>
+        <source>Outdated</source>
+        <translation>Obsoleta</translation>
+    </message>
 </context>
 <context>
     <name>ServiceVersionsView</name>
@@ -3587,6 +3599,54 @@
     <message>
         <source>Failed: %1</source>
         <translation>Errore: %1</translation>
+    </message>
+    <message>
+        <source>The cancellation was requested</source>
+        <translation>L'annullamento è stato richiesto</translation>
+    </message>
+    <message>
+        <source>Cancelled: %1</source>
+        <translation>Annullata: %1</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>Annullata</translation>
+    </message>
+    <message>
+        <source>Not cancelled: %1</source>
+        <translation>Non annullata: %1</translation>
+    </message>
+    <message>
+        <source>Cancel the update</source>
+        <translation>Annulla l'aggiornamento</translation>
+    </message>
+    <message>
+        <source>Cancel the update of the services of the agent %1? The services keep their current version.</source>
+        <translation>Annullare l'aggiornamento dei servizi dell'agente %1? I servizi mantengono la versione attuale.</translation>
+    </message>
+    <message>
+        <source>The installation of the version %1 was cancelled</source>
+        <translation>L'installazione della versione %1 è stata annullata</translation>
+    </message>
+    <message>
+        <source>The update is not cancelled: %1</source>
+        <translation>L'aggiornamento non è stato annullato: %1</translation>
+    </message>
+    <message>
+        <source>Cancelling...</source>
+        <translation>Annullamento...</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annulla</translation>
+    </message>
+    <message>
+        <source>Cancel the update of the services of the agent</source>
+        <translation>Annulla l'aggiornamento dei servizi dell'agente</translation>
+    </message>
+    <message>
+        <source>%1 (%2%)</source>
+        <translation>%1 (%2%)</translation>
     </message>
 </context>
 <context>

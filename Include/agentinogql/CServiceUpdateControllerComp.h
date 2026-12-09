@@ -136,6 +136,10 @@ protected:
 				const sdl::V1_0::agentino::CInstallServiceVersionGqlRequest& installServiceVersionRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
 				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CCancelServiceVersionInstallationPayload OnCancelServiceVersionInstallation(
+				const sdl::V1_0::agentino::CCancelServiceVersionInstallationGqlRequest& cancelServiceVersionInstallationRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
 	virtual sdl::V1_0::agentino::CInstallServiceVersionPayload OnGetServiceVersionInstallation(
 				const sdl::V1_0::agentino::CGetServiceVersionInstallationGqlRequest& getServiceVersionInstallationRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
@@ -175,13 +179,48 @@ private:
 	QStringList GetOperatingSystemFamilies(bool& hasUnknown) const;
 
 	/**
-		Get the number of agents using each service, by service type ID.
-		An agent with several services of the same type is counted once.
-		A service without a type is counted under its own name.
+		A service type on the agents: a row of the "Update" page.
+	*/
+	struct ServiceTypeSummary
+	{
+		// The agents having a service of the type (an agent with several of them is counted once)
+		int agentCount = 0;
+		// The services of the type on the agents
+		int serviceCount = 0;
+		// The services running the latest version added for the family of their agent
+		int latestCount = 0;
+		// The services running a version older than it
+		int outdatedCount = 0;
+	};
+
+	/**
+		Get the service types used on the agents, by service type ID (a service without a type is counted under its
+		own name), with the number of the agents and how many of their services run the latest version.
+		The version a service runs (reported by its agent) is compared with the latest version added for the
+		operating system family of the agent; for an agent that did not report its operating system - with the
+		latest version of all the families (GetLatestVersions). A service of unknown version, of a type without
+		added versions or running a version later than the added ones counts neither as latest nor as outdated.
 		\param operatingSystemFamilyPtr	if set, only the agents of this operating system family are counted
 										(empty: the agents that did not report their operating system).
 	*/
-	QMap<QString, int> GetServiceAgentCounts(const QString* operatingSystemFamilyPtr = nullptr) const;
+	QMap<QString, ServiceTypeSummary> GetServiceTypeSummaries(const QString* operatingSystemFamilyPtr = nullptr) const;
+
+	/**
+		Get the status of the versions of a service type for the "Update" page (ServiceUpdateItem.status):
+		"Outdated" if some service runs a version older than the latest one, "Latest" if all the services run
+		the latest version, otherwise empty (nothing to show).
+	*/
+	static QString GetServiceTypeStatus(const ServiceTypeSummary& summary);
+
+	/**
+		Get the latest of the versions added to the server (ServiceVersionCollection) for each service type, by
+		service type ID; the versions are compared as in the table of the versions
+		(CServiceVersionCollectionControllerComp::CompareVersions).
+		\param operatingSystemFamilyPtr	if set and not empty, only the versions of this operating system family;
+										otherwise the versions of all the families (as the versions page opened
+										from "Unknown" lists them).
+	*/
+	QMap<QString, QString> GetLatestVersions(const QString* operatingSystemFamilyPtr = nullptr) const;
 
 	/**
 		Get the services of the agent having the service type (a service without a type is matched by its name,
@@ -203,6 +242,16 @@ private:
 				const QStringList& archiveUrls,
 				const QByteArray& installationId,
 				QString& errorMessage) const;
+
+	/**
+		Send CancelServiceVersionUpdate (Services.sdl) for the service to the agent. The answer is not waited for: it
+		ends the cancellation in the installation tracker (EndServiceInstallationCancel), as does a failure of the
+		request (the cancellation is refused then: the installation goes on).
+	*/
+	void SendCancelServiceVersionUpdateRequest(
+				const QByteArray& agentId,
+				const QByteArray& serviceId,
+				const QByteArray& installationId) const;
 
 	/**
 		Get the agent the request comes from (header 'clientid'). Empty for a request of the web client.

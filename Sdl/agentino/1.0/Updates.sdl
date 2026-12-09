@@ -16,10 +16,17 @@ type ServiceUpdateItem {
 	name: String!
 	# Number of agents having at least one service of this type
 	agentCount: Int
-	# Latest available version of the software; not provided yet
+	# Latest of the versions of the service type added to the server (the versions page) for the operating system
+	# family of the request; for all the families if it is empty or absent. The versions are compared part by part,
+	# numerically where both parts are numbers ("1.10" > "1.9"). Empty if no version is added.
 	latestVersion: String
 	# Services of this type are updated automatically; not provided yet
 	autoUpdate: Boolean
+	# The versions the services of this type run (reported by the agents) compared with the latest version added for
+	# the operating system family of their agent (of all the families for an agent that did not report it):
+	# "Latest" - all of them run it, "Outdated" - some service runs an older version, empty - neither (no version is
+	# added, a version is not known or later than the added ones): nothing is shown.
+	status: String
 }
 
 type ServiceUpdateListPayload {
@@ -56,6 +63,9 @@ type ServiceVersionItem {
 	path: String
 	# Number of agents having this version of the service type installed
 	installationCount: Int
+	# The latest of the versions of the service type added for its operating system family (compared as
+	# ServiceUpdateItem.latestVersion): the column "Version" shows the mark of the latest version
+	latest: Boolean
 }
 
 # A version of a service type added to the server: the folder of the version (in the version repository or on the disk
@@ -172,16 +182,24 @@ type ServiceVersionInstallation {
 	# downloads the archives over HTTP and unpacks them, then stops, updates and starts the service on its
 	# own, reports the result to the server (ReportServiceVersionInstallation) and to its log
 	started: Boolean
-	# State of a started installation: "Running", "Succeeded" or "Failed"; empty if it was not started
+	# State of a started installation: "Running", "Succeeded", "Failed" or "Cancelled" (CancelServiceVersionInstallation);
+	# empty if it was not started
 	state: String
+	# The cancellation of the running installation was requested (CancelServiceVersionInstallation): the agent has
+	# not answered yet
+	cancelling: Boolean
 	# Stage of a started installation on the agent, reported by the agent (ReportServiceVersionInstallationStage),
 	# in this order: "Download" (the archives are downloaded), "Unpack" (the archives are unpacked; the service
 	# still runs), "Stop" (the service is stopped), "Copy" (the install scripts of the archives copy their files
-	# into the folder of the service), "Start" (the service is started). Every stage is reported once.
-	# A failed installation keeps the stage it failed at. Empty until the agent reports the first stage
-	# (the agent updates another service yet, or it does not report the stages).
+	# into the folder of the service), "Start" (the service is started). Every stage is begun once (its progress
+	# may be reported several times, see progress). A failed installation keeps the stage it failed at. Empty until
+	# the agent reports the first stage (the agent updates another service yet, or it does not report the stages).
 	stage: String
-	# Why the installation was not started or failed
+	# Progress of the stage in percent (0-100) as the agent has reported it last ("Download": the archives
+	# downloaded, "Unpack": unpacked, "Copy": installed by their install scripts); an ended installation keeps the
+	# progress it ended at. -1: the stage has no progress ("Stop", "Start"), or the agent does not report it.
+	progress: Int
+	# Why the installation was not started, failed or was cancelled
 	message: String
 }
 
@@ -195,7 +213,8 @@ type ServiceVersionInstallationLogEntry {
 	serviceName: String
 	# "Started" (the agent was asked to install the version), "Stage" (the agent began the stage "stage"),
 	# "Succeeded" (the version is installed), "Failed" (the installation failed: "message"; at the stage "stage"
-	# if the agent had reported one)
+	# if the agent had reported one), "CancelRequested" (the user asked to cancel it), "Cancelled" (it was
+	# cancelled: "message"), "CancelRefused" (the agent did not cancel it: "message")
 	eventType: String
 	# One of ServiceVersionInstallation.stage
 	stage: String
@@ -260,6 +279,23 @@ input ServiceVersionInstallationInput {
 	installationId: ID!
 }
 
+# Cancel the installation on the services of an agent (the button of its row in the tab of the installation). The
+# server asks the agent to cancel the update of each of them (CancelServiceVersionUpdate of Services.sdl): it can
+# while the update waits for its turn or the archives are downloaded or unpacked (the stages "Download" and
+# "Unpack"); from the stop of the service on it cannot. The services are "cancelling" until the agent answers.
+input CancelServiceVersionInstallationInput {
+	installationId: ID!
+	agentId: ID!
+}
+
+type CancelServiceVersionInstallationPayload {
+	# The cancellation was requested of at least one service of the agent; the result is in the state of the
+	# installation (GetServiceVersionInstallation)
+	requested: Boolean!
+	# Why the cancellation was not requested
+	message: String
+}
+
 # The result of the installation of a version on a service, reported by the agent (header "clientid":
 # the agent the service belongs to).
 input ServiceVersionInstallationReportInput {
@@ -284,6 +320,9 @@ input ServiceVersionInstallationStageInput {
 	serviceId: ID!
 	# One of ServiceVersionInstallation.stage: "Download", "Unpack", "Stop", "Copy", "Start"
 	stage: String!
+	# Progress of the stage in percent (0-100): the stages "Download", "Unpack" and "Copy" report it when they begin
+	# and then as it changes (the same stage again with a new progress). Absent: the stage has no progress.
+	progress: Int
 }
 
 type Query {
@@ -308,9 +347,12 @@ type Mutation {
 	SetServiceVersionUpdatesViewed (input: ServiceVersionUpdatesViewedInput): ServiceVersionUpdateList!
 	# Install a version on the agents: every service of the type of the version on each agent is updated
 	InstallServiceVersion (input: InstallServiceVersionInput): InstallServiceVersionPayload!
+	# Cancel the installation on the services of an agent (see CancelServiceVersionInstallationInput)
+	CancelServiceVersionInstallation (input: CancelServiceVersionInstallationInput): CancelServiceVersionInstallationPayload!
 	# Sent by an agent when the installation of a version on its service has ended (header "clientid")
 	ReportServiceVersionInstallation (input: ServiceVersionInstallationReportInput): ServiceVersionInstallationReportResponse!
-	# Sent by an agent when the installation of a version on its service begins a stage (header "clientid")
+	# Sent by an agent when the installation of a version on its service begins a stage, and when the progress of
+	# the stage changes (header "clientid")
 	ReportServiceVersionInstallationStage (input: ServiceVersionInstallationStageInput): ServiceVersionInstallationReportResponse!
 }
 
