@@ -3358,6 +3358,10 @@
         <translation>Sélectionner le dossier des versions du service</translation>
     </message>
     <message>
+        <source>The folder of the service versions &quot;%1&quot; cannot be read. Set the folder of the service versions again.</source>
+        <translation>Le dossier des versions du service « %1 » ne peut pas être lu. Définissez à nouveau le dossier des versions du service.</translation>
+    </message>
+    <message>
         <source>The folder of a service version must be selected</source>
         <translation>Le dossier d&apos;une version de service doit être sélectionné</translation>
     </message>

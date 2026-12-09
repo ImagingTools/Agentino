@@ -99,6 +99,11 @@ type ServiceVersionFolder {
 	# AddServiceVersion does: by the name, the case ignored): the dialog of "Add" highlights them as new.
 	# Empty if the folder is not set or cannot be read.
 	notAddedVersions: [String]
+	# Whether the folder is set and can be read where the versions are chosen now. False e.g. for a folder chosen
+	# on the disk of the server before the version repository was set: it has to be chosen again.
+	available: Boolean
+	# Why the folder cannot be read. Empty if it is available or not set.
+	error: String
 }
 
 input ServiceVersionFolderInput {

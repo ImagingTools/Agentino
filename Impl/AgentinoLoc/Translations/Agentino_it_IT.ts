@@ -3358,6 +3358,10 @@
         <translation>Seleziona la cartella delle versioni del servizio</translation>
     </message>
     <message>
+        <source>The folder of the service versions &quot;%1&quot; cannot be read. Set the folder of the service versions again.</source>
+        <translation>Impossibile leggere la cartella delle versioni del servizio «%1». Impostare di nuovo la cartella delle versioni del servizio.</translation>
+    </message>
+    <message>
         <source>The folder of a service version must be selected</source>
         <translation>È necessario selezionare la cartella di una versione del servizio</translation>
     </message>

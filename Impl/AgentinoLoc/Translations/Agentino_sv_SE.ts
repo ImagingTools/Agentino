@@ -3394,6 +3394,10 @@
         <translation>Välj mappen med tjänstversioner</translation>
     </message>
     <message>
+        <source>The folder of the service versions &quot;%1&quot; cannot be read. Set the folder of the service versions again.</source>
+        <translation>Mappen med tjänstens versioner ”%1” kan inte läsas. Ange mappen med tjänstens versioner igen.</translation>
+    </message>
+    <message>
         <source>The folder of a service version must be selected</source>
         <translation>Mappen för en tjänstversion måste väljas</translation>
     </message>

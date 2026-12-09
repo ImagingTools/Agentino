@@ -3358,6 +3358,10 @@
         <translation>サービスのバージョンフォルダーを選択</translation>
     </message>
     <message>
+        <source>The folder of the service versions &quot;%1&quot; cannot be read. Set the folder of the service versions again.</source>
+        <translation>サービスのバージョンのフォルダー「%1」を読み取れません。サービスのバージョンのフォルダーを設定し直してください。</translation>
+    </message>
+    <message>
         <source>The folder of a service version must be selected</source>
         <translation>サービスバージョンのフォルダーを選択する必要があります</translation>
     </message>

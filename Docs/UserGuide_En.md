@@ -204,7 +204,11 @@ The main window consists of:
     of the server. The paths of the repository are compared with the letter
     case. When the repository cannot be reached, does not accept the
     sign-in of the server or has no such folder, the command says so; the
-    details are in the log of the server.
+    details are in the log of the server. A folder chosen before the
+    repository was set or changed (e.g. on the disk of the server) cannot be
+    read in the new place: the choice of the folder then starts at the root
+    of the repository, and **Add** asks to set the service folder again
+    instead of choosing a version.
     **Add** is available once that folder is set: it opens the choice of a
     folder inside it (only folders are shown, going above the service folder
     is not possible); the name of the chosen folder becomes the version of

@@ -225,11 +225,7 @@ sdl::V1_0::agentino::CServiceVersionFolder CServiceUpdateControllerComp::OnGetSe
 
 	const QString folderPath = m_serviceVersionFoldersCompPtr->GetServiceFolder(serviceTypeId, operatingSystem);
 
-	payload.serviceTypeId = serviceTypeId;
-	payload.operatingSystem = operatingSystem;
-	payload.path = CServiceVersionPaths::GetDisplayPath(folderPath);
-	payload.notAddedVersions.Emplace();
-	payload.notAddedVersions->FromList(GetNotAddedVersions(serviceTypeId, operatingSystem, folderPath));
+	FillServiceVersionFolder(payload, serviceTypeId, operatingSystem, folderPath);
 
 	return payload;
 }
@@ -309,11 +305,7 @@ sdl::V1_0::agentino::CServiceVersionFolder CServiceUpdateControllerComp::OnSetSe
 	// folder is looked into at once, the versions found in it are not new.
 	m_serviceVersionFoldersCompPtr->SetServiceFolder(serviceTypeId, operatingSystem, path);
 
-	payload.serviceTypeId = serviceTypeId;
-	payload.operatingSystem = operatingSystem;
-	payload.path = CServiceVersionPaths::GetDisplayPath(path);
-	payload.notAddedVersions.Emplace();
-	payload.notAddedVersions->FromList(GetNotAddedVersions(serviceTypeId, operatingSystem, path));
+	FillServiceVersionFolder(payload, serviceTypeId, operatingSystem, path);
 
 	return payload;
 }
@@ -1371,49 +1363,49 @@ sdl::V1_0::agentino::CServiceVersionUpdateList CServiceUpdateControllerComp::Get
 }
 
 
-QStringList CServiceUpdateControllerComp::GetNotAddedVersions(
+bool CServiceUpdateControllerComp::ReadNotAddedVersions(
 			const QByteArray& serviceTypeId,
 			const QString& operatingSystem,
-			const QString& folderPath) const
+			const QString& folderPath,
+			QStringList& notAddedVersions,
+			QString& error) const
 {
-	QStringList retVal;
+	notAddedVersions.clear();
+	error.clear();
 
 	if (serviceTypeId.isEmpty() || operatingSystem.isEmpty() || folderPath.isEmpty()){
-		return retVal;
+		return false;
 	}
 
-	// The folders of the versions: on the disk of this server or in the version repository.
+	if (!m_serviceVersionFileSystemCompPtr.IsValid()){
+		error = QStringLiteral("Component reference 'ServiceVersionFileSystem' was not set");
+
+		return false;
+	}
+
+	// The folders of the versions are read where the versions are chosen and added now: in the version repository
+	// or on the disk of this server, as the dialogs of the client browse them. A folder on the disk of this server
+	// is not read when the repository is set: the versions in it cannot be added.
+	imtfile::IFileSystemStructureProvider::FileSystemQuery query;
+	query.path = folderPath;
+
+	imtfile::IFileSystemStructureProvider::FileSystemListing listing;
+	if (!m_serviceVersionFileSystemCompPtr->GetEntries(query, listing, error)){
+		if (error.isEmpty()){
+			error = QStringLiteral("The folder '%1' cannot be read").arg(CServiceVersionPaths::GetDisplayPath(folderPath));
+		}
+
+		return false;
+	}
+
 	QStringList folderNames;
-	const QDir folder(folderPath);
-	if (folder.exists()){
-		if (!folder.isReadable()){
-			return retVal;
+	for (const imtfile::IFileSystemStructureProvider::FileSystemEntry& entry : listing.entries){
+		if (entry.type == imtfile::IFileSystemStructureProvider::FileSystemEntry::Type::Dir){
+			folderNames << entry.name;
 		}
-
-		folderNames = folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
 	}
-	else{
-		if (!m_serviceVersionFileSystemCompPtr.IsValid()){
-			return retVal;
-		}
 
-		imtfile::IFileSystemStructureProvider::FileSystemQuery query;
-		query.path = folderPath;
-
-		imtfile::IFileSystemStructureProvider::FileSystemListing listing;
-		QString error;
-		if (!m_serviceVersionFileSystemCompPtr->GetEntries(query, listing, error)){
-			return retVal;
-		}
-
-		for (const imtfile::IFileSystemStructureProvider::FileSystemEntry& entry : listing.entries){
-			if (entry.type == imtfile::IFileSystemStructureProvider::FileSystemEntry::Type::Dir){
-				folderNames << entry.name;
-			}
-		}
-
-		folderNames.sort(Qt::CaseInsensitive);
-	}
+	folderNames.sort(Qt::CaseInsensitive);
 
 	// The versions already added for the family. AddServiceVersion refuses a version whose name is there,
 	// the case ignored: the names are compared the same way.
@@ -1439,11 +1431,31 @@ QStringList CServiceUpdateControllerComp::GetNotAddedVersions(
 
 	for (const QString& folderName : folderNames){
 		if (!addedVersions.contains(folderName.toLower())){
-			retVal << folderName;
+			notAddedVersions << folderName;
 		}
 	}
 
-	return retVal;
+	return true;
+}
+
+
+void CServiceUpdateControllerComp::FillServiceVersionFolder(
+			sdl::V1_0::agentino::CServiceVersionFolder& payload,
+			const QByteArray& serviceTypeId,
+			const QString& operatingSystem,
+			const QString& folderPath) const
+{
+	QStringList notAddedVersions;
+	QString error;
+	const bool isAvailable = ReadNotAddedVersions(serviceTypeId, operatingSystem, folderPath, notAddedVersions, error);
+
+	payload.serviceTypeId = serviceTypeId;
+	payload.operatingSystem = operatingSystem;
+	payload.path = CServiceVersionPaths::GetDisplayPath(folderPath);
+	payload.available = isAvailable;
+	payload.error = error;
+	payload.notAddedVersions.Emplace();
+	payload.notAddedVersions->FromList(notAddedVersions);
 }
 
 

@@ -1551,6 +1551,10 @@
         <translation>Выберите папку с версиями сервиса</translation>
     </message>
     <message>
+        <source>The folder of the service versions &quot;%1&quot; cannot be read. Set the folder of the service versions again.</source>
+        <translation>Папку с версиями сервиса «%1» не удаётся прочитать. Задайте папку с версиями сервиса заново.</translation>
+    </message>
+    <message>
         <source>The folder of a service version must be selected</source>
         <translation>Необходимо выбрать папку версии сервиса</translation>
     </message>
