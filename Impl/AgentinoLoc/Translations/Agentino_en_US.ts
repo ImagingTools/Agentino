@@ -3394,6 +3394,10 @@
         <translation>Select the folder of the service versions</translation>
     </message>
     <message>
+        <source>The folder of the service versions &quot;%1&quot; cannot be read. Set the folder of the service versions again.</source>
+        <translation>The folder of the service versions &quot;%1&quot; cannot be read. Set the folder of the service versions again.</translation>
+    </message>
+    <message>
         <source>The folder of a service version must be selected</source>
         <translation>The folder of a service version must be selected</translation>
     </message>

@@ -265,11 +265,32 @@ private:
 				const QString& operatingSystem = QString()) const;
 
 	/**
-		Get the names of the folders in the folder of the versions not added as versions of the service type
-		for the family yet (the versions are compared by the name, the case ignored, as AddServiceVersion does).
-		\param folderPath	the folder of the versions; empty or unreadable - no names.
+		Read the folder of the versions in the file system where the versions are chosen now (the version repository
+		if it is set, otherwise the disk of this server) and get the names of the folders in it not added as versions
+		of the service type for the family yet (the versions are compared by the name, the case ignored,
+		as AddServiceVersion does).
+		The folder chosen before the file system was changed (e.g. on the disk of the server before the version
+		repository was set) cannot be read: the user has to choose it again.
+		\param folderPath			the folder of the versions; empty - not set.
+		\param notAddedVersions		the names; empty if the folder cannot be read.
+		\param error				why the folder cannot be read; empty if it is not set.
+		\return	whether the folder is set and read.
 	*/
-	QStringList GetNotAddedVersions(const QByteArray& serviceTypeId, const QString& operatingSystem, const QString& folderPath) const;
+	bool ReadNotAddedVersions(
+				const QByteArray& serviceTypeId,
+				const QString& operatingSystem,
+				const QString& folderPath,
+				QStringList& notAddedVersions,
+				QString& error) const;
+
+	/**
+		Set the folder of the versions and what is read from it to the payload.
+	*/
+	void FillServiceVersionFolder(
+				sdl::V1_0::agentino::CServiceVersionFolder& payload,
+				const QByteArray& serviceTypeId,
+				const QString& operatingSystem,
+				const QString& folderPath) const;
 
 	/**
 		Whether the name is the name of an archive (*.zip) without a path.

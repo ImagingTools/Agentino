@@ -3358,6 +3358,10 @@
         <translation>选择服务版本所在文件夹</translation>
     </message>
     <message>
+        <source>The folder of the service versions &quot;%1&quot; cannot be read. Set the folder of the service versions again.</source>
+        <translation>无法读取服务版本文件夹“%1”。请重新设置服务版本文件夹。</translation>
+    </message>
+    <message>
         <source>The folder of a service version must be selected</source>
         <translation>必须选择服务版本文件夹</translation>
     </message>

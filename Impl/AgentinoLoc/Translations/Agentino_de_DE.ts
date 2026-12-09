@@ -1501,6 +1501,10 @@
         <translation>Ordner der Dienstversionen auswählen</translation>
     </message>
     <message>
+        <source>The folder of the service versions &quot;%1&quot; cannot be read. Set the folder of the service versions again.</source>
+        <translation>Der Ordner der Dienstversionen „%1“ kann nicht gelesen werden. Legen Sie den Ordner der Dienstversionen erneut fest.</translation>
+    </message>
+    <message>
         <source>The folder of a service version must be selected</source>
         <translation>Es muss der Ordner einer Dienstversion ausgewählt werden</translation>
     </message>

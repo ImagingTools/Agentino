@@ -46,6 +46,13 @@ ViewBase {
 	// ("Set service folder", kept by the server); forward slashes. Empty while it is not set.
 	property string serviceFolder: ""
 
+	// Whether the folder can be read where the versions are chosen now: in the version repository if it is set in
+	// the settings, otherwise on the disk of the server. A folder chosen before the repository was set (or changed)
+	// cannot be read: the dialogs do not start in it, it has to be set again.
+	property bool serviceFolderAvailable: false
+	// Why the folder cannot be read (from the server); empty if it is available or not set.
+	property string serviceFolderError: ""
+
 	function updateGui(){
 		versionsCollectionView.doUpdateGui()
 	}
@@ -72,7 +79,7 @@ ViewBase {
 	// properties operatingSystem and serviceTypeId still hold the values of the previous ID (on the opening
 	// of the tab - empty ones, so the folder was never requested and "Set service folder" seemed not kept).
 	function loadServiceFolder(){
-		serviceVersionsView.serviceFolder = ""
+		serviceVersionsView.setServiceFolderState("", false, "")
 
 		let docId = serviceVersionsView.documentId
 		let operatingSystem = serviceVersionsView.getOperatingSystemOf(docId)
@@ -88,11 +95,22 @@ ViewBase {
 		getServiceFolderRequestSender.send()
 	}
 
+	// The state of the folder from a response of the server (GetServiceVersionFolder, SetServiceVersionFolder).
+	function setServiceFolderState(path, available, error){
+		serviceVersionsView.serviceFolder = serviceVersionsView.normalizeFolderPath(path)
+		serviceVersionsView.serviceFolderAvailable = serviceVersionsView.serviceFolder !== "" && available === true
+		serviceVersionsView.serviceFolderError = serviceVersionsView.serviceFolderAvailable ? "" : (error ? String(error) : "")
+	}
+
 	function openSetServiceFolderDialog(){
 		// The current folder (if any) is shown selected inside its parent; otherwise the dialog starts
-		// at the root of the file system of the server.
+		// at the root of the file system the versions are chosen in. A folder that cannot be read there (e.g. one
+		// on the disk of the server after the version repository was set) is not started in: the dialog would
+		// only show the error of the path, and the root could not be reached from it.
+		let startPath = serviceVersionsView.serviceFolderAvailable ? serviceVersionsView.serviceFolder : ""
+
 		ModalDialogManager.openDialog(serviceFolderDialogComp, {
-			"startPath": serviceVersionsView.serviceFolder,
+			"startPath": startPath,
 			"pathKind": Enums.pathKindDir,
 			"showOnlyFolders": true,
 			"titleText": qsTr("Select the folder of the service versions")
@@ -228,6 +246,7 @@ ViewBase {
 		}
 
 		notAddedVersionsRequestSender.pending = true
+		notAddedVersionsRequestSender.requestedDocumentId = serviceVersionsView.documentId
 		notAddedVersionsRequestSender.inputParams = Gql.GqlObject("input")
 		notAddedVersionsRequestSender.addInputParam("serviceTypeId", serviceVersionsView.serviceTypeId)
 		notAddedVersionsRequestSender.addInputParam("operatingSystem", serviceVersionsView.operatingSystem)
@@ -239,6 +258,19 @@ ViewBase {
 		notAddedVersionsRequestSender.pending = false
 
 		if (serviceVersionsView.serviceFolder === ""){
+			return
+		}
+
+		// The dialog cannot be opened in a folder that cannot be read (e.g. one on the disk of the server after
+		// the version repository was set): the versions in it could not be added either.
+		if (!serviceVersionsView.serviceFolderAvailable){
+			let message = qsTr("The folder of the service versions \"%1\" cannot be read. Set the folder of the service versions again.").arg(serviceVersionsView.serviceFolder)
+			if (serviceVersionsView.serviceFolderError !== ""){
+				message += "\n" + serviceVersionsView.serviceFolderError
+			}
+
+			PopupManager.addWarningMessage(message, true)
+
 			return
 		}
 
@@ -330,6 +362,8 @@ ViewBase {
 		function getRequestedFields(){
 			let payloadFields = Gql.GqlObject("payload")
 			payloadFields.InsertField("path")
+			payloadFields.InsertField("available")
+			payloadFields.InsertField("error")
 
 			return payloadFields
 		}
@@ -338,7 +372,7 @@ ViewBase {
 			ServiceVersionFolder {
 				onFinished: {
 					if (getServiceFolderRequestSender.requestedDocumentId === serviceVersionsView.documentId){
-						serviceVersionsView.serviceFolder = serviceVersionsView.normalizeFolderPath(m_path ? String(m_path) : "")
+						serviceVersionsView.setServiceFolderState(m_path ? String(m_path) : "", m_available === true, m_error)
 					}
 				}
 			}
@@ -356,6 +390,8 @@ ViewBase {
 		function getRequestedFields(){
 			let payloadFields = Gql.GqlObject("payload")
 			payloadFields.InsertField("path")
+			payloadFields.InsertField("available")
+			payloadFields.InsertField("error")
 
 			return payloadFields
 		}
@@ -363,7 +399,7 @@ ViewBase {
 		sdlObjectComp: Component {
 			ServiceVersionFolder {
 				onFinished: {
-					serviceVersionsView.serviceFolder = serviceVersionsView.normalizeFolderPath(m_path ? String(m_path) : "")
+					serviceVersionsView.setServiceFolderState(m_path ? String(m_path) : "", m_available === true, m_error)
 				}
 			}
 		}
@@ -375,6 +411,8 @@ ViewBase {
 
 		// A request is in flight: "Add" does not send another one.
 		property bool pending: false
+		// The document ID the request is sent for: a response for another one opens no dialog.
+		property string requestedDocumentId: ""
 
 		// Wire name (same as AgentinoUpdatesSdlCommandIds) - a string literal so JQML
 		// never starts a send with an unresolved singleton property.
@@ -384,6 +422,8 @@ ViewBase {
 			let payloadFields = Gql.GqlObject("payload")
 			payloadFields.InsertField("path")
 			payloadFields.InsertField("notAddedVersions")
+			payloadFields.InsertField("available")
+			payloadFields.InsertField("error")
 
 			return payloadFields
 		}
@@ -391,6 +431,16 @@ ViewBase {
 		sdlObjectComp: Component {
 			ServiceVersionFolder {
 				onFinished: {
+					// The folder could become unreadable (or readable) since it was loaded: e.g. the version
+					// repository was set or changed in the settings meanwhile.
+					if (notAddedVersionsRequestSender.requestedDocumentId !== serviceVersionsView.documentId){
+						notAddedVersionsRequestSender.pending = false
+
+						return
+					}
+
+					serviceVersionsView.setServiceFolderState(m_path ? String(m_path) : "", m_available === true, m_error)
+
 					let newVersions = []
 					if (m_notAddedVersions){
 						let count = m_notAddedVersions.length !== undefined ? m_notAddedVersions.length : 0
