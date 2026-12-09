@@ -3334,6 +3334,18 @@
         <source>Auto-update</source>
         <translation>自動更新</translation>
     </message>
+    <message>
+        <source>Status</source>
+        <translation>ステータス</translation>
+    </message>
+    <message>
+        <source>Latest</source>
+        <translation>最新</translation>
+    </message>
+    <message>
+        <source>Outdated</source>
+        <translation>旧バージョン</translation>
+    </message>
 </context>
 <context>
     <name>ServiceVersionsView</name>
@@ -3587,6 +3599,54 @@
     <message>
         <source>Failed: %1</source>
         <translation>失敗しました: %1</translation>
+    </message>
+    <message>
+        <source>The cancellation was requested</source>
+        <translation>キャンセルが要求されました</translation>
+    </message>
+    <message>
+        <source>Cancelled: %1</source>
+        <translation>キャンセルされました: %1</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>キャンセルされました</translation>
+    </message>
+    <message>
+        <source>Not cancelled: %1</source>
+        <translation>キャンセルされませんでした: %1</translation>
+    </message>
+    <message>
+        <source>Cancel the update</source>
+        <translation>更新のキャンセル</translation>
+    </message>
+    <message>
+        <source>Cancel the update of the services of the agent %1? The services keep their current version.</source>
+        <translation>エージェント %1 のサービスの更新をキャンセルしますか? サービスは現在のバージョンのままです。</translation>
+    </message>
+    <message>
+        <source>The installation of the version %1 was cancelled</source>
+        <translation>バージョン %1 のインストールはキャンセルされました</translation>
+    </message>
+    <message>
+        <source>The update is not cancelled: %1</source>
+        <translation>更新はキャンセルされませんでした: %1</translation>
+    </message>
+    <message>
+        <source>Cancelling...</source>
+        <translation>キャンセル中...</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Cancel the update of the services of the agent</source>
+        <translation>エージェントのサービスの更新をキャンセルします</translation>
+    </message>
+    <message>
+        <source>%1 (%2%)</source>
+        <translation>%1 (%2%)</translation>
     </message>
 </context>
 <context>

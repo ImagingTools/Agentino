@@ -51,7 +51,19 @@ public:
 				const QByteArray& installationId,
 				const QByteArray& agentId,
 				const QByteArray& serviceId,
-				const QString& stage) override;
+				const QString& stage,
+				int progress) override;
+	virtual bool RequestServiceInstallationCancel(
+				const QByteArray& installationId,
+				const QByteArray& agentId,
+				QList<QByteArray>& serviceIds,
+				QString& errorMessage) override;
+	virtual bool EndServiceInstallationCancel(
+				const QByteArray& installationId,
+				const QByteArray& agentId,
+				const QByteArray& serviceId,
+				bool cancelled,
+				const QString& message) override;
 	virtual bool IsServiceUpdating(const QByteArray& agentId, const QByteArray& serviceId) const override;
 
 private:

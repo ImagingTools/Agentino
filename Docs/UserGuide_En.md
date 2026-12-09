@@ -159,8 +159,17 @@ The main window consists of:
   * **Agents** — the list of agents;
   * **Installations** — the service types installed on the agents: **Name** (service
     type), **Number of agents** (how many agents have a service of this type),
-    **Latest version** and **Auto-update** (a check mark when the service type
-    is updated automatically); the last two are not filled in yet. The **Operating System** panel
+    **Latest version** (the latest of the versions added on the versions page
+    of the service, for the selected operating system family; for all the
+    families under **Unknown**; the versions are compared part by part, numbers
+    as numbers: 1.10 is later than 1.9), **Auto-update** (a check mark when
+    the service type is updated automatically; not filled in yet) and
+    **Status**. **Status** compares the versions the agents report with the
+    latest version of the operating system family of the agent (for an agent
+    without one - with the latest of all the families): **Latest** - all the
+    agents run the latest version, **Outdated** - some agent runs an older
+    one; the cell is empty when no version is added, the version of a service
+    is not known or later than the added ones. The **Operating System** panel
     on the left filters the table by the operating system family of the
     agents: **Windows** / **Linux** / **macOS** (only the families
     the agents run on), **Other** for an unrecognized operating system and
@@ -171,7 +180,9 @@ The main window consists of:
     (titled e.g. *Puma (Windows)*) shows the versions of that family only,
     with **Unknown** it shows the versions of every family and no
     version can be added. The page holds the table of the versions
-    added to the server (**Version**, **Operating system**, **Upload date**,
+    added to the server (**Version** — a green check mark before the number
+    of the latest version of its operating system family, **Operating
+    system**, **Upload date**,
     **Number of installations** — the agents of the version's
     family having it installed) with the **Add**, **Remove**, **Install** and
     **Set service folder** commands (**Remove** needs a selected version,
@@ -303,7 +314,13 @@ The main window consists of:
     scripts), *Starting the service*. A finished stage is marked with a
     success icon, the running one with a spinner, the stage the
     installation failed at with an error icon and the reason below
-    (*Unpacking* and *Copying* cover all archives of the version). Until the agent
+    (*Unpacking* and *Copying* cover all archives of the version). The
+    stages *Downloading*, *Unpacking the archive* and *Copying the files*
+    show their progress in percent in brackets after the name, e.g.
+    *Downloading (42%)*: the downloaded part of the archives, the number of
+    archives unpacked and installed. The agent reports it at most once a
+    second; the stage an installation failed or was cancelled at keeps the
+    last value. Until the agent
     reports the first stage (e.g. it is updating another service first) the
     row says *Waiting for the agent*. When the agent has installed the
     version, a success icon appears next to it (an error icon if it
@@ -322,6 +339,25 @@ The main window consists of:
       click on a row selects another one, the sessions of the agents
       selected before stay open). The tab is there only with the
       *RemoteTerminal* right.
+
+    The update on a particular agent can be cancelled with *Cancel* in its
+    row (after a confirmation) while the agent has not stopped the service
+    yet — at the stages *Downloading* and *Unpacking the archive* or before
+    them. The cancellation applies to all services of that agent in this
+    installation; on the other agents the installation goes on. Until the
+    agent answers, the row says *Cancelling...*; when the agent has stopped
+    the update, the stage it was stopped at and the agent itself are marked
+    with a warning icon, the downloaded files are removed and the service
+    keeps its previous version. From the stage *Stopping the service* on
+    there is no button: a cancellation would leave the service half-updated.
+    If the update cannot be cancelled (the agent has stopped the service
+    already or is not reachable), the installation goes on and the reason is
+    shown in the log (*Not cancelled: …*) or, if the server has refused the
+    request at once, in a popup. The request of the
+    cancellation and its result are written to the log as well. Agents whose
+    installation was cancelled do not count as updated; if the installation
+    was cancelled on every agent, the tab says that the installation of the
+    version was cancelled.
 
     The installation tab is closed like any other tab. The agent reports the
     stages and the result to the server and the result to its log; an agent

@@ -774,6 +774,45 @@ sdl::V1_0::agentino::CUpdateServiceVersionResponse CServiceControllerComp::OnUpd
 }
 
 
+sdl::V1_0::agentino::CCancelServiceVersionUpdateResponse CServiceControllerComp::OnCancelServiceVersionUpdate(
+			const sdl::V1_0::agentino::CCancelServiceVersionUpdateGqlRequest& cancelServiceVersionUpdateRequest,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::CCancelServiceVersionUpdateResponse response;
+	response.cancelled = false;
+
+	if (!m_serviceVersionInstallerCompPtr.IsValid()){
+		errorMessage = QString("Unable to cancel the update of the service version. Error: Attribute 'ServiceVersionInstaller' was not set");
+		SendErrorMessage(0, errorMessage, "CServiceControllerComp");
+
+		return response;
+	}
+
+	const sdl::V1_0::agentino::CancelServiceVersionUpdateRequestArguments arguments = cancelServiceVersionUpdateRequest.GetRequestedArguments();
+	if (!arguments.input.has_value()){
+		Q_ASSERT_X(false, "Version 1.0 is invalid", "CServiceControllerComp");
+
+		return response;
+	}
+
+	const QByteArray serviceId = arguments.input->serviceId.has_value() ? *arguments.input->serviceId : QByteArray();
+	const QByteArray installationId = arguments.input->installationId.has_value() ? *arguments.input->installationId : QByteArray();
+
+	// The answer says why an update is not cancelled: it is no error of the request.
+	QString message;
+	const IServiceVersionInstaller::CancelResult result = m_serviceVersionInstallerCompPtr->CancelServiceVersionUpdate(serviceId, installationId, message);
+
+	response.cancelled = (result == IServiceVersionInstaller::CR_CANCELLED);
+	response.found = (result != IServiceVersionInstaller::CR_NOT_FOUND);
+	if (!message.isEmpty()){
+		response.message = message;
+	}
+
+	return response;
+}
+
+
 // private methods
 
 QString CServiceControllerComp::GetServiceSettingsFilePath(const QByteArray& serviceId, QString& errorMessage) const

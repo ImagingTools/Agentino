@@ -65,6 +65,13 @@ public:
 				const ::imtgql::CGqlRequest& gqlRequest,
 				QString& errorMessage) const override;
 
+	/**
+		Compare two versions part by part, numerically where both parts are numbers ("1.10" > "1.9").
+		The versions are ordered so in the table of the versions and on the "Update" page (the latest version).
+		\return negative, zero or positive value as for QString::compare.
+	*/
+	static int CompareVersions(const QString& version1, const QString& version2);
+
 protected:
 	// reimplemented (sdl::V1_0::agentino::CServiceVersionCollectionControllerCompBase)
 	virtual bool CreateRepresentationFromObject(
@@ -126,10 +133,10 @@ private:
 	QList<VersionElement> GetVersionElements(const QByteArray& serviceTypeId, const QString* operatingSystemPtr = nullptr) const;
 
 	/**
-		Compare two versions part by part, numerically where both parts are numbers ("1.10" > "1.9").
-		\return negative, zero or positive value as for QString::compare.
+		Whether the version is the latest of the versions of the service type added for the operating system family
+		(CompareVersions), as the "Update" page shows it in the column "Latest version".
 	*/
-	static int CompareVersions(const QString& version1, const QString& version2);
+	bool IsLatestVersion(const QByteArray& serviceTypeId, const QString& operatingSystem, const QString& version) const;
 
 	/**
 		Get the service type of the request ("serviceTypeId" header).

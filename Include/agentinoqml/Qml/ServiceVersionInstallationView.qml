@@ -15,10 +15,18 @@ import agentinoUpdatesSdl 1.0
 // installation on the agent in their order - download of the archives, unpacking of the archives, stop of the
 // service, copying of the files (the install scripts of the archives), start of the service - as the agent
 // reports them (ServiceVersionInstallation.stage of Updates.sdl): the done stages are marked by StateOk, the
-// running one by a spinner, the stage an installation has failed at by Error with the reason below. An agent
+// running one by a spinner, the stage an installation has failed at by Error with the reason below. The stages
+// "Downloading", "Unpacking the archive" and "Copying the files" have their progress in percent in brackets after
+// the name ("Downloading (42%)", ServiceVersionInstallation.progress), the running one and the one an installation
+// has ended at. An agent
 // that has installed the version gets StateOk on the right; when the installation has ended on every agent,
 // the tab says so ("All agents have been updated ..."). The state is requested from the server every second
 // (GetServiceVersionInstallation) until the installation has ended.
+// The installation on an agent can be cancelled by "Cancel" of its row (CancelServiceVersionInstallation, after a
+// confirmation) while the agent has not stopped the service yet - the stages "Downloading" and "Unpacking the
+// archive" or before them: the row says "Cancelling..." until the agent has cancelled the update, then the stage
+// it was cancelled at is marked by Warning, as the agent on the right. Later the service is being replaced and
+// the button is not shown: a cancellation then would leave the service half-updated.
 // The list takes the upper half of the tab and scrolls when it does not fit. The lower half has two views,
 // switched by the tabs above them: "Log" (the default) - the log of the installation: its start, each stage
 // begun and the result on every service, with the time and the reason of a failure (InstallServiceVersionPayload.
@@ -31,8 +39,12 @@ ViewBase {
 	property string documentId: ""
 
 	property string version: ""
-	// Rows: {agentId, agentName, serviceName, showServiceName, installState ("Running", "Succeeded", "Failed"),
-	// stage (see stageIds; empty until the agent reports one), message}
+	// Rows: {agentId, agentName, serviceName, showServiceName, installState ("Running", "Succeeded", "Failed",
+	// "Cancelled"), stage (see stageIds; empty until the agent reports one), progress (of the stage in percent, -1 if
+	// it has none: see getStageLabel), message, cancelling (the cancellation
+	// was requested, the agent has not answered yet), firstOfAgent (the first row of its agent: it has the button
+	// "Cancel" of the agent), agentCancellable (the installation on the agent can be cancelled now, see
+	// isCancellableRow), agentCancelling (a service of the agent is being cancelled)}
 	property ListModel installations: ListModel {}
 	// The first answer has come
 	property bool loaded: false
@@ -40,6 +52,8 @@ ViewBase {
 	property string resultText: ""
 	// The version is installed on every agent
 	property bool resultSucceeded: false
+	// The installation was cancelled on every agent
+	property bool resultCancelled: false
 	property bool requestPending: false
 	// Failed requests in a row (the server is not reachable, the installation is unknown)
 	property int failedRequestCount: 0
@@ -47,7 +61,7 @@ ViewBase {
 	readonly property int maxFailedRequestCount: 10
 
 	// Rows of the log: {time (local, "HH:mm:ss"), source (the agent and the service), eventType ("Started", "Stage",
-	// "Succeeded", "Failed"), text}. The log of the server only grows: the new entries are appended.
+	// "Succeeded", "Failed", "CancelRequested", "Cancelled", "CancelRefused"), text}. The log of the server only grows: the new entries are appended.
 	property ListModel logEntries: ListModel {}
 
 	// The view of the lower half: "Log" or "Terminal"
@@ -121,6 +135,18 @@ ViewBase {
 			return installationView.version !== ""
 				   ? qsTr("The version %1 is installed").arg(installationView.version)
 				   : qsTr("The version is installed")
+		}
+
+		if (eventType === "CancelRequested"){
+			return qsTr("The cancellation was requested")
+		}
+
+		if (eventType === "Cancelled"){
+			return message !== "" ? qsTr("Cancelled: %1").arg(message) : qsTr("Cancelled")
+		}
+
+		if (eventType === "CancelRefused"){
+			return qsTr("Not cancelled: %1").arg(message !== "" ? message : qsTr("Unknown error"))
 		}
 
 		let reason = message !== "" ? message : qsTr("Unknown error")
@@ -211,7 +237,9 @@ ViewBase {
 		installationView.finished = false
 		installationView.resultText = ""
 		installationView.resultSucceeded = false
+		installationView.resultCancelled = false
 		installationView.failedRequestCount = 0
+		installationView.cancelRequestedAgents = {}
 		installationView.selectedAgentId = ""
 		installationView.selectedAgentName = ""
 		installationView.terminalAgents.clear()
@@ -226,12 +254,15 @@ ViewBase {
 		}
 
 		installationView.requestPending = true
+		installationView.stateRequestSerial++
+		stateRequestSender.requestedSerial = installationView.stateRequestSerial
 		stateRequestSender.requestedInstallationId = installationView.documentId
 		installationView.installationInput.m_installationId = installationView.documentId
 		stateRequestSender.send(installationView.installationInput)
 	}
 
-	// State of a stage of a row: "done", "current", "failed" or "pending".
+	// State of a stage of a row: "done", "current", "failed", "cancelled" (the installation was cancelled at it) or
+	// "pending".
 	function getStageState(installState, stage, stageIndex){
 		if (installState === "Succeeded"){
 			return "done"
@@ -243,10 +274,122 @@ ViewBase {
 		}
 
 		if (stageIndex === currentIndex){
-			return installState === "Failed" ? "failed" : "current"
+			if (installState === "Failed"){
+				return "failed"
+			}
+
+			return installState === "Cancelled" ? "cancelled" : "current"
 		}
 
 		return "pending"
+	}
+
+	// The stages with a progress (the archives downloaded, unpacked, installed by their install scripts)
+	readonly property var progressStageIds: ["Download", "Unpack", "Copy"]
+
+	// The name of a stage in a row: the stage the installation is at (or ended at) has its progress in percent after
+	// the name, "Downloading (42%)", when the agent reports it.
+	function getStageLabel(stageIndex, stageState, progress){
+		let name = installationView.stageNames[stageIndex]
+
+		let isReached = stageState === "current" || stageState === "failed" || stageState === "cancelled"
+		if (isReached && progress >= 0 && installationView.progressStageIds.indexOf(installationView.stageIds[stageIndex]) >= 0){
+			return qsTr("%1 (%2%)").arg(name).arg(Math.round(progress))
+		}
+
+		return name
+	}
+
+	// The stages the installation on a service can be cancelled at: the agent has not stopped the service yet
+	// (IServiceVersionInstallationTracker::IsCancellableStage). An empty stage: the agent has not begun the update.
+	readonly property var cancellableStageIds: ["", "Download", "Unpack"]
+
+	// The installation of a row can be cancelled now.
+	function isCancellableRow(row){
+		return row.installState === "Running" && !row.cancelling && installationView.cancellableStageIds.indexOf(row.stage) >= 0
+	}
+
+	// The agents whose cancellation was requested, until the state of the installation shows it: {agentId: serial},
+	// the serial is -1 while the server has not answered the cancellation, then the serial of the first request of
+	// the state sent after the answer (see stateRequestSerial). The row hides "Cancel" meanwhile.
+	property var cancelRequestedAgents: ({})
+	// The serial of the last request of the state
+	property int stateRequestSerial: 0
+
+	// Asks the user and cancels the installation on the services of the agent.
+	function cancelAgentInstallation(agentId, agentName){
+		if (agentId === "" || installationView.documentId === ""){
+			return
+		}
+
+		ModalDialogManager.showConfirmationDialog(
+					qsTr("Cancel the update"),
+					qsTr("Cancel the update of the services of the agent %1? The services keep their current version.").arg(agentName !== "" ? agentName : agentId),
+					function(result){
+						if (result === Enums.yes){
+							installationView.sendCancelRequest(agentId)
+						}
+					})
+	}
+
+	function sendCancelRequest(agentId){
+		if (cancelRequestSender.requestPending){
+			return
+		}
+
+		installationView.setCancelRequested(agentId, -1)
+
+		cancelRequestSender.requestPending = true
+		cancelRequestSender.requestedInstallationId = installationView.documentId
+		cancelRequestSender.requestedAgentId = agentId
+		installationView.cancelInput.m_installationId = installationView.documentId
+		installationView.cancelInput.m_agentId = agentId
+		cancelRequestSender.send(installationView.cancelInput)
+	}
+
+	// Sets the serial of the mark of the agent; null removes the mark. A new object: the bindings of the rows are
+	// evaluated again.
+	function setCancelRequested(agentId, serial){
+		let agents = {}
+		for (let id in installationView.cancelRequestedAgents){
+			if (id !== agentId){
+				agents[id] = installationView.cancelRequestedAgents[id]
+			}
+		}
+
+		if (serial !== null){
+			agents[agentId] = serial
+		}
+
+		installationView.cancelRequestedAgents = agents
+	}
+
+	// The answer of the state request with the serial has come: the marks it shows are removed.
+	function removeShownCancelMarks(answeredSerial){
+		let agents = {}
+		let changed = false
+		for (let id in installationView.cancelRequestedAgents){
+			let serial = installationView.cancelRequestedAgents[id]
+			if (serial >= 0 && serial <= answeredSerial){
+				changed = true
+			}
+			else{
+				agents[id] = serial
+			}
+		}
+
+		if (changed){
+			installationView.cancelRequestedAgents = agents
+		}
+	}
+
+	// requested: the server has accepted the cancellation - the mark stays until the state shows it.
+	function endCancelRequest(requested){
+		installationView.setCancelRequested(cancelRequestSender.requestedAgentId,
+											requested ? installationView.stateRequestSerial + 1 : null)
+
+		cancelRequestSender.requestPending = false
+		cancelRequestSender.requestedAgentId = ""
 	}
 
 	// installations: the BaseModel of InstallServiceVersionPayload (m_installations)
@@ -274,13 +417,42 @@ ViewBase {
 				"showServiceName": false,
 				"installState": installation.m_state ? String(installation.m_state) : "Running",
 				"stage": installation.m_stage ? String(installation.m_stage) : "",
-				"message": installation.m_message ? String(installation.m_message) : ""
+				// -1: the stage has no progress (a server not sending it gives 0, shown for the stages with progress only)
+				"progress": installation.m_progress !== undefined && installation.m_progress !== null
+							? Number(installation.m_progress) : -1,
+				"message": installation.m_message ? String(installation.m_message) : "",
+				"cancelling": installation.m_cancelling === true,
+				"firstOfAgent": false,
+				"agentCancellable": false,
+				"agentCancelling": false
 			})
 		}
 
-		// An agent having several services of the type: the rows name the services.
+		// The cancellation is done for all the services of an agent: the agent can be cancelled when one of its
+		// services can, it is being cancelled when one of its running services is.
+		let cancellableAgents = {}
+		let cancellingAgents = {}
+		for (let c = 0; c < rows.length; ++c){
+			if (installationView.isCancellableRow(rows[c])){
+				cancellableAgents[rows[c].agentId] = true
+			}
+
+			if (rows[c].installState === "Running" && rows[c].cancelling){
+				cancellingAgents[rows[c].agentId] = true
+			}
+		}
+
+		let agentsWithRow = {}
 		for (let j = 0; j < rows.length; ++j){
-			rows[j].showServiceName = serviceCounts[rows[j].agentId] > 1 && rows[j].serviceName !== ""
+			let rowAgentId = rows[j].agentId
+
+			// An agent having several services of the type: the rows name the services.
+			rows[j].showServiceName = serviceCounts[rowAgentId] > 1 && rows[j].serviceName !== ""
+			rows[j].firstOfAgent = !agentsWithRow.hasOwnProperty(rowAgentId)
+			rows[j].agentCancellable = cancellableAgents.hasOwnProperty(rowAgentId)
+			rows[j].agentCancelling = cancellingAgents.hasOwnProperty(rowAgentId)
+
+			agentsWithRow[rowAgentId] = true
 		}
 
 		let hasNewInstallations = false
@@ -297,7 +469,12 @@ ViewBase {
 				installationView.installations.setProperty(k, "showServiceName", row.showServiceName)
 				installationView.installations.setProperty(k, "installState", row.installState)
 				installationView.installations.setProperty(k, "stage", row.stage)
+				installationView.installations.setProperty(k, "progress", row.progress)
 				installationView.installations.setProperty(k, "message", row.message)
+				installationView.installations.setProperty(k, "cancelling", row.cancelling)
+				installationView.installations.setProperty(k, "firstOfAgent", row.firstOfAgent)
+				installationView.installations.setProperty(k, "agentCancellable", row.agentCancellable)
+				installationView.installations.setProperty(k, "agentCancelling", row.agentCancelling)
 			}
 			else{
 				if (row.installState === "Succeeded"){
@@ -323,7 +500,8 @@ ViewBase {
 			installationView.versionInstalled()
 		}
 
-		// The result counts the agents: an agent is updated when all its services are.
+		// The result counts the agents: an agent is updated when all its services are; an agent is cancelled when
+		// a service of it was cancelled and none has failed.
 		let agentStates = {}
 		let agentCount = 0
 		let hasRunning = false
@@ -340,6 +518,9 @@ ViewBase {
 			else if (rows[m].installState === "Failed"){
 				agentStates[agentId] = "Failed"
 			}
+			else if (rows[m].installState === "Cancelled" && agentStates[agentId] !== "Failed"){
+				agentStates[agentId] = "Cancelled"
+			}
 		}
 
 		if (hasRunning){
@@ -347,23 +528,34 @@ ViewBase {
 		}
 
 		let failedCount = 0
+		let cancelledCount = 0
 		for (let agentId in agentStates){
 			if (agentStates[agentId] === "Failed"){
 				failedCount++
 			}
+			else if (agentStates[agentId] === "Cancelled"){
+				cancelledCount++
+			}
 		}
 
-		installationView.finish(agentCount, failedCount)
+		installationView.finish(agentCount, failedCount, cancelledCount)
 	}
 
-	function finish(agentCount, failedCount){
-		if (agentCount > 0 && failedCount === 0){
+	function finish(agentCount, failedCount, cancelledCount){
+		installationView.resultCancelled = false
+
+		if (agentCount > 0 && failedCount === 0 && cancelledCount === 0){
 			installationView.resultText = qsTr("All agents have been updated to the version %1").arg(installationView.version)
 			installationView.resultSucceeded = true
 		}
+		else if (agentCount > 0 && cancelledCount === agentCount){
+			installationView.resultText = qsTr("The installation of the version %1 was cancelled").arg(installationView.version)
+			installationView.resultSucceeded = false
+			installationView.resultCancelled = true
+		}
 		else{
 			installationView.resultText = qsTr("The version %1 is installed on %2 of %3 agents")
-					.arg(installationView.version).arg(agentCount - failedCount).arg(agentCount)
+					.arg(installationView.version).arg(agentCount - failedCount - cancelledCount).arg(agentCount)
 			installationView.resultSucceeded = false
 		}
 
@@ -374,6 +566,7 @@ ViewBase {
 	function stopFollowing(message){
 		installationView.resultText = message
 		installationView.resultSucceeded = false
+		installationView.resultCancelled = false
 		installationView.finished = true
 	}
 
@@ -397,6 +590,8 @@ ViewBase {
 
 		// The installation the request is sent for: an answer for another one is dropped.
 		property string requestedInstallationId: ""
+		// The serial of the request (stateRequestSerial)
+		property int requestedSerial: 0
 
 		// Wire name (same as AgentinoUpdatesSdlCommandIds) - a string literal so JQML
 		// never starts a send with an unresolved singleton property.
@@ -410,6 +605,7 @@ ViewBase {
 					}
 
 					installationView.failedRequestCount = 0
+					installationView.removeShownCancelMarks(stateRequestSender.requestedSerial)
 					// The log first: the texts of its new entries name the version the answer has.
 					if (m_version){
 						installationView.version = String(m_version)
@@ -435,6 +631,56 @@ ViewBase {
 
 		onFinished: {
 			installationView.requestPending = false
+		}
+	}
+
+	property CancelServiceVersionInstallationInput cancelInput: CancelServiceVersionInstallationInput {}
+
+	// The cancellation of the installation on an agent. The server asks the agent and answers at once: the result
+	// of the cancellation comes with the state of the installation (the row says "Cancelling..." until then).
+	GqlSdlRequestSender {
+		id: cancelRequestSender
+
+		property bool requestPending: false
+		// The installation and the agent the request is sent for
+		property string requestedInstallationId: ""
+		property string requestedAgentId: ""
+
+		requestType: 1
+		// Wire name (same as AgentinoUpdatesSdlCommandIds) - a string literal so JQML
+		// never starts a send with an unresolved singleton property.
+		gqlCommandId: "CancelServiceVersionInstallation"
+
+		sdlObjectComp: Component {
+			CancelServiceVersionInstallationPayload {
+				onFinished: {
+					let sameInstallation = cancelRequestSender.requestedInstallationId === installationView.documentId
+					installationView.endCancelRequest(sameInstallation && m_requested === true)
+
+					if (!sameInstallation){
+						return
+					}
+
+					if (m_requested !== true){
+						PopupManager.addWarningMessage(qsTr("The update is not cancelled: %1")
+													   .arg(m_message ? String(m_message) : qsTr("Unknown error")), true)
+					}
+
+					// The services being cancelled are shown at once.
+					installationView.requestState()
+				}
+			}
+		}
+
+		function onError(message, type){
+			let sameInstallation = cancelRequestSender.requestedInstallationId === installationView.documentId
+			installationView.endCancelRequest(false)
+
+			if (sameInstallation){
+				PopupManager.addWarningMessage(qsTr("The update is not cancelled: %1").arg(message), true)
+			}
+
+			cancelRequestSender.finished(-1)
 		}
 	}
 
@@ -512,7 +758,10 @@ ViewBase {
 							sourceSize.width: width
 							sourceSize.height: height
 							fillMode: Image.PreserveAspectFit
-							source: "qrc:/" + Style.getIconPath(installationView.resultSucceeded ? "Icons/StateOk" : "Icons/Error", Icon.State.On, Icon.Mode.Normal)
+							source: "qrc:/" + Style.getIconPath(installationView.resultSucceeded
+																? "Icons/StateOk"
+																: installationView.resultCancelled ? "Icons/Warning" : "Icons/Error",
+																Icon.State.On, Icon.Mode.Normal)
 						}
 
 						BaseText {
@@ -575,6 +824,12 @@ ViewBase {
 
 							readonly property string installState: model.installState
 							readonly property string stage: model.stage
+							readonly property int progress: model.progress
+							// The cancellation of the installation on the agent was sent, the server has not answered yet
+							readonly property bool cancelRequested: installationView.cancelRequestedAgents.hasOwnProperty(model.agentId)
+							// The first row of the agent has the button "Cancel" of the agent
+							readonly property bool showCancelButton: model.firstOfAgent && model.agentCancellable
+																	 && !model.agentCancelling && !agentRow.cancelRequested
 							// The terminal of the lower half shows this agent
 							readonly property bool isSelected: installationView.terminalAvailable
 															   && model.agentId === installationView.selectedAgentId
@@ -614,7 +869,8 @@ ViewBase {
 								anchors.rightMargin: Style.marginS
 								anchors.verticalCenter: parent.verticalCenter
 
-								height: Math.max(agentNameColumn.height, stagesColumn.height, Style.iconSizeS)
+								height: Math.max(agentNameColumn.height, stagesColumn.height, Style.iconSizeS,
+												 cancelButton.visible ? cancelButton.height : 0)
 
 								Column {
 									id: agentNameColumn
@@ -649,7 +905,7 @@ ViewBase {
 
 									anchors.left: agentNameColumn.right
 									anchors.leftMargin: Style.marginL
-									anchors.right: finalStateArea.left
+									anchors.right: cancelButton.visible ? cancelButton.left : finalStateArea.left
 									anchors.rightMargin: Style.marginL
 									anchors.top: parent.top
 
@@ -702,10 +958,13 @@ ViewBase {
 														sourceSize.height: height
 														fillMode: Image.PreserveAspectFit
 														visible: stageItem.stageState === "done" || stageItem.stageState === "failed"
+																 || stageItem.stageState === "cancelled"
 														source: stageItem.stageState === "done"
 																? "qrc:/" + Style.getIconPath("Icons/StateOk", Icon.State.On, Icon.Mode.Normal)
 																: stageItem.stageState === "failed"
 																? "qrc:/" + Style.getIconPath("Icons/Error", Icon.State.On, Icon.Mode.Normal)
+																: stageItem.stageState === "cancelled"
+																? "qrc:/" + Style.getIconPath("Icons/Warning", Icon.State.On, Icon.Mode.Normal)
 																: ""
 													}
 
@@ -736,7 +995,7 @@ ViewBase {
 													anchors.leftMargin: Style.marginXS
 													anchors.verticalCenter: parent.verticalCenter
 
-													text: installationView.stageNames[index]
+													text: installationView.getStageLabel(index, stageItem.stageState, agentRow.progress)
 													color: stageItem.stageState === "pending"
 														   ? Style.inactiveTextColor
 														   : stageItem.stageState === "failed" ? Style.errorTextColor : Style.textColor
@@ -750,22 +1009,57 @@ ViewBase {
 									// The agent has not reported a stage yet (it updates another service first).
 									BaseText {
 										width: parent.width
-										visible: agentRow.installState === "Running" && agentRow.stage === ""
+										visible: agentRow.installState === "Running" && agentRow.stage === "" && !model.cancelling
 										text: qsTr("Waiting for the agent")
 										wrapMode: Text.WordWrap
 										color: Style.subtitleColor
 										font.pixelSize: Style.fontSizeS
 									}
 
+									// The cancellation was requested: the agent has not cancelled the update yet.
 									BaseText {
 										width: parent.width
-										visible: agentRow.installState === "Failed" && model.message !== ""
+										visible: agentRow.installState === "Running"
+												 && (model.cancelling
+													 || (agentRow.cancelRequested && installationView.cancellableStageIds.indexOf(agentRow.stage) >= 0))
+										text: qsTr("Cancelling...")
+										wrapMode: Text.WordWrap
+										color: Style.subtitleColor
+										font.family: Style.fontFamilyBold
+										font.pixelSize: Style.fontSizeS
+									}
+
+									// The reason of a failure, or of the end of a cancelled installation.
+									BaseText {
+										width: parent.width
+										visible: (agentRow.installState === "Failed" || agentRow.installState === "Cancelled") && model.message !== ""
 										text: model.message
 										wrapMode: Text.WordWrap
 										maximumLineCount: 5
 										elide: Text.ElideRight
-										color: Style.errorTextColor
+										color: agentRow.installState === "Failed" ? Style.errorTextColor : Style.subtitleColor
 										font.pixelSize: Style.fontSizeS
+									}
+								}
+
+								// Cancels the installation on all the services of the agent (the first row of the
+								// agent only), while it can be cancelled.
+								Button {
+									id: cancelButton
+
+									objectName: "InstallationCancelButton"
+
+									anchors.right: finalStateArea.left
+									anchors.rightMargin: Style.marginM
+									anchors.top: parent.top
+
+									visible: agentRow.showCancelButton
+									enabled: !cancelRequestSender.requestPending
+									text: qsTr("Cancel")
+									tooltipText: qsTr("Cancel the update of the services of the agent")
+
+									onClicked: {
+										installationView.cancelAgentInstallation(model.agentId, model.agentName)
 									}
 								}
 
@@ -786,6 +1080,8 @@ ViewBase {
 											? "qrc:/" + Style.getIconPath("Icons/StateOk", Icon.State.On, Icon.Mode.Normal)
 											: agentRow.installState === "Failed"
 											? "qrc:/" + Style.getIconPath("Icons/Error", Icon.State.On, Icon.Mode.Normal)
+											: agentRow.installState === "Cancelled"
+											? "qrc:/" + Style.getIconPath("Icons/Warning", Icon.State.On, Icon.Mode.Normal)
 											: ""
 								}
 							}
@@ -920,7 +1216,7 @@ ViewBase {
 
 					objectName: "InstallationLogEntry"
 
-					readonly property bool isError: model.eventType === "Failed"
+					readonly property bool isError: model.eventType === "Failed" || model.eventType === "CancelRefused"
 
 					width: logList.width
 					height: Math.max(logRowText.height, Style.iconSizeS) + Style.marginXS * 2
@@ -956,6 +1252,8 @@ ViewBase {
 								? "qrc:/" + Style.getIconPath("Icons/Error", Icon.State.On, Icon.Mode.Normal)
 								: model.eventType === "Succeeded"
 								? "qrc:/" + Style.getIconPath("Icons/StateOk", Icon.State.On, Icon.Mode.Normal)
+								: model.eventType === "Cancelled"
+								? "qrc:/" + Style.getIconPath("Icons/Warning", Icon.State.On, Icon.Mode.Normal)
 								: ""
 					}
 
@@ -987,7 +1285,8 @@ ViewBase {
 						text: model.text
 						wrapMode: Text.WordWrap
 						color: logRow.isError ? Style.errorTextColor : Style.textColor
-						font.family: model.eventType === "Started" || model.eventType === "Stage" ? Style.fontFamily : Style.fontFamilyBold
+						font.family: model.eventType === "Started" || model.eventType === "Stage" || model.eventType === "CancelRequested"
+									 ? Style.fontFamily : Style.fontFamilyBold
 						font.pixelSize: Style.fontSizeM
 					}
 				}

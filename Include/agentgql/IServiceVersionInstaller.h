@@ -23,6 +23,27 @@ class IServiceVersionInstaller: virtual public istd::IPolymorphic
 {
 public:
 	/**
+		The result of CancelServiceVersionUpdate.
+	*/
+	enum CancelResult
+	{
+		/**
+			The update is cancelled: an update waiting for its turn is dropped, the running one ends at once (the
+			downloaded files are removed; its end is reported to the server as failed).
+		*/
+		CR_CANCELLED,
+		/**
+			No such update waits or runs: it has ended, or it never reached the agent.
+		*/
+		CR_NOT_FOUND,
+		/**
+			The update cannot be cancelled any more: the service is stopped for the copying of the files (the stages
+			from "Stop" on) and would be left half replaced.
+		*/
+		CR_REFUSED
+	};
+
+	/**
 		Start the update of the service: the archives of the version are downloaded from the server over
 		HTTP into the folder of the executable of the service, the service is stopped, the archives are
 		unpacked there, the service is started and the archives are removed.
@@ -42,6 +63,19 @@ public:
 				const QStringList& archiveUrls,
 				const QByteArray& installationId,
 				QString& errorMessage) = 0;
+
+	/**
+		Cancel the update of the service (CancelServiceVersionUpdate of Services.sdl): possible while it waits for its
+		turn or while the archives are downloaded or unpacked - the service still runs then.
+		\param serviceId		ID of the service in the service collection of the agent.
+		\param installationId	ID of the installation on the server the update was started with; empty: the update
+								of the service whatever its installation.
+		\param message			why the update is not cancelled.
+	*/
+	virtual CancelResult CancelServiceVersionUpdate(
+				const QByteArray& serviceId,
+				const QByteArray& installationId,
+				QString& message) = 0;
 };
 
 

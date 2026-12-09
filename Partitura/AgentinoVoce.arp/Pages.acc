@@ -592,6 +592,7 @@
                                             <Value>GetServiceVersionFolder</Value>
                                             <Value>SetServiceVersionFolder</Value>
                                             <Value>InstallServiceVersion</Value>
+                                            <Value>CancelServiceVersionInstallation</Value>
                                             <Value>GetServiceVersionInstallation</Value>
                                             <Value>ReportServiceVersionInstallation</Value>
                                             <Value>ReportServiceVersionInstallationStage</Value>

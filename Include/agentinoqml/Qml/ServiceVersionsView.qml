@@ -483,6 +483,7 @@ ViewBase {
 			AddedNotificationPayload {
 				onFinished: {
 					versionsCollectionView.doUpdateGui()
+					serviceVersionsView.notifyVersionsChanged()
 				}
 			}
 		}
@@ -581,8 +582,15 @@ ViewBase {
 	}
 
 	// The installation tab reports the agents that have installed a version (UpdatePage relays it):
-	// the installations of the versions are requested again.
+	// the installations of the versions are requested again. The page is told in turn when versions are added or
+	// removed here: its column "Latest version" changes.
 	property var installationNotifier: null
+
+	function notifyVersionsChanged(){
+		if (serviceVersionsView.installationNotifier && serviceVersionsView.installationNotifier.serviceVersionsChanged){
+			serviceVersionsView.installationNotifier.serviceVersionsChanged()
+		}
+	}
 
 	Connections {
 		target: serviceVersionsView.installationNotifier
@@ -623,6 +631,31 @@ ViewBase {
 		}
 	}
 
+	// "Version" cell: the mark of the latest version (the StateOk icon, as "Latest" in the column "Status" of the
+	// "Update" page) before the number of the latest version of the service type for its operating system family.
+	Component {
+		id: versionCellComp
+
+		TableCellIconTextDelegate {
+			id: versionCell
+
+			icon.width: icon.visible ? Style.iconSizeS : 0
+			icon.height: icon.width
+			icon.fillMode: Image.PreserveAspectFit
+			icon.visible: false
+
+			onReused: {
+				let elements = versionCell.rowDelegate && versionCell.rowDelegate.tableItem ? versionCell.rowDelegate.tableItem.elements : null
+				let latest = versionCell.rowIndex >= 0 && elements && elements.containsKey("latest", versionCell.rowIndex)
+						? elements.getData("latest", versionCell.rowIndex) : false
+				let isLatest = latest === true || latest === "true"
+
+				versionCell.icon.visible = isLatest
+				versionCell.icon.source = isLatest ? "qrc:/" + Style.getIconPath("Icons/StateOk", Icon.State.On, Icon.Mode.Normal) : ""
+			}
+		}
+	}
+
 	RemoteCollectionView {
 		id: versionsCollectionView
 
@@ -635,8 +668,9 @@ ViewBase {
 
 		collectionId: "ServiceVersions"
 
-		// The path of the folder of a version is requested with the rows but has no column.
-		additionalFieldIds: ["id", "name", "path"]
+		// The path of the folder of a version is requested with the rows but has no column; "latest" marks the
+		// latest version in the column "Version".
+		additionalFieldIds: ["id", "name", "path", "latest"]
 
 		// The panel of this view is used instead: the built-in one is hidden in a tab narrower than 5 panel widths.
 		visibleMetaInfo: false
@@ -678,6 +712,12 @@ ViewBase {
 			serviceVersionsView.updateMetaInfo()
 		}
 
+		onHeadersChanged: {
+			if (versionsCollectionView.table.headers && versionsCollectionView.table.headers.getItemsCount() > 0){
+				versionsCollectionView.table.setColumnContentById("version", versionCellComp)
+			}
+		}
+
 		// A double click on a row (CollectionView calls onEdit; the page has no "Edit" command): the tab of
 		// the version.
 		function onEdit(id, index){
@@ -702,6 +742,7 @@ ViewBase {
 		function onElementsRemoved(elementIds){
 			versionsCollectionView.doUpdateGui()
 			serviceVersionsView.updateMetaInfo()
+			serviceVersionsView.notifyVersionsChanged()
 		}
 	}
 

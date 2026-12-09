@@ -935,6 +935,21 @@ sdl::V1_0::agentino::CUpdateServiceVersionResponse CServiceControllerProxyComp::
 }
 
 
+sdl::V1_0::agentino::CCancelServiceVersionUpdateResponse CServiceControllerProxyComp::OnCancelServiceVersionUpdate(
+			const sdl::V1_0::agentino::CCancelServiceVersionUpdateGqlRequest& /*cancelServiceVersionUpdateRequest*/,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& errorMessage) const
+{
+	errorMessage = QStringLiteral("CancelServiceVersionUpdate is not proxied: an installation is cancelled with CancelServiceVersionInstallation");
+	SendErrorMessage(0, errorMessage, "CServiceControllerProxyComp");
+
+	sdl::V1_0::agentino::CCancelServiceVersionUpdateResponse response;
+	response.cancelled = false;
+
+	return response;
+}
+
+
 sdl::V1_0::agentino::CClearServiceLogPayload CServiceControllerProxyComp::OnClearServiceLog(
 			const sdl::V1_0::agentino::CClearServiceLogGqlRequest& clearServiceLogRequest,
 			const ::imtgql::CGqlRequest& gqlRequest,
