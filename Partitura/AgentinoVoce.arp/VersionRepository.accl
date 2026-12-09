@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Acf>
+    <AcfHeader>
+        <VersionInfos>
+            <Version Id="0" Number="6556" Description="ACF"/>
+            <Version Id="1" Number="2449" Description="ACF-Solutions"/>
+            <Version Id="1023" Number="396034" Description="Qt Framework"/>
+        </VersionInfos>
+    </AcfHeader>
+    <PositionMap>
+        <Element ComponentName="ConnectionRepresentation" X="450" Y="200" Note=""/>
+        <Element ComponentName="GetSettingsPermissions" X="75" Y="325" Note=""/>
+        <Element ComponentName="LoginRepresentation" X="1075" Y="325" Note=""/>
+        <Element ComponentName="PasswordRepresentation" X="825" Y="325" Note=""/>
+        <Element ComponentName="PermissionsChecker" X="700" Y="200" Note=""/>
+        <Element ComponentName="ServerRepresentation" X="575" Y="325" Note=""/>
+        <Element ComponentName="SetSettingsPermissions" X="325" Y="325" Note=""/>
+        <Element ComponentName="SettingsController" X="450" Y="75" Note=""/>
+        <Element ComponentName="SettingsPermissions" X="200" Y="200" Note=""/>
+    </PositionMap>
+    <EmbeddedRegistries/>
+</Acf>

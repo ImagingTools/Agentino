@@ -52,13 +52,14 @@ type ServiceVersionItem {
 	operatingSystem: String
 	version: String
 	uploadDate: String
-	# Path of the folder of the version on the server
+	# Path of the folder of the version: in the version repository or on the disk of the server
 	path: String
 	# Number of agents having this version of the service type installed
 	installationCount: Int
 }
 
-# A version of a service type added to the server: the folder of the version, its name is the version.
+# A version of a service type added to the server: the folder of the version (in the version repository or on the disk
+# of the server), its name is the version.
 # The upload date is set by the server.
 type ServiceVersionData {
 	id: ID
@@ -86,13 +87,18 @@ type ServiceVersionListPayload {
 	notification: NotificationItem
 }
 
-# The folder on the server the versions of a service type for an operating system family are chosen in
+# The folder the versions of a service type for an operating system family are chosen in: in the version repository
+# when its server is set in the settings, otherwise on the disk of the server
 # ("Set service folder" of the versions page). "Add" chooses the versions inside it.
 type ServiceVersionFolder {
 	serviceTypeId: ID
 	operatingSystem: String
 	# Empty if the folder is not set
 	path: String
+	# Names of the folders in it not added as versions of the service type for the family yet (compared as
+	# AddServiceVersion does: by the name, the case ignored): the dialog of "Add" highlights them as new.
+	# Empty if the folder is not set or cannot be read.
+	notAddedVersions: [String]
 }
 
 input ServiceVersionFolderInput {
@@ -105,8 +111,41 @@ input SetServiceVersionFolderInput {
 	serviceTypeId: ID!
 	# Operating system family (one of AgentOperatingSystemList.names)
 	operatingSystem: String!
-	# An existing folder on the server
+	# An existing folder of the version repository or of the disk of the server
 	path: String!
+}
+
+# New versions of a service type for an operating system family: the folders that have appeared in the
+# folder of its versions ("Set service folder") since the server last looked into it. The server looks into
+# the folders when they change (the version repository tells it by its subscription OnFileSystemChanged, a folder
+# on the disk of the server is watched), not periodically; the folders found in a folder that is looked into
+# for the first time (e.g. just set) are not new.
+type ServiceVersionUpdate {
+	serviceTypeId: ID!
+	# Operating system family (one of AgentOperatingSystemList.names)
+	operatingSystem: String!
+	# New versions not seen on the versions page of the service yet (names of the folders):
+	# the service, its family and the "Installations" page in the menu are marked
+	newVersions: [String]
+}
+
+type ServiceVersionUpdateList {
+	# The service types and families having new versions only
+	items: [ServiceVersionUpdate]
+}
+
+input ServiceVersionUpdateListInput {
+	# Only the new versions of this service type (absent or empty: of all of them)
+	serviceTypeId: ID
+	# Only the new versions for this family (absent or empty: for all of them)
+	operatingSystem: String
+}
+
+# The new versions of a service type are seen (its versions page is opened): they are forgotten.
+input ServiceVersionUpdatesViewedInput {
+	serviceTypeId: ID!
+	# Family the versions are seen for (absent or empty: all of them - the versions page of all families)
+	operatingSystem: String
 }
 
 # "Install" of the versions page: the version is installed on the services of its type on the chosen agents.
@@ -125,11 +164,18 @@ type ServiceVersionInstallation {
 	serviceId: ID
 	serviceName: String
 	# The agent was asked to install the version (UpdateServiceVersion of Services.sdl); the agent
-	# downloads the archives over HTTP, stops, unpacks and starts the service on its own, reports the
-	# result to the server (ReportServiceVersionInstallation) and to its log
+	# downloads the archives over HTTP and unpacks them, then stops, updates and starts the service on its
+	# own, reports the result to the server (ReportServiceVersionInstallation) and to its log
 	started: Boolean
 	# State of a started installation: "Running", "Succeeded" or "Failed"; empty if it was not started
 	state: String
+	# Stage of a started installation on the agent, reported by the agent (ReportServiceVersionInstallationStage),
+	# in this order: "Download" (the archives are downloaded), "Unpack" (the archives are unpacked; the service
+	# still runs), "Stop" (the service is stopped), "Copy" (the install scripts of the archives copy their files
+	# into the folder of the service), "Start" (the service is started). Every stage is reported once.
+	# A failed installation keeps the stage it failed at. Empty until the agent reports the first stage
+	# (the agent updates another service yet, or it does not report the stages).
+	stage: String
 	# Why the installation was not started or failed
 	message: String
 }
@@ -206,11 +252,23 @@ type ServiceVersionInstallationReportResponse {
 	accepted: Boolean!
 }
 
+# The stage the installation of a version on a service has reached, reported by the agent (header "clientid":
+# the agent the service belongs to) when the stage begins.
+input ServiceVersionInstallationStageInput {
+	# ID of the installation, as sent to the agent (UpdateServiceVersionInput.installationId)
+	installationId: ID!
+	serviceId: ID!
+	# One of ServiceVersionInstallation.stage: "Download", "Unpack", "Stop", "Copy", "Start"
+	stage: String!
+}
+
 type Query {
 	ServiceUpdatesList (input: ServiceUpdateListInput): ServiceUpdateListPayload!
 	AgentOperatingSystemsList: AgentOperatingSystemList!
 	ServiceVersionsList (input: ServiceVersionListInput): ServiceVersionListPayload!
 	GetServiceVersionFolder (input: ServiceVersionFolderInput): ServiceVersionFolder!
+	# New versions of the services found in the folders of their versions
+	ServiceVersionUpdatesList (input: ServiceVersionUpdateListInput): ServiceVersionUpdateList!
 	# The state of the installation on every service it was started on (installations: started ones only)
 	GetServiceVersionInstallation (input: ServiceVersionInstallationInput): InstallServiceVersionPayload!
 	# The information of a version from the file version.info of its archive (a row of the versions page is selected)
@@ -218,14 +276,18 @@ type Query {
 }
 
 type Mutation {
-	# Add a version (a folder on the server) to the versions of a service type
+	# Add a version (a folder of the version repository or of the disk of the server) to the versions of a service type
 	AddServiceVersion (input: ServiceVersionDataInput): AddedNotificationPayload!
 	# Set the folder the versions of a service type for an operating system family are chosen in
 	SetServiceVersionFolder (input: SetServiceVersionFolderInput): ServiceVersionFolder!
+	# The new versions of a service type are seen; answers the new versions of all the services left
+	SetServiceVersionUpdatesViewed (input: ServiceVersionUpdatesViewedInput): ServiceVersionUpdateList!
 	# Install a version on the agents: every service of the type of the version on each agent is updated
 	InstallServiceVersion (input: InstallServiceVersionInput): InstallServiceVersionPayload!
 	# Sent by an agent when the installation of a version on its service has ended (header "clientid")
 	ReportServiceVersionInstallation (input: ServiceVersionInstallationReportInput): ServiceVersionInstallationReportResponse!
+	# Sent by an agent when the installation of a version on its service begins a stage (header "clientid")
+	ReportServiceVersionInstallationStage (input: ServiceVersionInstallationStageInput): ServiceVersionInstallationReportResponse!
 }
 
 collectionSchema {

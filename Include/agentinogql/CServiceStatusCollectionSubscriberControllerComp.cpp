@@ -10,6 +10,26 @@ namespace agentinogql
 {
 
 
+// reimplemented (icomp::CComponentBase)
+
+void CServiceStatusCollectionSubscriberControllerComp::OnComponentCreated()
+{
+	BaseClass::OnComponentCreated();
+
+	if (m_installationTrackerModelCompPtr.IsValid()){
+		m_installationTrackerModelCompPtr->AttachObserver(&m_installationTrackerObserver);
+	}
+}
+
+
+void CServiceStatusCollectionSubscriberControllerComp::OnComponentDestroyed()
+{
+	m_installationTrackerObserver.EnsureModelDetached();
+
+	BaseClass::OnComponentDestroyed();
+}
+
+
 // reimplemented (imod::CSingleModelObserverBase)
 
 void CServiceStatusCollectionSubscriberControllerComp::OnUpdate(const istd::IChangeable::ChangeSet& changeSet)
@@ -36,6 +56,28 @@ void CServiceStatusCollectionSubscriberControllerComp::OnUpdate(const istd::ICha
 	// and the WS channel carried messages for a single serviceid only. Publish every current
 	// service's status instead so a coalesced batch cannot lose any; the client filters by
 	// serviceid, so the extra messages are harmless.
+	PublishAllServiceStatuses();
+}
+
+
+// private methods
+
+void CServiceStatusCollectionSubscriberControllerComp::OnInstallationTrackerUpdate(const istd::IChangeable::ChangeSet& changeSet)
+{
+	if (!changeSet.Contains(IServiceVersionInstallationTracker::CF_UPDATING_SERVICES_CHANGED)){
+		return;
+	}
+
+	PublishAllServiceStatuses();
+}
+
+
+void CServiceStatusCollectionSubscriberControllerComp::PublishAllServiceStatuses()
+{
+	if (!m_objectCollectionCompPtr.IsValid() || !m_serviceCompositeInfoCompPtr.IsValid()){
+		return;
+	}
+
 	const imtbase::ICollectionInfo::Ids ids = m_objectCollectionCompPtr->GetElementIds();
 	for (const QByteArray& serviceId : ids){
 		PublishServiceStatus(serviceId);
@@ -71,7 +113,11 @@ void CServiceStatusCollectionSubscriberControllerComp::PublishServiceStatus(cons
 
 	QString statusStr;
 	agentinodata::IServiceStatusInfo::ServiceStatus status = m_serviceCompositeInfoCompPtr->GetServiceStatus(serviceId);
-	if (status == agentinodata::IServiceStatusInfo::ServiceStatus::SS_RUNNING){
+	if (m_installationTrackerCompPtr.IsValid() && m_installationTrackerCompPtr->IsServiceUpdating(QByteArray(), serviceId)){
+		// The installer stops and starts the service itself: its process states are not shown meanwhile.
+		statusStr = "UPDATING";
+	}
+	else if (status == agentinodata::IServiceStatusInfo::ServiceStatus::SS_RUNNING){
 		statusStr = "RUNNING";
 	}
 	else if (status == agentinodata::IServiceStatusInfo::ServiceStatus::SS_NOT_RUNNING){
@@ -96,8 +142,6 @@ void CServiceStatusCollectionSubscriberControllerComp::PublishServiceStatus(cons
 	PublishData("OnServiceStatusChanged", data.toUtf8());
 }
 
-
-// private methods
 
 QString CServiceStatusCollectionSubscriberControllerComp::GetDependencyStatus(agentinodata::IServiceCompositeInfo::StateOfRequiredServices status) const
 {

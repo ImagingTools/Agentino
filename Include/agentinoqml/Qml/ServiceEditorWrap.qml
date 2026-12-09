@@ -20,16 +20,6 @@ ServiceEditor {
 		headersProvider: serviceEditor
 	}
 
-	connectionTokenTransportComp: serviceEditor.remoteAgentBrowse ? connectionTokenTransportComponent : null
-
-	Component {
-		id: connectionTokenTransportComponent
-
-		ConnectionTokenTransport {
-			headersProvider: serviceEditor
-		}
-	}
-
 	onLoadPlugin: {
 		serviceEditor.pluginLoaded = false
 		serviceEditor.pluginLoading = true

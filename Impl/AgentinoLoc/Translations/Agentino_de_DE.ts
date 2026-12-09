@@ -1485,6 +1485,18 @@
         <translation>Ordner einer Dienstversion auswählen</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>Neu</translation>
+    </message>
+    <message>
+        <source>Show only new versions</source>
+        <translation>Nur neue Versionen anzeigen</translation>
+    </message>
+    <message>
+        <source>No new versions</source>
+        <translation>Keine neuen Versionen</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>Ordner der Dienstversionen auswählen</translation>
     </message>
@@ -1505,20 +1517,12 @@
         <translation>Die Installation der Version %1 wurde gestartet</translation>
     </message>
     <message>
-        <source>All agents have been updated to the version %1</source>
-        <translation>Alle Agenten wurden auf die Version %1 aktualisiert</translation>
-    </message>
-    <message>
-        <source>The version %1 is installed on %2 of %3 agents</source>
-        <translation>Die Version %1 ist auf %2 von %3 Agenten installiert</translation>
-    </message>
-    <message>
-        <source>The state of the installation is not known: %1</source>
-        <translation>Der Status der Installation ist unbekannt: %1</translation>
-    </message>
-    <message>
         <source>The version %1 is not installed on any agent</source>
         <translation>Die Version %1 wird auf keinem Agenten installiert</translation>
+    </message>
+    <message>
+        <source>Installation: %1</source>
+        <translation>Installation: %1</translation>
     </message>
 </context>
 <context>
@@ -1626,10 +1630,70 @@
     </message>
 </context>
 <context>
-    <name>ServiceVersionInstallationPopup</name>
+    <name>ServiceVersionInstallationView</name>
+    <message>
+        <source>Downloading</source>
+        <translation>Herunterladen</translation>
+    </message>
+    <message>
+        <source>Stopping the service</source>
+        <translation>Beenden des Dienstes</translation>
+    </message>
+    <message>
+        <source>Unpacking the archive</source>
+        <translation>Entpacken des Archivs</translation>
+    </message>
+    <message>
+        <source>Copying the files</source>
+        <translation>Kopieren der Dateien</translation>
+    </message>
+    <message>
+        <source>Starting the service</source>
+        <translation>Starten des Dienstes</translation>
+    </message>
+    <message>
+        <source>All agents have been updated to the version %1</source>
+        <translation>Alle Agenten wurden auf die Version %1 aktualisiert</translation>
+    </message>
+    <message>
+        <source>The version %1 is installed on %2 of %3 agents</source>
+        <translation>Die Version %1 ist auf %2 von %3 Agenten installiert</translation>
+    </message>
+    <message>
+        <source>The state of the installation is not known: %1</source>
+        <translation>Der Status der Installation ist unbekannt: %1</translation>
+    </message>
     <message>
         <source>Installation of the version %1</source>
         <translation>Installation der Version %1</translation>
+    </message>
+    <message>
+        <source>Installation</source>
+        <translation>Installation</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Wird geladen...</translation>
+    </message>
+    <message>
+        <source>The installation was started on no agent</source>
+        <translation>Die Installation wurde auf keinem Agenten gestartet</translation>
+    </message>
+    <message>
+        <source>Waiting for the agent</source>
+        <translation>Warten auf den Agenten</translation>
+    </message>
+    <message>
+        <source>Terminal: %1</source>
+        <translation>Terminal: %1</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>Select an agent to open its terminal</source>
+        <translation>Wählen Sie einen Agenten aus, um sein Terminal zu öffnen</translation>
     </message>
 </context>
 <context>

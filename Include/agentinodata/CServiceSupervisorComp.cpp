@@ -223,40 +223,235 @@ bool CServiceSupervisorComp::StopService(const QByteArray& serviceId)
 }
 
 
-bool CServiceSupervisorComp::RestartService(const QByteArray& serviceId)
+bool CServiceSupervisorComp::AdoptExternalProcess(const QByteArray& serviceId, bool& isAdopted, QString& errorMessage)
 {
 	if (QThread::currentThread() != thread()){
 		bool ok = false;
+		bool localAdopted = false;
+		QString localError;
 		const bool invoked = QMetaObject::invokeMethod(
 					this,
-					[this, serviceId, &ok]() {
-						ok = RestartService(serviceId);
+					[this, serviceId, &ok, &localAdopted, &localError]() {
+						ok = AdoptExternalProcess(serviceId, localAdopted, localError);
 					},
 					Qt::BlockingQueuedConnection);
+		isAdopted = localAdopted;
+		errorMessage = invoked ? localError : QStringLiteral("Unable to invoke AdoptExternalProcess on the thread of the supervisor");
+
 		return invoked && ok;
 	}
 
-	const ServiceRuntimeStatus status = EnsureState(serviceId).status;
-	if (status != ServiceRuntimeStatus::Running && status != ServiceRuntimeStatus::Starting){
-		return true;
-	}
+	isAdopted = false;
 
-	m_pendingRestarts.insert(serviceId);
-
-	QString error;
-	if (!Stop(serviceId, error)){
-		m_pendingRestarts.remove(serviceId);
-		SendErrorMessage(0, QStringLiteral("Unable to restart service '%1': %2").arg(GetServiceDisplayName(serviceId), error), QStringLiteral("RestartService"));
+	if (!m_processHostCompPtr.IsValid() || !m_serviceCollectionCompPtr.IsValid()){
+		errorMessage = QStringLiteral("Supervisor dependencies not configured");
 
 		return false;
 	}
 
-	// The process may have ended within Stop already
-	if (m_pendingRestarts.contains(serviceId) && !m_processHostCompPtr->IsRunning(serviceId)
-				&& EnsureState(serviceId).status == ServiceRuntimeStatus::Stopped){
-		m_pendingRestarts.remove(serviceId);
+	// The process of the service is supervised already.
+	if (m_processHostCompPtr->IsRunning(serviceId)){
+		return true;
+	}
 
-		return Start(serviceId, error);
+	imtbase::IObjectCollection::DataPtr dataPtr;
+	if (!m_serviceCollectionCompPtr->GetObjectData(serviceId, dataPtr)){
+		errorMessage = QStringLiteral("Service not found");
+
+		return false;
+	}
+
+	IServiceInfo* infoPtr = dynamic_cast<IServiceInfo*>(dataPtr.GetPtr());
+	if (infoPtr == nullptr){
+		errorMessage = QStringLiteral("Invalid service descriptor");
+
+		return false;
+	}
+
+	const QString executable = QString::fromUtf8(infoPtr->GetServicePath());
+	if (executable.isEmpty()){
+		return true;
+	}
+
+	// The processes are taken over one by one: the next one when this one is stopped.
+	const QList<qint64> pids = m_processHostCompPtr->FindUntrackedProcesses(executable);
+	if (pids.isEmpty()){
+		return true;
+	}
+
+	const qint64 pid = pids.first();
+
+	IProcessHost::AdoptRequest adoptRequest;
+	adoptRequest.serviceId = serviceId;
+	adoptRequest.pid = pid;
+	adoptRequest.expectedProgram = executable;
+	if (!m_processHostCompPtr->TryAdopt(adoptRequest, errorMessage)){
+		// The process has ended meanwhile.
+		if (!m_processHostCompPtr->FindUntrackedProcesses(executable).contains(pid)){
+			errorMessage.clear();
+
+			return true;
+		}
+
+		errorMessage = QStringLiteral("Unable to take over the process %1 of the service started outside the agent: %2").arg(pid).arg(errorMessage);
+
+		return false;
+	}
+
+	CancelTimer(m_restartTimers, serviceId);
+
+	QString program;
+	IProcessHost::SpawnRequest spawnRequest;
+	QString unused;
+	if (BuildSpawnRequest(serviceId, spawnRequest, unused)){
+		program = spawnRequest.program;
+	}
+
+	PersistPid(serviceId, pid, program, executable);
+
+	SendWarningMessage(
+				0,
+				QStringLiteral("Service '%1' runs outside the agent (PID %2): the agent supervises it now")
+						.arg(GetServiceDisplayName(serviceId))
+						.arg(pid),
+				QStringLiteral("ProcessHost"));
+
+	if (!AlignRunning(serviceId, errorMessage)){
+		if (errorMessage.isEmpty()){
+			errorMessage = QStringLiteral("Unable to mark the service as running");
+		}
+
+		errorMessage = QStringLiteral("Unable to take over the process %1 of the service started outside the agent: %2").arg(pid).arg(errorMessage);
+
+		// The process is not supervised then: it is left as it is.
+		m_processHostCompPtr->Release(serviceId);
+		ClearPersistedPid(serviceId);
+
+		return false;
+	}
+
+	isAdopted = true;
+
+	return true;
+}
+
+
+bool CServiceSupervisorComp::StopFileUsers(
+			const QStringList& filePaths,
+			bool force,
+			QList<QByteArray>& stoppedServiceIds,
+			QStringList& agentFilePaths,
+			QStringList& remainingProcesses,
+			QString& errorMessage)
+{
+	if (QThread::currentThread() != thread()){
+		bool ok = false;
+		QList<QByteArray> localStoppedServiceIds;
+		QStringList localAgentFilePaths;
+		QStringList localRemainingProcesses;
+		QString localError;
+		const bool invoked = QMetaObject::invokeMethod(
+					this,
+					[&]() {
+						ok = StopFileUsers(filePaths, force, localStoppedServiceIds, localAgentFilePaths, localRemainingProcesses, localError);
+					},
+					Qt::BlockingQueuedConnection);
+		stoppedServiceIds = localStoppedServiceIds;
+		agentFilePaths = localAgentFilePaths;
+		remainingProcesses = localRemainingProcesses;
+		errorMessage = invoked ? localError : QStringLiteral("Unable to invoke StopFileUsers on the thread of the supervisor");
+
+		return invoked && ok;
+	}
+
+	stoppedServiceIds.clear();
+	agentFilePaths.clear();
+	remainingProcesses.clear();
+
+	if (!m_processHostCompPtr.IsValid()){
+		errorMessage = QStringLiteral("ProcessHost not configured");
+
+		return false;
+	}
+
+	const QHash<QString, QList<qint64>> fileUsers = m_processHostCompPtr->FindFileUsers(filePaths);
+	if (fileUsers.isEmpty()){
+		return true;
+	}
+
+	// The agent itself is not stopped: the files it uses are only reported.
+	const qint64 agentPid = QCoreApplication::applicationPid();
+	QList<qint64> pids;
+	for (auto it = fileUsers.constBegin(); it != fileUsers.constEnd(); ++it){
+		for (const qint64 pid : it.value()){
+			if (pid == agentPid){
+				if (!agentFilePaths.contains(it.key())){
+					agentFilePaths << it.key();
+				}
+			}
+			else if (!pids.contains(pid)){
+				pids << pid;
+			}
+		}
+	}
+
+	// The services of the agent by their processes.
+	QHash<qint64, QByteArray> serviceIdsByPid;
+	for (auto it = m_states.constBegin(); it != m_states.constEnd(); ++it){
+		if (m_processHostCompPtr->IsRunning(it.key())){
+			const qint64 pid = m_processHostCompPtr->Pid(it.key());
+			if (pid > 0){
+				serviceIdsByPid.insert(pid, it.key());
+			}
+		}
+	}
+
+	for (const qint64 pid : pids){
+		const QString processPath = m_processHostCompPtr->GetProcessPath(pid);
+		const QString processName = QStringLiteral("%1 (PID %2)")
+					.arg(processPath.isEmpty() ? QStringLiteral("?") : QFileInfo(processPath).fileName())
+					.arg(pid);
+
+		if (serviceIdsByPid.contains(pid)){
+			remainingProcesses << processName;
+
+			// A service of the agent: stopped as a service, it is started again after the update.
+			const QByteArray serviceId = serviceIdsByPid.value(pid);
+			const ServiceRuntimeStatus status = EnsureState(serviceId).status;
+			if (status != ServiceRuntimeStatus::Running && status != ServiceRuntimeStatus::Starting){
+				continue;
+			}
+
+			QString stopError;
+			if (Stop(serviceId, stopError)){
+				stoppedServiceIds << serviceId;
+
+				SendInfoMessage(
+							0,
+							QStringLiteral("Service '%1' is stopped: it uses the files being replaced by an update")
+									.arg(GetServiceDisplayName(serviceId)),
+							QStringLiteral("StopFileUsers"));
+			}
+			else{
+				SendWarningMessage(
+							0,
+							QStringLiteral("Unable to stop service '%1' using the files being replaced by an update: %2")
+									.arg(GetServiceDisplayName(serviceId), stopError),
+							QStringLiteral("StopFileUsers"));
+			}
+
+			continue;
+		}
+
+		// Another process: it is ended; the next call finds it again until it has ended. The reason of a failure is
+		// given with the process (the calls are repeated: no message of every one).
+		QString endError;
+		if (m_processHostCompPtr->EndUntrackedProcess(pid, force, endError)){
+			remainingProcesses << processName;
+		}
+		else{
+			remainingProcesses << QStringLiteral("%1: %2").arg(processName, endError);
+		}
 	}
 
 	return true;
@@ -338,22 +533,6 @@ void CServiceSupervisorComp::OnChildExited(
 							.arg(GetServiceDisplayName(serviceId)),
 					QStringLiteral("ProcessHost"));
 		ApplyEvent(serviceId, CServiceFsm::Event::ChildExited);
-
-		// Queued: a synchronous exit inside Stop() would otherwise arm its kill timer on the new child
-		if (m_pendingRestarts.contains(serviceId)){
-			QMetaObject::invokeMethod(
-						this,
-						[this, serviceId]() {
-							if (!m_pendingRestarts.remove(serviceId)){
-								return;
-							}
-							QString error;
-							if (!Start(serviceId, error)){
-								SendErrorMessage(0, QStringLiteral("Unable to start service '%1' again: %2").arg(GetServiceDisplayName(serviceId), error), QStringLiteral("RestartService"));
-							}
-						},
-						Qt::QueuedConnection);
-		}
 		return;
 	}
 
@@ -643,9 +822,6 @@ bool CServiceSupervisorComp::BuildSpawnRequest(
 		request.arguments.append(QString::fromUtf8(arg));
 	}
 	request.workingDirectory = QFileInfo(request.program).absolutePath();
-	if (m_environmentProviderCompPtr.IsValid()){
-		request.environment = m_environmentProviderCompPtr->GetServiceEnvironment(serviceId, *info);
-	}
 	return true;
 }
 

@@ -12,6 +12,7 @@
 #include <agentgql/CServiceCollectionControllerComp.h>
 #include <agentinodata/CServiceCompositeInfoComp.h>
 #include <agentinodata/IServiceManager.h>
+#include <agentinogql/IServiceVersionInstallationTracker.h>
 
 
 namespace agentinogql
@@ -34,6 +35,8 @@ namespace agentinogql
 	the agent-side base class: on the agent it holds the services themselves, on the
 	server it holds the *agent records*, and the services are reached through
 	ServiceManager.
+
+	A service a version is being installed on (InstallationTracker) has the status "Updating".
 */
 class CMirroredServiceCollectionControllerComp: public agentgql::CServiceCollectionControllerComp
 {
@@ -45,6 +48,7 @@ public:
 		I_ASSIGN(m_serviceCompositeInfoCompPtr, "ServiceCompositeInfo", "Service composite info", true, "ServiceCompositeInfo");
 		I_ASSIGN(m_agentCollectionCompPtr, "AgentCollection", "Agent record collection", true, "AgentCollection");
 		I_ASSIGN(m_serviceManagerCompPtr, "ServiceManager", "Per-agent mirrored service collections", false, "ServiceManager");
+		I_ASSIGN(m_installationTrackerCompPtr, "InstallationTracker", "Installations of the versions of the services: a service being updated has the status Updating", false, "InstallationTracker");
 	I_END_COMPONENT;
 
 protected:
@@ -120,6 +124,7 @@ protected:
 	I_REF(agentinodata::IServiceCompositeInfo, m_serviceCompositeInfoCompPtr);
 	I_REF(imtbase::IObjectCollection, m_agentCollectionCompPtr);
 	I_REF(agentinodata::IServiceManager, m_serviceManagerCompPtr);
+	I_REF(IServiceVersionInstallationTracker, m_installationTrackerCompPtr);
 };
 
 

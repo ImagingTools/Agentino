@@ -15,8 +15,6 @@
 	<file alias="AgentCollectionViewBase.qml">Qml/AgentCollectionViewBase.qml</file>
 	<file alias="AgentinoCollectionTableStyle.qml">Qml/AgentinoCollectionTableStyle.qml</file>
 	<file alias="ServiceEditor.qml">Qml/ServiceEditor.qml</file>
-	<file alias="ConnectionTokenTransport.qml">Qml/ConnectionTokenTransport.qml</file>
-	<file alias="ConnectionTokenView.qml">Qml/ConnectionTokenView.qml</file>
 	<file alias="ServiceEditorTransport.qml">Qml/ServiceEditorTransport.qml</file>
 	<file alias="ServiceEditorWrap.qml">Qml/ServiceEditorWrap.qml</file>
 	<file alias="ServiceValidator.qml">Qml/ServiceValidator.qml</file>
@@ -52,11 +50,14 @@
 	<file alias="ServiceVersionsView.qml">Qml/ServiceVersionsView.qml</file>
 	<file alias="ServiceVersionsCommandsDelegate.qml">Qml/ServiceVersionsCommandsDelegate.qml</file>
 	<file alias="InstallServiceVersionDialog.qml">Qml/InstallServiceVersionDialog.qml</file>
-	<file alias="ServiceVersionInstallationPopup.qml">Qml/ServiceVersionInstallationPopup.qml</file>
+	<file alias="ServiceVersionInstallationView.qml">Qml/ServiceVersionInstallationView.qml</file>
 	<file alias="ServiceVersionInfoPanel.qml">Qml/ServiceVersionInfoPanel.qml</file>
 	<file alias="ServiceVersionManifestView.qml">Qml/ServiceVersionManifestView.qml</file>
 	<file alias="ServiceVersionInfoView.qml">Qml/ServiceVersionInfoView.qml</file>
 	<file alias="ServiceVersionInfo.js">Qml/ServiceVersionInfo.js</file>
+	<file alias="ServiceVersionUpdatesModel.qml">Qml/ServiceVersionUpdatesModel.qml</file>
+	<file alias="ServiceVersionUpdatesBadge.qml">Qml/ServiceVersionUpdatesBadge.qml</file>
+	<file alias="VersionRepositorySettingsController.qml">Qml/VersionRepositorySettingsController.qml</file>
     </qresource>
     <qresource prefix="/Features">
         <file alias="AgentinoFeatures">Resources/Features/AgentinoFeatures.xml</file>

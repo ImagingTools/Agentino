@@ -11,6 +11,7 @@
 
 // Agentino includes
 #include <agentinodata/IServiceController.h>
+#include <agentinogql/IServiceVersionInstallationTracker.h>
 
 
 namespace agentinogql
@@ -29,6 +30,10 @@ namespace agentinogql
 	  ServiceStatusCollection wired so the optional mirror is kept in sync.
 
 	ServiceStatusCollection is always optional. Missing collection must never block PublishData.
+
+	InstallationTracker (server only, optional): a service a version is being installed on is published
+	as UPDATING instead of the process states the installer passes it through (the mirror keeps the real
+	status). Leave it unset on the agent.
 */
 class CServiceSubscriberControllerComp:
 			public imtservergql::CGqlPublisherCompBase,
@@ -45,6 +50,12 @@ public:
 					"Optional status mirror (server). Leave unset on the agent — process status lives in ServiceController.",
 					false,
 					"ServiceStatusCollection");
+		I_ASSIGN(
+					m_installationTrackerCompPtr,
+					"InstallationTracker",
+					"Optional installations of the versions of the services (server): a service being updated is published as UPDATING",
+					false,
+					"InstallationTracker");
 	I_END_COMPONENT;
 
 protected:
@@ -68,6 +79,7 @@ private:
 protected:
 	I_REF(imod::IModel, m_modelCompPtr);
 	I_REF(imtbase::IObjectCollection, m_serviceStatusCollectionCompPtr);
+	I_REF(IServiceVersionInstallationTracker, m_installationTrackerCompPtr);
 };
 
 

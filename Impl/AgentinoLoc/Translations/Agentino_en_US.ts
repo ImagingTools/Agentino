@@ -3378,6 +3378,18 @@
         <translation>Select the folder of a service version</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>New</translation>
+    </message>
+    <message>
+        <source>Show only new versions</source>
+        <translation>Show only new versions</translation>
+    </message>
+    <message>
+        <source>No new versions</source>
+        <translation>No new versions</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>Select the folder of the service versions</translation>
     </message>
@@ -3398,20 +3410,12 @@
         <translation>The installation of the version %1 has started</translation>
     </message>
     <message>
-        <source>All agents have been updated to the version %1</source>
-        <translation>All agents have been updated to the version %1</translation>
-    </message>
-    <message>
-        <source>The version %1 is installed on %2 of %3 agents</source>
-        <translation>The version %1 is installed on %2 of %3 agents</translation>
-    </message>
-    <message>
-        <source>The state of the installation is not known: %1</source>
-        <translation>The state of the installation is not known: %1</translation>
-    </message>
-    <message>
         <source>The version %1 is not installed on any agent</source>
         <translation>The version %1 is not installed on any agent</translation>
+    </message>
+    <message>
+        <source>Installation: %1</source>
+        <translation>Installation: %1</translation>
     </message>
 </context>
 <context>
@@ -3519,10 +3523,70 @@
     </message>
 </context>
 <context>
-    <name>ServiceVersionInstallationPopup</name>
+    <name>ServiceVersionInstallationView</name>
+    <message>
+        <source>Downloading</source>
+        <translation>Downloading</translation>
+    </message>
+    <message>
+        <source>Stopping the service</source>
+        <translation>Stopping the service</translation>
+    </message>
+    <message>
+        <source>Unpacking the archive</source>
+        <translation>Unpacking the archive</translation>
+    </message>
+    <message>
+        <source>Copying the files</source>
+        <translation>Copying the files</translation>
+    </message>
+    <message>
+        <source>Starting the service</source>
+        <translation>Starting the service</translation>
+    </message>
+    <message>
+        <source>All agents have been updated to the version %1</source>
+        <translation>All agents have been updated to the version %1</translation>
+    </message>
+    <message>
+        <source>The version %1 is installed on %2 of %3 agents</source>
+        <translation>The version %1 is installed on %2 of %3 agents</translation>
+    </message>
+    <message>
+        <source>The state of the installation is not known: %1</source>
+        <translation>The state of the installation is not known: %1</translation>
+    </message>
     <message>
         <source>Installation of the version %1</source>
         <translation>Installation of the version %1</translation>
+    </message>
+    <message>
+        <source>Installation</source>
+        <translation>Installation</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Loading...</translation>
+    </message>
+    <message>
+        <source>The installation was started on no agent</source>
+        <translation>The installation was started on no agent</translation>
+    </message>
+    <message>
+        <source>Waiting for the agent</source>
+        <translation>Waiting for the agent</translation>
+    </message>
+    <message>
+        <source>Terminal: %1</source>
+        <translation>Terminal: %1</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>Select an agent to open its terminal</source>
+        <translation>Select an agent to open its terminal</translation>
     </message>
 </context>
 <context>

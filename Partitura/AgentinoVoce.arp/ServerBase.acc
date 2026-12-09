@@ -113,7 +113,7 @@
                                 <Value>RoleCollectionDocumentService</Value>
                                 <Value>UserCollectionDocumentService</Value>
                                 <Value>UserGroupCollectionDocumentService</Value>
-                                <Value>ConnectionTokenController</Value>
+                                <Value>VersionRepository/SettingsController</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -147,8 +147,20 @@
                     <AttributeInfo Id="ServiceSynchronizer" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ServiceControllerProxy"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionFileSystem" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionFileSystem/FileSystem"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="ServiceVersionInstallationTracker" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ServiceVersionInstallationTracker"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionCollection" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionCollection"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionFolders" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionFolders"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionUpdates" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionUpdates"/>
                     </AttributeInfo>
                     <AttributeInfo Id="SuperuserProvider" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="SuperuserProvider"/>
@@ -469,6 +481,9 @@
                     <AttributeInfo Id="EnrollmentController" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="EnrollmentManager"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="InstallationTracker" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionInstallationTracker"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
@@ -485,6 +500,181 @@
                         <Data IsEnabled="true" Value="AgentinoLocalization"/>
                     </AttributeInfo>
                 </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="ServiceVersionCollection" PackageId="ImtCorePck" ComponentId="ObjectCollection">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="ObjectFactories" Type="Factory[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>ServiceVersionInfo</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="TypeIds" Type="Id[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>ServiceVersion</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="TypeNames" Type="Text[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>Service version</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="ServiceVersionCollectionPersistence" PackageId="ImtCoreVoce" ComponentId="FileAutoPersistence">
+            <Data IsEnabled="true" Flags="1">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="ApplicationInfo" Type="Reference" ExportId="ApplicationInfo">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="DefaultPath" Type="String" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionCollection.xml"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="LocationType" Type="Integer" ExportId="">
+                        <Data IsEnabled="true" Value="105"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Object" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionCollection"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RuntimeStatus" Type="Reference" ExportId="RuntimeStatus">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="StoreOnChange" Type="Boolean" ExportId="">
+                        <Data IsEnabled="true" Value="true"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="VersionInfo" Type="Reference" ExportId="VersionInfo">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="ServiceVersionFileSystem" PackageId="AgentinoVoce" ComponentId="ServiceVersionFileSystem">
+            <Data IsEnabled="true" Flags="1">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RepositoryLogin" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/VersionRepositoryLogin"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RepositoryPassword" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/VersionRepositoryPassword"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RepositoryProductId" Type="Id" ExportId="VersionRepositoryProductId">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RepositoryServer" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/VersionRepositoryServer"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RepositoryServerPrefix" Type="Id" ExportId="VersionRepositoryServerPrefix">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="ServiceVersionFolders" PackageId="AgentinoDataPck" ComponentId="ServiceVersionFolders">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap/>
+            </Data>
+        </Element>
+        <Element Id="ServiceVersionFoldersPersistence" PackageId="ImtCoreVoce" ComponentId="FileAutoPersistence">
+            <Data IsEnabled="true" Flags="1">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="ApplicationInfo" Type="Reference" ExportId="ApplicationInfo">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="DefaultPath" Type="String" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionFolders.xml"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="LocationType" Type="Integer" ExportId="">
+                        <Data IsEnabled="true" Value="105"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Object" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionFolders"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RuntimeStatus" Type="Reference" ExportId="RuntimeStatus">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="StoreOnChange" Type="Boolean" ExportId="">
+                        <Data IsEnabled="true" Value="true"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="VersionInfo" Type="Reference" ExportId="VersionInfo">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="ServiceVersionUpdates" PackageId="AgentinoDataPck" ComponentId="ServiceVersionUpdates">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RetryInterval" Type="Integer" ExportId="">
+                        <Data IsEnabled="true" Value="300"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionChangeNotifier" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionFileSystem/FileSystem"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionFileSystem" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionFileSystem/FileSystem"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionFolders" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionFolders"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="TracingConfiguration" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/TracingConfiguration"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="ServiceVersionUpdatesPersistence" PackageId="ImtCoreVoce" ComponentId="FileAutoPersistence">
+            <Data IsEnabled="true" Flags="1">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="ApplicationInfo" Type="Reference" ExportId="ApplicationInfo">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="DefaultPath" Type="String" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionUpdates.xml"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="LocationType" Type="Integer" ExportId="">
+                        <Data IsEnabled="true" Value="105"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Object" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionUpdates"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RuntimeStatus" Type="Reference" ExportId="RuntimeStatus">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="StoreOnChange" Type="Boolean" ExportId="">
+                        <Data IsEnabled="true" Value="true"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="VersionInfo" Type="Reference" ExportId="VersionInfo">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="ServiceVersionInfo" PackageId="AgentinoDataPck" ComponentId="ServiceVersionInfo">
+            <Data IsEnabled="true" Flags="2">
+                <AttributeInfoMap/>
             </Data>
         </Element>
         <Element Id="ServiceVersionInstallationTracker" PackageId="AgentinoGqlPck" ComponentId="ServiceVersionInstallationTracker">
@@ -508,6 +698,9 @@
                                 <Value>OnServiceStatusChanged</Value>
                             </Values>
                         </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="InstallationTracker" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionInstallationTracker"/>
                     </AttributeInfo>
                     <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                         <Data IsEnabled="false"/>
@@ -551,8 +744,17 @@
                     <AttributeInfo Id="ServiceCompositeInfo" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="Repositories/ServiceCompositeInfo"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="ServiceManager" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="Repositories/AgentServiceManager"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="ServiceStatusRepository" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="Repositories/ServiceStatusCollection"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionUpdates" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionUpdates"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionInstallationTracker" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionInstallationTracker"/>
                     </AttributeInfo>
                     <AttributeInfo Id="SubscriptionManager" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="SubscriptionManager"/>
@@ -662,6 +864,21 @@
                 </AttributeInfoMap>
             </Data>
         </Element>
+        <Element Id="VersionRepository" PackageId="AgentinoVoce" ComponentId="VersionRepository">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Connection" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/VersionRepositoryConnection"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="TranslationManager" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="AgentinoLocalization"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
         <Element Id="WebSocketServerFramework" PackageId="ImtHttpServerVoce" ComponentId="WebSocketServerFramework">
             <Data IsEnabled="true" Flags="0">
                 <AttributeInfoMap>
@@ -681,6 +898,7 @@
                                 <Value>Subscribers/AgentStatusCollectionSubscriber</Value>
                                 <Value>Subscribers/AgentsSubscriberController</Value>
                                 <Value>Subscribers/TopologySubscriber</Value>
+                                <Value>Subscribers/ServiceVersionUpdatesSubscriber</Value>
                                 <Value>ServiceStatusSubscriberController</Value>
                                 <Value>Subscribers/LogSubscriberProxyController</Value>
                                 <Value>Subscribers/TerminalOutputSubscriberProxy</Value>
@@ -716,67 +934,6 @@
                     </AttributeInfo>
                     <AttributeInfo Id="WebServerConnectionInterface" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ServerSettings/ServerConnectionInterface"/>
-                    </AttributeInfo>
-                </AttributeInfoMap>
-            </Data>
-        </Element>
-        <Element Id="ConnectionTokenController" PackageId="AgentinoGqlPck" ComponentId="ConnectionTokenController">
-            <Data IsEnabled="true" Flags="0">
-                <AttributeInfoMap>
-                    <AttributeInfo Id="ApiClient" Type="Reference" ExportId="">
-                        <Data IsEnabled="true" Value="GqlClientSyncAdapter"/>
-                    </AttributeInfo>
-                    <AttributeInfo Id="CommandIds" Type="Id[]" ExportId="">
-                        <Data IsEnabled="true">
-                            <Values>
-                                <Value>GetConnectionToken</Value>
-                                <Value>GetConnectionTokenCatalog</Value>
-                                <Value>SetConnectionToken</Value>
-                                <Value>RevokeConnectionToken</Value>
-                                <Value>CancelConnectionTokenSignIn</Value>
-                            </Values>
-                        </Data>
-                    </AttributeInfo>
-                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
-                        <Data IsEnabled="false"/>
-                    </AttributeInfo>
-                    <AttributeInfo Id="ServiceManager" Type="Reference" ExportId="">
-                        <Data IsEnabled="true" Value="Repositories/AgentServiceManager"/>
-                    </AttributeInfo>
-                    <AttributeInfo Id="TokenIssuer" Type="Reference" ExportId="">
-                        <Data IsEnabled="true" Value="ServerTokenIssuer"/>
-                    </AttributeInfo>
-                </AttributeInfoMap>
-            </Data>
-        </Element>
-        <Element Id="ServerTokenApiClient" PackageId="ImtClientGqlPck" ComponentId="ApiClient">
-            <Data IsEnabled="true" Flags="0">
-                <AttributeInfoMap>
-                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
-                        <Data IsEnabled="false"/>
-                    </AttributeInfo>
-                    <AttributeInfo Id="ProtocolEngine" Type="Reference" ExportId="">
-                        <Data IsEnabled="true" Value="ServerTokenClientEngine"/>
-                    </AttributeInfo>
-                    <AttributeInfo Id="Timeout" Type="Real" ExportId="">
-                        <Data IsEnabled="true" Value="15"/>
-                    </AttributeInfo>
-                </AttributeInfoMap>
-            </Data>
-        </Element>
-        <Element Id="ServerTokenClientEngine" PackageId="ImtClientGqlPck" ComponentId="GraphQLClientEngine">
-            <Data IsEnabled="true" Flags="0">
-                <AttributeInfoMap/>
-            </Data>
-        </Element>
-        <Element Id="ServerTokenIssuer" PackageId="ImtAuthGqlPck" ComponentId="RemoteServerTokenIssuer">
-            <Data IsEnabled="true" Flags="0">
-                <AttributeInfoMap>
-                    <AttributeInfo Id="ApiClient" Type="Reference" ExportId="">
-                        <Data IsEnabled="true" Value="ServerTokenApiClient"/>
-                    </AttributeInfo>
-                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
-                        <Data IsEnabled="false"/>
                     </AttributeInfo>
                 </AttributeInfoMap>
             </Data>
@@ -1018,6 +1175,9 @@
                                 <AttributeInfo Id="RequestManager" Type="Reference" ExportId="RequestManager">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
+                                <AttributeInfo Id="ServiceManager" Type="Reference" ExportId="ServiceManager">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
                                 <AttributeInfo Id="TracingConfiguration" Type="Reference" ExportId="TracingConfiguration">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
@@ -1034,6 +1194,9 @@
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
+                                <AttributeInfo Id="InstallationTracker" Type="Reference" ExportId="ServiceVersionInstallationTracker">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
                                 <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
@@ -1044,6 +1207,31 @@
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
                                 <AttributeInfo Id="ServiceCompositeInfo" Type="Reference" ExportId="ServiceCompositeInfo">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="TracingConfiguration" Type="Reference" ExportId="TracingConfiguration">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                            </AttributeInfoMap>
+                        </Data>
+                    </Element>
+                    <Element Id="ServiceVersionUpdatesSubscriber" PackageId="AgentinoGqlPck" ComponentId="ModelChangePublisher">
+                        <Data IsEnabled="true" Flags="0">
+                            <AttributeInfoMap>
+                                <AttributeInfo Id="CommandIds" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>OnServiceVersionUpdatesChanged</Value>
+                                        </Values>
+                                    </Data>
+                                </AttributeInfo>
+                                <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="Model" Type="Reference" ExportId="ServiceVersionUpdates">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="RequestManager" Type="Reference" ExportId="RequestManager">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
                                 <AttributeInfo Id="TracingConfiguration" Type="Reference" ExportId="TracingConfiguration">
@@ -1160,6 +1348,7 @@
                     <Component ExportedId="RolesSubscriberController" ComponentId="RolesSubscriberController"/>
                     <Component ExportedId="ServiceCollectionSubscriberController" ComponentId="ServiceCollectionSubscriberController"/>
                     <Component ExportedId="ServiceStatusCollectionSubscriberController" ComponentId="ServiceStatusCollectionSubscriberController"/>
+                    <Component ExportedId="ServiceVersionUpdatesSubscriber" ComponentId="ServiceVersionUpdatesSubscriber"/>
                     <Component ExportedId="TerminalOutputSubscriberProxy" ComponentId="TerminalOutputSubscriberProxy"/>
                     <Component ExportedId="TopologySubscriber" ComponentId="TopologySubscriber"/>
                     <Component ExportedId="UserGroupsSubscriberController" ComponentId="UserGroupsSubscriberController"/>
@@ -1185,6 +1374,9 @@
         <Component ExportedId="ServerSettings" ComponentId="ServerSettings"/>
         <Component ExportedId="ServerSettingsFileAutoPersistence" ComponentId="ServerSettings/AutoPersistence"/>
         <Component ExportedId="ServiceManager" ComponentId="Repositories/AgentServiceManager"/>
+        <Component ExportedId="ServiceVersionCollectionFileAutoPersistence" ComponentId="ServiceVersionCollectionPersistence"/>
+        <Component ExportedId="ServiceVersionFoldersFileAutoPersistence" ComponentId="ServiceVersionFoldersPersistence"/>
+        <Component ExportedId="ServiceVersionUpdatesFileAutoPersistence" ComponentId="ServiceVersionUpdatesPersistence"/>
         <Component ExportedId="TracingConfiguration" ComponentId="ServerSettings/TracingConfiguration"/>
         <Component ExportedId="WebSocketServerFramework" ComponentId="WebSocketServerFramework"/>
     </ExportedComponents>

@@ -55,14 +55,17 @@ QtObject {
 			if (n === serviceStatusModel.failed || n === serviceStatusModel.crashed) return "RUNNING_IMPOSSIBLE"
 			if (n === serviceStatusModel.stopped) return "NOT_RUNNING"
 			if (n === serviceStatusModel.unknown) return "UNDEFINED"
+			if (n === serviceStatusModel.updating) return "UPDATING"
 		}
 		return "UNDEFINED"
 	}
 
 	// --- State of the view ---
-	// A state is {viewId, nodes: {id: {id, nodeType, parentId, agentId, x, y, name}}} with all nodes shown
-	// in the view: services, agents (default view) and groups. parentId is the containing agent or group
-	// ("" for the root level); the members of a group are the nodes with its ID as parentId.
+	// A state is {viewId, nodes: {id: {id, nodeType, parentId, agentId, x, y, name}}, linkShapes} with all
+	// nodes shown in the view: services, agents (default view) and groups. parentId is the containing agent
+	// or group ("" for the root level); the members of a group are the nodes with its ID as parentId.
+	// linkShapes are the shapes of the links changed by the user: {"<fromId>|<toId>": {fromId, toId,
+	// startSide, endSide, coordinates}} (the keys and shapes of SchemeView.linkShapes).
 
 	// The state as loaded from the server; null until the view is loaded.
 	property var baseState: null
@@ -114,7 +117,64 @@ QtObject {
 		for (let id in state.nodes){
 			nodes[id] = root.copyNode(state.nodes[id])
 		}
-		return {"viewId": state.viewId, "nodes": nodes}
+		return {"viewId": state.viewId, "nodes": nodes, "linkShapes": root.copyLinkShapes(state.linkShapes)}
+	}
+
+	function linkShapeKey(fromId, toId) {
+		return fromId + "|" + toId
+	}
+
+	function copyLinkShape(shape) {
+		let coordinates = []
+		let count = shape.coordinates && shape.coordinates.length !== undefined ? shape.coordinates.length : 0
+		for (let i = 0; i < count; ++i){
+			coordinates.push(Number(shape.coordinates[i]))
+		}
+		return {
+			"fromId": shape.fromId,
+			"toId": shape.toId,
+			"startSide": shape.startSide,
+			"endSide": shape.endSide,
+			"coordinates": coordinates
+		}
+	}
+
+	// Deep copy: the scheme changes the shapes it is given while a link is dragged.
+	function copyLinkShapes(linkShapes) {
+		let result = {}
+		for (let key in linkShapes){
+			result[key] = root.copyLinkShape(linkShapes[key])
+		}
+		return result
+	}
+
+	function linkShapesEqual(left, right) {
+		if (!left || !right){
+			return left === right
+		}
+		if (left.fromId !== right.fromId || left.toId !== right.toId || left.startSide !== right.startSide
+				|| left.endSide !== right.endSide || left.coordinates.length !== right.coordinates.length){
+			return false
+		}
+		for (let i = 0; i < left.coordinates.length; ++i){
+			if (left.coordinates[i] !== right.coordinates[i]){
+				return false
+			}
+		}
+		return true
+	}
+
+	function linkShapeMapsEqual(left, right) {
+		let leftKeys = Object.keys(left || {})
+		if (leftKeys.length !== Object.keys(right || {}).length){
+			return false
+		}
+		for (let i = 0; i < leftKeys.length; ++i){
+			if (!root.linkShapesEqual(left[leftKeys[i]], (right || {})[leftKeys[i]])){
+				return false
+			}
+		}
+		return true
 	}
 
 	function nodesEqual(left, right) {
@@ -125,7 +185,7 @@ QtObject {
 		if (!left || !right){
 			return left === right
 		}
-		if (left.viewId !== right.viewId){
+		if (left.viewId !== right.viewId || !root.linkShapeMapsEqual(left.linkShapes, right.linkShapes)){
 			return false
 		}
 		let count = 0
@@ -207,6 +267,22 @@ QtObject {
 		for (let id in server.nodes){
 			if (!base.nodes[id] && !draft.nodes[id]){
 				result.nodes[id] = root.copyNode(server.nodes[id])
+			}
+		}
+
+		// The shape of a link takes the value of the server unless it was changed in the draft.
+		let baseShapes = base.linkShapes || {}
+		let serverShapes = server.linkShapes || {}
+		let draftShapes = draft.linkShapes || {}
+		let shapeKeys = {}
+		for (let key in baseShapes){ shapeKeys[key] = true }
+		for (let key in serverShapes){ shapeKeys[key] = true }
+		for (let key in draftShapes){ shapeKeys[key] = true }
+		result.linkShapes = {}
+		for (let key in shapeKeys){
+			let shape = root.linkShapesEqual(draftShapes[key], baseShapes[key]) ? serverShapes[key] : draftShapes[key]
+			if (shape){
+				result.linkShapes[key] = root.copyLinkShape(shape)
 			}
 		}
 		return root.normalizeState(result)
@@ -376,6 +452,25 @@ QtObject {
 	}
 
 	// --- Changes of the draft (one step of the history each) ---
+
+	// The shape of the link changed by the user; null restores the automatic route of the link.
+	function setLinkShape(fromId, toId, shape) {
+		root.edit(function(state){
+			let key = root.linkShapeKey(fromId, toId)
+			if (!state.linkShapes){
+				state.linkShapes = {}
+			}
+			if (shape){
+				let linkShape = root.copyLinkShape(shape)
+				linkShape.fromId = fromId
+				linkShape.toId = toId
+				state.linkShapes[key] = linkShape
+			}
+			else{
+				delete state.linkShapes[key]
+			}
+		})
+	}
 
 	// positions: [{id, x, y}] of the moved nodes.
 	function setPositions(positions) {
@@ -608,7 +703,7 @@ QtObject {
 	// Reads the loaded topology: the state of the server and the nodes shown on the scheme. The draft is
 	// merged with the changes of the server.
 	function applyServerTopology(topologySdlObject, viewId) {
-		let serverState = {"viewId": viewId, "nodes": {}}
+		let serverState = {"viewId": viewId, "nodes": {}, "linkShapes": root.readLinkShapes(topologySdlObject.m_linkShapes)}
 		let items = {}
 		let names = {}
 
@@ -687,6 +782,29 @@ QtObject {
 		root.updateState()
 	}
 
+	// Shapes of the links of the loaded view (SDL LinkShape list; none from the agent, which stores none).
+	function readLinkShapes(linkShapesModel) {
+		let result = {}
+		if (!linkShapesModel){
+			return result
+		}
+		for (let i = 0; i < linkShapesModel.count; ++i){
+			let item = linkShapesModel.get(i).item
+			if (!item || !item.m_fromId || !item.m_toId){
+				continue
+			}
+			let shape = root.copyLinkShape({
+				"fromId": "" + item.m_fromId,
+				"toId": "" + item.m_toId,
+				"startSide": item.m_startSide ? "" + item.m_startSide : "",
+				"endSide": item.m_endSide ? "" + item.m_endSide : "",
+				"coordinates": item.m_coordinates
+			})
+			result[root.linkShapeKey(shape.fromId, shape.toId)] = shape
+		}
+		return result
+	}
+
 	// --- Saving ---
 
 	// The whole state of the view: positions of all nodes, all groups with their members and, in a
@@ -729,6 +847,23 @@ QtObject {
 		}
 		if (state.viewId !== ""){
 			topologyInput.m_nodeIds = serviceIds
+		}
+
+		// The shapes of the links between the nodes of the view replace the stored ones.
+		topologyInput.emplaceLinkShapes()
+		let linkShapes = state.linkShapes || {}
+		for (let key in linkShapes){
+			let shape = linkShapes[key]
+			if (!state.nodes[shape.fromId] || !state.nodes[shape.toId]){
+				continue
+			}
+			let linkShape = topologyInput.createLinkShapesArrayElement()
+			linkShape.m_fromId = shape.fromId
+			linkShape.m_toId = shape.toId
+			linkShape.m_startSide = shape.startSide
+			linkShape.m_endSide = shape.endSide
+			linkShape.m_coordinates = shape.coordinates.slice()
+			topologyInput.m_linkShapes.addElement(linkShape)
 		}
 		return topologyInput
 	}

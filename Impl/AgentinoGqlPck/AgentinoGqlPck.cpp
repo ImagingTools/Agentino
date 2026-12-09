@@ -40,11 +40,6 @@ I_EXPORT_COMPONENT(
 			"Service Controller Proxy");
 
 I_EXPORT_COMPONENT(
-			ConnectionTokenController,
-			"Tokens of the output connections, issued by the servers they go to",
-			"Connection Token Controller");
-
-I_EXPORT_COMPONENT(
 			TerminalControllerProxy,
 			"Remote terminal controller proxy",
 			"Remote Terminal Controller Proxy");
@@ -53,6 +48,36 @@ I_EXPORT_COMPONENT(
 			FileSystemControllerProxy,
 			"File system controller proxy forwarding browse requests to an agent by clientid",
 			"File System Controller Proxy Folder Browser");
+
+I_EXPORT_COMPONENT(
+			SecretParamRepresentationController,
+			"Representation of a secret parameter as a password: shown hidden, sent back",
+			"Secret Password Parameter Representation Controller");
+
+I_EXPORT_COMPONENT(
+			VersionRepositorySettingsController,
+			"Settings of the version repository for the settings page (GetVersionRepositorySettings, SetVersionRepositorySettings)",
+			"Version Repository Settings Controller");
+
+I_EXPORT_COMPONENT(
+			SynchronizedTextParam,
+			"Read-only copy of a text parameter of the settings, safe to read in the worker threads of the server",
+			"Synchronized Text Parameter Copy Settings Thread");
+
+I_EXPORT_COMPONENT(
+			SynchronizedServerConnection,
+			"Read-only copy of a server connection of the settings, safe to read in the worker threads of the server",
+			"Synchronized Server Connection Copy Settings Thread");
+
+I_EXPORT_COMPONENT(
+			ServiceVersionFileSystem,
+			"File system of the folders of the service versions: the version repository when its server is set, otherwise the disk of this server",
+			"Service Version File System Repository Disk");
+
+I_EXPORT_COMPONENT(
+			VersionRepositoryFileSystem,
+			"File system of the version repository with errors an administrator can act on: no connection, a refused sign-in, not found, an error of the repository",
+			"Version Repository File System Errors Administrator");
 
 I_EXPORT_COMPONENT(
 			TopologyController,
@@ -88,6 +113,11 @@ I_EXPORT_COMPONENT(
 			ServiceStatusCollectionSubscriberController,
 			"Service status collection subscriber controller",
 			"Service Status Collection Subscriber Controller");
+
+I_EXPORT_COMPONENT(
+			ModelChangePublisher,
+			"Tells the subscribers that the observed model has changed (thread-safe, e.g. the new versions of the services)",
+			"Model Change Publisher Subscription Notifier");
 
 I_EXPORT_COMPONENT(
 			AgentsSubscriberProxyController,

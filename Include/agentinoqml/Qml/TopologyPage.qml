@@ -359,6 +359,8 @@ ViewBase {
 		}
 
 		levelScheme.objectsModel = nodesModel
+		// A copy: the scheme changes its shapes while a link is dragged, the draft is changed by setLinkShape().
+		levelScheme.linkShapes = viewModel.copyLinkShapes(state ? state.linkShapes : {})
 		levelScheme.extraLinks = topologyPage.computeLevelLinks(levelScheme.groupId)
 		levelScheme.linkHints = topologyPage.computeLinkHints(levelScheme.groupId)
 		levelScheme.setSelection(previousNodeIds, levelScheme.findModelIndex(previousNodeId))
@@ -524,18 +526,21 @@ ViewBase {
 		let agentOnline = item !== null && item.m_agentOnline !== false
 		let status = serviceSelected ? topologyPage.normalizeServiceStatus(item.m_status) : ""
 		let canStartStop = serviceSelected && agentOnline
+		// A version is being installed on the service: the installer stops and starts it itself, so it is
+		// neither started, stopped, renamed nor deleted until the update is finished.
+		let isUpdating = serviceSelected && status === "UPDATING"
 
 		topologyPage.setCommandState("Start", canStartStop && status === "NOT_RUNNING")
 		topologyPage.setCommandState("Stop", canStartStop && status === "RUNNING")
 		// Groups are renamed on the server; services through their agent, which must be online.
 		// Agents are renamed in the agent editor.
-		topologyPage.setCommandState("Rename", item !== null && (isComposite ? topologyPage.isGroupNode(item.m_id) : agentOnline))
+		topologyPage.setCommandState("Rename", item !== null && (isComposite ? topologyPage.isGroupNode(item.m_id) : agentOnline && !isUpdating))
 		// Remove: a group (agents cannot be removed here) or, in a user-defined view, a service from
 		// this view only. Remove Service deletes the service physically; it is available only in the
 		// "Agents" view (inside an agent or a group; the agent app shows the services of its agent).
 		// Delete requires a live agent — mirror-only delete comes back on reconnect.
 		topologyPage.setCommandState("Remove", isComposite ? topologyPage.isGroupNode(item.m_id) : serviceSelected && topologyPage.viewId !== "")
-		topologyPage.setCommandState("RemoveService", serviceSelected && agentOnline && topologyPage.viewId === "")
+		topologyPage.setCommandState("RemoveService", serviceSelected && agentOnline && !isUpdating && topologyPage.viewId === "")
 		// A user-defined view is created empty; services are added to the current level (root or group).
 		topologyPage.setCommandState("AddToView", topologyPage.viewId !== "" && topologyPage.availableServices.length > 0
 				&& (topologyPage.groupId === "" || topologyPage.isGroupNode(topologyPage.groupId)))
@@ -1165,15 +1170,18 @@ ViewBase {
 			item.m_icon1 = "Icons/Stopped";
 		}
 		else if (serviceStatus === "STARTING" || serviceStatus === "STOPPING"){
-			if (item.m_icon1 === "" || item.m_icon1 === "Icons/Alert"){
+			if (item.m_icon1 === "" || item.m_icon1 === "Icons/Alert" || item.m_icon1 === "Icons/AutoUpdate"){
 				item.m_icon1 = "Icons/Stopped";
 			}
+		}
+		else if (serviceStatus === "UPDATING"){
+			item.m_icon1 = "Icons/AutoUpdate";
 		}
 		else if (serviceStatus === "UNDEFINED"){
 			item.m_icon1 = "Icons/Alert";
 		}
 
-		// STARTING / STOPPING enable neither Start nor Stop.
+		// STARTING / STOPPING / UPDATING enable neither Start nor Stop (UPDATING also disables Rename and Remove service).
 		if (index === scheme.selectedIndex){
 			topologyPage.updateCommandStates()
 		}
@@ -1773,6 +1781,15 @@ ViewBase {
 			// The new positions go to the draft (saved with Save).
 			onObjectMoveFinished: {
 				topologyPage.storeLevelLayout(levelScheme)
+			}
+
+			// The shapes of the links are stored by the server only (the agent app has no views and stores none).
+			linkShapesEditable: topologyPage.topologyViewModel ? topologyPage.topologyViewModel.viewsSupported : false
+
+			// The shape of a link changed by a drag (or reset by a double click) goes to the draft (saved with Save).
+			onLinkShapeChanged: {
+				let shape = levelScheme.linkShapes ? levelScheme.linkShapes[levelScheme.linkShapeKey(fromId, toId)] : null
+				topologyPage.topologyViewModel.setLinkShape(fromId, toId, shape ? shape : null)
 			}
 
 			// "Add to group" by drag and drop: a tile released over a blinking group is moved into it.

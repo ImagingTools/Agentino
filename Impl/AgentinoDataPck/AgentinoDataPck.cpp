@@ -91,9 +91,10 @@ I_EXPORT_COMPONENT(
 			"Service Version Folders");
 
 I_EXPORT_COMPONENT(
-			ConnectionTokenStore,
-			"Tokens of the output connections of the services, kept protected",
-			"Connection Token Store");
+			ServiceVersionUpdates,
+			"New versions of the services: the folders of the versions looked into for new folders when they change (the disk of this server is watched, the version repository tells its changes by a subscription)",
+			"Service Version Updates New Folders");
+
 
 
 } // namespace AgentinoDataPck

@@ -453,6 +453,27 @@ DocumentViewBase {
 					onElementsCountChanged: {
 						multiPageView.setPageBadge("Services", "(" + serviceCollectionView.elementsCount + ")")
 					}
+
+					// Saving a service happens in its own editor tab, so this list is hidden at
+					// that moment: CollectionView defers doUpdateGui() of a hidden view until it is
+					// shown again (backgroundUpdatesEnabled is off) and RemoteCollectionView holds
+					// back OnServicesCollectionChanged the same way (deliveryEnabled: visible). The
+					// rows - and with them elementsCount and the badge above - stayed stale until
+					// the user switched back to the Services tab. Reload them right after a save,
+					// enabling background updates only for this one request.
+					function reloadElementsInBackground(){
+						let wasEnabled = serviceCollectionView.backgroundUpdatesEnabled
+						serviceCollectionView.backgroundUpdatesEnabled = true
+						serviceCollectionView.doUpdateGui()
+						serviceCollectionView.backgroundUpdatesEnabled = wasEnabled
+					}
+
+					Connections {
+						target: servicesWorkspaceView.documentManager
+						function onDocumentSaved(documentId){
+							serviceCollectionView.reloadElementsInBackground()
+						}
+					}
 				}
 			}
 		}

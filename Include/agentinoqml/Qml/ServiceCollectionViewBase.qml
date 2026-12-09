@@ -191,6 +191,10 @@ RemoteCollectionView {
 					else if (status === ServiceStatus.s_NotRunning  || status === ServiceStatus.s_Stopping || status === ServiceStatus.s_Starting){
 						icon.source = "../../../../" + Style.getIconPath("Icons/Stopped", Icon.State.On, Icon.Mode.Normal);
 					}
+					// A version is being installed on the service (the server reports "updating").
+					else if (status === "updating"){
+						icon.source = "../../../../" + Style.getIconPath("Icons/AutoUpdate", Icon.State.On, Icon.Mode.Normal);
+					}
 					else{
 						icon.source = "../../../../" + Style.getIconPath("Icons/Alert", Icon.State.On, Icon.Mode.Normal);
 					}

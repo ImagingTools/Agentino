@@ -1209,6 +1209,26 @@
         <source>Set service folder</source>
         <translation>Задать папку сервиса</translation>
     </message>
+    <message>
+        <source>Login</source>
+        <translation>Логин</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Пароль</translation>
+    </message>
+    <message>
+        <source>The server of the repository: the sign-in and the files go through its HTTP port, the subscriptions through its WebSocket port; no host - the folders of the versions are on the disk of this server</source>
+        <translation>Сервер репозитория: вход и файлы — через его HTTP-порт, подписки — через порт WebSocket; без хоста папки версий выбираются на диске этого сервера</translation>
+    </message>
+    <message>
+        <source>The account of this server in the repository</source>
+        <translation>Учётная запись этого сервера в репозитории</translation>
+    </message>
+    <message>
+        <source>The password of the account</source>
+        <translation>Пароль учётной записи</translation>
+    </message>
 </context>
 <context>
     <name>ExternPortsDialog</name>
@@ -1515,6 +1535,18 @@
         <translation>Выберите папку версии сервиса</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>Новая</translation>
+    </message>
+    <message>
+        <source>Show only new versions</source>
+        <translation>Показать только новые версии</translation>
+    </message>
+    <message>
+        <source>No new versions</source>
+        <translation>Нет новых версий</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>Выберите папку с версиями сервиса</translation>
     </message>
@@ -1535,20 +1567,12 @@
         <translation>Установка версии %1 начата</translation>
     </message>
     <message>
-        <source>All agents have been updated to the version %1</source>
-        <translation>Все агенты обновлены до версии %1</translation>
-    </message>
-    <message>
-        <source>The version %1 is installed on %2 of %3 agents</source>
-        <translation>Версия %1 установлена на %2 из %3 агентов</translation>
-    </message>
-    <message>
-        <source>The state of the installation is not known: %1</source>
-        <translation>Состояние установки неизвестно: %1</translation>
-    </message>
-    <message>
         <source>The version %1 is not installed on any agent</source>
         <translation>Версия %1 не установлена ни на одном агенте</translation>
+    </message>
+    <message>
+        <source>Installation: %1</source>
+        <translation>Установка: %1</translation>
     </message>
 </context>
 <context>
@@ -1656,10 +1680,70 @@
     </message>
 </context>
 <context>
-    <name>ServiceVersionInstallationPopup</name>
+    <name>ServiceVersionInstallationView</name>
+    <message>
+        <source>Downloading</source>
+        <translation>Скачивание</translation>
+    </message>
+    <message>
+        <source>Stopping the service</source>
+        <translation>Остановка сервиса</translation>
+    </message>
+    <message>
+        <source>Unpacking the archive</source>
+        <translation>Распаковка архива</translation>
+    </message>
+    <message>
+        <source>Copying the files</source>
+        <translation>Копирование файлов</translation>
+    </message>
+    <message>
+        <source>Starting the service</source>
+        <translation>Запуск сервиса</translation>
+    </message>
+    <message>
+        <source>All agents have been updated to the version %1</source>
+        <translation>Все агенты обновлены до версии %1</translation>
+    </message>
+    <message>
+        <source>The version %1 is installed on %2 of %3 agents</source>
+        <translation>Версия %1 установлена на %2 из %3 агентов</translation>
+    </message>
+    <message>
+        <source>The state of the installation is not known: %1</source>
+        <translation>Состояние установки неизвестно: %1</translation>
+    </message>
     <message>
         <source>Installation of the version %1</source>
         <translation>Установка версии %1</translation>
+    </message>
+    <message>
+        <source>Installation</source>
+        <translation>Установка</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Загрузка...</translation>
+    </message>
+    <message>
+        <source>The installation was started on no agent</source>
+        <translation>Установка не запущена ни на одном агенте</translation>
+    </message>
+    <message>
+        <source>Waiting for the agent</source>
+        <translation>Ожидание агента</translation>
+    </message>
+    <message>
+        <source>Terminal: %1</source>
+        <translation>Терминал: %1</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Терминал</translation>
+    </message>
+    <message>
+        <source>Select an agent to open its terminal</source>
+        <translation>Выберите агента, чтобы открыть его терминал</translation>
     </message>
 </context>
 <context>
@@ -1695,6 +1779,13 @@
     <message>
         <source>Loading...</source>
         <translation>Загрузка...</translation>
+    </message>
+</context>
+<context>
+    <name>AgentinoMain</name>
+    <message>
+        <source>Version repository</source>
+        <translation>Репозиторий версий</translation>
     </message>
 </context>
 </TS>

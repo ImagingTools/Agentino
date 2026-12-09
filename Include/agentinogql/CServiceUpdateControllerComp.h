@@ -11,12 +11,15 @@
 #include <imtbase/IObjectCollection.h>
 #include <imtclientgql/IAsyncGqlClient.h>
 #include <imtcom/IServerConnectionInterface.h>
+#include <imtfile/IFileDownloadLinkProvider.h>
+#include <imtfile/IFileSystemStructureProvider.h>
 #include <imtrest/IHttpFileResolver.h>
 
 // Agentino includes
 #include <agentinodata/IServiceManager.h>
 #include <agentinodata/IServiceVersionFolders.h>
 #include <agentinodata/IServiceVersionInfo.h>
+#include <agentinodata/IServiceVersionUpdates.h>
 #include <agentinogql/IEnrollmentController.h>
 #include <agentinogql/IServiceVersionInstallationTracker.h>
 #include <GeneratedFiles/agentinosdl/SDL/1.0/CPP/Updates_fwd.h>
@@ -31,7 +34,14 @@ namespace agentinogql
 	agents, with the number of agents using each of them, and the operating system families of the
 	agents (Windows / Linux / macOS / Other) to filter them by. It also keeps the folders the versions
 	of a service type for an operating system family are chosen in ("Set service folder" of the
-	versions page, ServiceVersionFolders).
+	versions page, ServiceVersionFolders): folders of the file system of the versions, which is the
+	version repository when its server is set in the settings, otherwise the disk of this server.
+
+	New versions of the services (ServiceVersionUpdatesList, SetServiceVersionUpdatesViewed): the folders that
+	have appeared in the folders of the versions, found by ServiceVersionUpdates, which looks into the folders
+	when they change. The web client marks the services having them on the "Installations" page until it reports
+	the versions page of the service opened. The dialog of "Add" of the versions page highlights every folder
+	not added as a version yet instead (GetServiceVersionFolder, notAddedVersions).
 
 	"Install" of the versions page (InstallServiceVersion): the server sends the URLs of the archives
 	of the version (the *.zip files of its folder) to the chosen agents - an UpdateServiceVersion request
@@ -44,11 +54,17 @@ namespace agentinogql
 	"<FileCommandId>/*") that asks this component for the file (imtrest::IHttpFileResolver): only the
 	archives of the versions added to the server are given, to the approved agents only (header
 	'clientid' of the request).
+	A version whose folder is not on the disk of this server is a version of the version repository: its archives
+	are listed in the repository (ServiceVersionFileSystem) when the installation is started, and a request for an
+	archive is answered with a redirect (307) to the download link of the file in the repository
+	(ServiceVersionDownloadLinks), asked for at that moment - the ticket of the link is valid for a short time. The
+	agent downloads the archive from the storage agent of the repository directly.
 
 	The installation is kept by the installation tracker (IServiceVersionInstallationTracker, shared by the
 	handlers of all worker threads): its ID is sent to the agents with UpdateServiceVersion, the agent
-	reports the result of the update with it (ReportServiceVersionInstallation), the web client asks for the
-	state of the installation (GetServiceVersionInstallation) until it has ended on every service.
+	reports the stages of the update (ReportServiceVersionInstallationStage: download, stop, unpack, copy,
+	start) and its result (ReportServiceVersionInstallation) with it, the web client asks for the state of the
+	installation (GetServiceVersionInstallation) until it has ended on every service.
 
 	The information of a version (GetServiceVersionManifest) is read from the file version.info of the
 	archive of the version, without unpacking the archive (CVersionInfoFile).
@@ -70,6 +86,9 @@ public:
 		I_ASSIGN(m_serviceManagerCompPtr, "ServiceManager", "Per-agent service collections", true, "ServiceManager");
 		I_ASSIGN(m_enrollmentControllerCompPtr, "EnrollmentController", "Enrollment records holding the operating systems reported by the agents", false, "EnrollmentStore");
 		I_ASSIGN(m_serviceVersionFoldersCompPtr, "ServiceVersionFolders", "Folders the versions of the services are chosen in (GetServiceVersionFolder / SetServiceVersionFolder)", false, "ServiceVersionFolders");
+		I_ASSIGN(m_serviceVersionUpdatesCompPtr, "ServiceVersionUpdates", "New versions of the services found in the folders of their versions (ServiceVersionUpdatesList / SetServiceVersionUpdatesViewed)", false, "ServiceVersionUpdates");
+		I_ASSIGN(m_serviceVersionFileSystemCompPtr, "ServiceVersionFileSystem", "File system the folders of the versions are chosen in: the version repository or the disk of this server (SetServiceVersionFolder, the archives of a version of the repository)", false, "ServiceVersionFileSystem");
+		I_ASSIGN(m_serviceVersionDownloadLinksCompPtr, "ServiceVersionDownloadLinks", "Download links of the archives of the versions of the version repository: the agents are redirected to them", false, "ServiceVersionDownloadLinks");
 		I_ASSIGN(m_serviceVersionCollectionCompPtr, "ServiceVersionCollection", "Versions of the services uploaded to the server (InstallServiceVersion, the archives of the versions sent over HTTP)", false, "ServiceVersionCollection");
 		I_ASSIGN(m_asyncApiClientCompPtr, "AsyncApiClient", "Asynchronous API client the update requests are sent to the agents with (header 'clientid')", false, "AsyncApiClient");
 		I_ASSIGN(m_serverConnectionCompPtr, "ServerConnectionInterface", "Addresses of the server: the URLs of the archives of the versions are made of its HTTP address (without it the agents get the path of a URL only)", false, "ServerConnectionInterface");
@@ -105,6 +124,14 @@ protected:
 				const sdl::V1_0::agentino::CSetServiceVersionFolderGqlRequest& setServiceVersionFolderRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
 				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceVersionUpdateList OnServiceVersionUpdatesList(
+				const sdl::V1_0::agentino::CServiceVersionUpdatesListGqlRequest& serviceVersionUpdatesListRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceVersionUpdateList OnSetServiceVersionUpdatesViewed(
+				const sdl::V1_0::agentino::CSetServiceVersionUpdatesViewedGqlRequest& setServiceVersionUpdatesViewedRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
 	virtual sdl::V1_0::agentino::CInstallServiceVersionPayload OnInstallServiceVersion(
 				const sdl::V1_0::agentino::CInstallServiceVersionGqlRequest& installServiceVersionRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
@@ -119,6 +146,10 @@ protected:
 				QString& errorMessage) const override;
 	virtual sdl::V1_0::agentino::CServiceVersionInstallationReportResponse OnReportServiceVersionInstallation(
 				const sdl::V1_0::agentino::CReportServiceVersionInstallationGqlRequest& reportServiceVersionInstallationRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceVersionInstallationReportResponse OnReportServiceVersionInstallationStage(
+				const sdl::V1_0::agentino::CReportServiceVersionInstallationStageGqlRequest& reportServiceVersionInstallationStageRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
 				QString& errorMessage) const override;
 
@@ -184,16 +215,55 @@ private:
 	static QString GetInstallationStateName(IServiceVersionInstallationTracker::InstallationState state);
 
 	/**
-		Get the URLs of the archives (*.zip) of the folder of the version (see the class description).
+		Get the URLs the agents download the archives of the version by (see the class description).
 		\param versionId	ID of the version in the version collection.
-		\param folderPath	clean path of the folder of the version.
+		\param fileNames	names of the archives (*.zip) of the folder of the version.
 	*/
-	QStringList GetArchiveUrls(const QByteArray& versionId, const QString& folderPath) const;
+	QStringList GetArchiveUrls(const QByteArray& versionId, const QStringList& fileNames) const;
+
+	/**
+		Get the names of the archives (*.zip) of a folder of the version on the disk of this server, in the order of the names.
+	*/
+	static QStringList GetServerArchiveFileNames(const QString& folderPath);
+
+	/**
+		Get the names of the archives (*.zip) of a folder of the version in the version repository, in the order of the names.
+		\param errorMessage	why the folder cannot be listed (the repository is not set, does not answer, has no such folder ...).
+	*/
+	bool GetRepositoryArchiveFileNames(const QString& folderPath, QStringList& fileNames, QString& errorMessage) const;
+
+	/**
+		Answer the download of an archive of a version of the version repository: a redirect (307) to the download link of
+		the file in the repository, asked for now (its ticket is valid for a short time).
+		\return the status of the answer: SC_TEMPORARY_REDIRECT with the header Location, or the status of the failure.
+	*/
+	imtrest::IProtocolEngine::StatusCode RedirectToRepositoryFile(
+				const QString& folderPath,
+				const QString& fileName,
+				const QByteArray& versionId,
+				const QByteArray& agentId,
+				FileDescription& file) const;
 
 	/**
 		Get the HTTP path the archives of the versions are sent at, without the slashes at the ends.
 	*/
 	QString GetFileCommandId() const;
+
+	/**
+		Get the new versions of the services as the schema has them.
+		\param serviceTypeId	only the new versions of this service type (empty: of all of them).
+		\param operatingSystem	only the new versions for this family (empty: for all of them).
+	*/
+	sdl::V1_0::agentino::CServiceVersionUpdateList GetServiceVersionUpdateList(
+				const QByteArray& serviceTypeId = QByteArray(),
+				const QString& operatingSystem = QString()) const;
+
+	/**
+		Get the names of the folders in the folder of the versions not added as versions of the service type
+		for the family yet (the versions are compared by the name, the case ignored, as AddServiceVersion does).
+		\param folderPath	the folder of the versions; empty or unreadable - no names.
+	*/
+	QStringList GetNotAddedVersions(const QByteArray& serviceTypeId, const QString& operatingSystem, const QString& folderPath) const;
 
 	/**
 		Whether the name is the name of an archive (*.zip) without a path.
@@ -206,6 +276,12 @@ private:
 	static QString GetCleanPath(const QString& path);
 
 	/**
+		Whether the folder of a version is a folder on the disk of this server; otherwise it is a folder of the version
+		repository (the paths of the folders do not say where they were chosen).
+	*/
+	static bool IsServerFolder(const QString& folderPath);
+
+	/**
 		Whether the paths are the same: both are clean paths; on Windows the case is ignored.
 	*/
 	static bool IsSamePath(const QString& path1, const QString& path2);
@@ -215,6 +291,9 @@ protected:
 	I_REF(agentinodata::IServiceManager, m_serviceManagerCompPtr);
 	I_REF(IEnrollmentController, m_enrollmentControllerCompPtr);
 	I_REF(agentinodata::IServiceVersionFolders, m_serviceVersionFoldersCompPtr);
+	I_REF(agentinodata::IServiceVersionUpdates, m_serviceVersionUpdatesCompPtr);
+	I_REF(imtfile::IFileSystemStructureProvider, m_serviceVersionFileSystemCompPtr);
+	I_REF(imtfile::IFileDownloadLinkProvider, m_serviceVersionDownloadLinksCompPtr);
 	I_REF(imtbase::IObjectCollection, m_serviceVersionCollectionCompPtr);
 	I_REF(imtclientgql::IAsyncGqlClient, m_asyncApiClientCompPtr);
 	I_REF(imtcom::IServerConnectionInterface, m_serverConnectionCompPtr);

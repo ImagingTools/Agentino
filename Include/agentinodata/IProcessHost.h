@@ -5,6 +5,7 @@
 // Qt includes
 #include <QtCore/QByteArray>
 #include <QtCore/QHash>
+#include <QtCore/QList>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 
@@ -22,7 +23,9 @@ namespace agentinodata
 
 	Adoption (Architecture residual #4): re-attach by **explicit PID** from durable
 	supervisor state after agent restart. Image path is verified when provided.
-	No image-name kill, no table walk.
+	No image-name kill. The only table walks are FindUntrackedProcesses and FindFileUsers:
+	the update of a service looks for the processes of its executable started outside the
+	agent and for the processes using its files.
 
 	Derives from istd::IChangeable so the ACF model-component wrapper
 	(TModelCompWrap on registration) has the change interface to override.
@@ -36,11 +39,6 @@ public:
 		QString program;
 		QStringList arguments;
 		QString workingDirectory;
-
-		/**
-			Variables added to the environment of the started process, on top of the agent's.
-		*/
-		QHash<QString, QString> environment;
 	};
 
 	struct AdoptRequest
@@ -61,6 +59,29 @@ public:
 	virtual bool ForceKill(const QByteArray& serviceId, QString& errorMessage) = 0;
 	virtual bool IsRunning(const QByteArray& serviceId) const = 0;
 	virtual qint64 Pid(const QByteArray& serviceId) const = 0;
+	/**
+		PIDs of the running processes of the executable \a program (compared by the canonical
+		path) that the host does not track: started outside the agent, or left by a start script.
+		Walks the process table: for the update of a service only, whose files must not be
+		replaced while a process of them runs.
+	*/
+	virtual QList<qint64> FindUntrackedProcesses(const QString& program) const = 0;
+	/**
+		The processes using the files \a filePaths (they have opened, loaded or run them), by the
+		files: the keys are the paths as given, only the used files are listed. The agent itself
+		is included. Walks the process table: for the update of a service only. Nothing is found
+		on macOS: a file in use is replaced there anyway (the old one is unlinked).
+	*/
+	virtual QHash<QString, QList<qint64>> FindFileUsers(const QStringList& filePaths) const = 0;
+	/**
+		End a process the host does not track (not the agent itself): \a force kills it,
+		otherwise it is asked to end (SIGTERM); on Windows it is terminated either way.
+	*/
+	virtual bool EndUntrackedProcess(qint64 pid, bool force, QString& errorMessage) = 0;
+	/**
+		Path of the executable of a process; empty if it is not known.
+	*/
+	virtual QString GetProcessPath(qint64 pid) const = 0;
 	/**
 		Drop tracking for \a serviceId. Does not kill an adopted process
 		(use ForceKill/SignalStop for intentional stop). Spawned QProcess children

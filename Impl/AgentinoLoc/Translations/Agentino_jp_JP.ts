@@ -3342,6 +3342,18 @@
         <translation>サービスバージョンのフォルダーを選択</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>新規</translation>
+    </message>
+    <message>
+        <source>Show only new versions</source>
+        <translation>新しいバージョンのみ表示</translation>
+    </message>
+    <message>
+        <source>No new versions</source>
+        <translation>新しいバージョンはありません</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>サービスのバージョンフォルダーを選択</translation>
     </message>
@@ -3362,20 +3374,12 @@
         <translation>バージョン %1 のインストールを開始しました</translation>
     </message>
     <message>
-        <source>All agents have been updated to the version %1</source>
-        <translation>すべてのエージェントがバージョン %1 に更新されました</translation>
-    </message>
-    <message>
-        <source>The version %1 is installed on %2 of %3 agents</source>
-        <translation>バージョン %1 は %3 台中 %2 台のエージェントにインストールされています</translation>
-    </message>
-    <message>
-        <source>The state of the installation is not known: %1</source>
-        <translation>インストールの状態が不明です: %1</translation>
-    </message>
-    <message>
         <source>The version %1 is not installed on any agent</source>
         <translation>バージョン %1 はどのエージェントにもインストールされません</translation>
+    </message>
+    <message>
+        <source>Installation: %1</source>
+        <translation>インストール: %1</translation>
     </message>
 </context>
 <context>
@@ -3483,10 +3487,70 @@
     </message>
 </context>
 <context>
-    <name>ServiceVersionInstallationPopup</name>
+    <name>ServiceVersionInstallationView</name>
+    <message>
+        <source>Downloading</source>
+        <translation>ダウンロード</translation>
+    </message>
+    <message>
+        <source>Stopping the service</source>
+        <translation>サービスの停止</translation>
+    </message>
+    <message>
+        <source>Unpacking the archive</source>
+        <translation>アーカイブの展開</translation>
+    </message>
+    <message>
+        <source>Copying the files</source>
+        <translation>ファイルのコピー</translation>
+    </message>
+    <message>
+        <source>Starting the service</source>
+        <translation>サービスの開始</translation>
+    </message>
+    <message>
+        <source>All agents have been updated to the version %1</source>
+        <translation>すべてのエージェントがバージョン %1 に更新されました</translation>
+    </message>
+    <message>
+        <source>The version %1 is installed on %2 of %3 agents</source>
+        <translation>バージョン %1 は %3 台中 %2 台のエージェントにインストールされています</translation>
+    </message>
+    <message>
+        <source>The state of the installation is not known: %1</source>
+        <translation>インストールの状態が不明です: %1</translation>
+    </message>
     <message>
         <source>Installation of the version %1</source>
         <translation>バージョン %1 のインストール</translation>
+    </message>
+    <message>
+        <source>Installation</source>
+        <translation>インストール</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>読み込み中...</translation>
+    </message>
+    <message>
+        <source>The installation was started on no agent</source>
+        <translation>インストールはどのエージェントでも開始されませんでした</translation>
+    </message>
+    <message>
+        <source>Waiting for the agent</source>
+        <translation>エージェントを待機中</translation>
+    </message>
+    <message>
+        <source>Terminal: %1</source>
+        <translation>ターミナル: %1</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>ターミナル</translation>
+    </message>
+    <message>
+        <source>Select an agent to open its terminal</source>
+        <translation>エージェントを選択するとそのターミナルが開きます</translation>
     </message>
 </context>
 <context>

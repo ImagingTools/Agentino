@@ -27,6 +27,10 @@ include(${AGENTINODIR}/Config/CMake/AgentinoEnv.cmake)
 include(${IMTCOREDIR}/Config/CMake/ImtCoreSdlCustomConfig.cmake)
 
 find_package("Qt${QT_VERSION_MAJOR}" COMPONENTS Core Widgets QuickWidgets Core Gui Xml Network Svg Sql WebSockets Qml Concurrent QuickControls2 PrintSupport REQUIRED)
+
+if(BUILD_TESTING)
+	find_package("Qt${QT_VERSION_MAJOR}" COMPONENTS Test REQUIRED)
+endif()
 if(QT_VERSION_MAJOR EQUAL 6)
 	find_package("Qt${QT_VERSION_MAJOR}" COMPONENTS Core5Compat REQUIRED)
 endif()
@@ -81,6 +85,7 @@ add_subdirectory("${IMPL_DIR}/AgentinoClient/CMake" "${AUX_INCLUDE_DIR}/Agentino
 add_subdirectory("${IMPL_DIR}/AgentinoAgent/CMake" "${AUX_INCLUDE_DIR}/AgentinoAgent")
 
 if(BUILD_TESTING)
+	add_subdirectory("${INCLUDE_DIR}/agentinogql/Test/CMake" "${AUX_INCLUDE_DIR}/agentinogql/Test")
 	add_subdirectory("${IMPL_DIR}/AgentinoAgentTest/CMake" "${AUX_INCLUDE_DIR}/AgentinoAgentTest")
 	add_subdirectory("${IMPL_DIR}/AgentinoServerTest/CMake" "${AUX_INCLUDE_DIR}/AgentinoServerTest")
 endif()

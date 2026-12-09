@@ -1,0 +1,781 @@
+import QtQuick 2.12
+import Acf 1.0
+import com.imtcore.imtqml 1.0
+import imtcontrols 1.0
+import imtgui 1.0
+import imtguigql 1.0
+import imtauthgui 1.0
+import agentinoUpdatesSdl 1.0
+
+// Tab of an installation of a service version started by "Install" of the versions page (ServiceVersionsView.qml;
+// document type "ServiceVersionInstallation" of the "Update" document service, see UpdatePage.qml). The document
+// ID is the ID of the installation (InstallServiceVersionPayload.installationId); the versions page opens the
+// tab and switches to it as soon as the installation has started.
+// The tab lists the services of the agents the version is installed on, one row each, with the stages of the
+// installation on the agent in their order - download of the archives, unpacking of the archives, stop of the
+// service, copying of the files (the install scripts of the archives), start of the service - as the agent
+// reports them (ServiceVersionInstallation.stage of Updates.sdl): the done stages are marked by StateOk, the
+// running one by a spinner, the stage an installation has failed at by Error with the reason below. An agent
+// that has installed the version gets StateOk on the right; when the installation has ended on every agent,
+// the tab says so ("All agents have been updated ..."). The state is requested from the server every second
+// (GetServiceVersionInstallation) until the installation has ended.
+// The list takes the upper half of the tab and scrolls when it does not fit; the lower half is the terminal
+// (TerminalView, as "Terminal" of the agent editor; the right "RemoteTerminal" is needed, otherwise the list
+// takes the whole tab) of the agent selected by a click on its row - the first agent at first.
+ViewBase {
+	id: installationView
+
+	// The ID of the installation, set by DocumentService.setupDocumentView
+	property string documentId: ""
+
+	property string version: ""
+	// Rows: {agentId, agentName, serviceName, showServiceName, installState ("Running", "Succeeded", "Failed"),
+	// stage (see stageIds; empty until the agent reports one), message}
+	property ListModel installations: ListModel {}
+	// The first answer has come
+	property bool loaded: false
+	property bool finished: false
+	property string resultText: ""
+	// The version is installed on every agent
+	property bool resultSucceeded: false
+	property bool requestPending: false
+	// Failed requests in a row (the server is not reachable, the installation is unknown)
+	property int failedRequestCount: 0
+
+	readonly property int maxFailedRequestCount: 10
+
+	// The terminal of the lower half needs the right of the remote terminal (as "Terminal" of the agent editor):
+	// without it the list of the agents takes the whole tab.
+	readonly property bool terminalAvailable: PermissionsController.checkPermission("RemoteTerminal")
+	// The agent whose terminal is shown: selected by a click on its row, the first agent of the list at first
+	property string selectedAgentId: ""
+	property string selectedAgentName: ""
+	// The agents selected so far: {agentId} - each has its own terminal (TerminalView)
+	property ListModel terminalAgents: ListModel {}
+
+	function selectAgent(agentId, agentName){
+		if (agentId === ""){
+			return
+		}
+
+		installationView.selectedAgentName = agentName !== "" ? agentName : agentId
+
+		let found = false
+		for (let i = 0; i < installationView.terminalAgents.count; ++i){
+			if (installationView.terminalAgents.get(i).agentId === agentId){
+				found = true
+				break
+			}
+		}
+
+		if (!found){
+			installationView.terminalAgents.append({"agentId": agentId})
+		}
+
+		installationView.selectedAgentId = agentId
+	}
+
+	// The stages of an installation on an agent, in their order (ServiceVersionInstallation.stage of Updates.sdl)
+	readonly property var stageIds: ["Download", "Unpack", "Stop", "Copy", "Start"]
+	readonly property var stageNames: [
+		qsTr("Downloading"),
+		qsTr("Unpacking the archive"),
+		qsTr("Stopping the service"),
+		qsTr("Copying the files"),
+		qsTr("Starting the service")
+	]
+
+	// An agent has installed the version since the last answer: the installations of the versions changed.
+	signal versionInstalled()
+
+	commandsPanelVisible: false
+
+	function updateGui(){
+		installationView.requestState()
+	}
+
+	onDocumentIdChanged: {
+		installationView.installations.clear()
+		installationView.version = ""
+		installationView.loaded = false
+		installationView.finished = false
+		installationView.resultText = ""
+		installationView.resultSucceeded = false
+		installationView.failedRequestCount = 0
+		installationView.selectedAgentId = ""
+		installationView.selectedAgentName = ""
+		installationView.terminalAgents.clear()
+
+		installationView.requestState()
+	}
+
+	function requestState(){
+		if (installationView.documentId === "" || installationView.requestPending || installationView.finished){
+			return
+		}
+
+		installationView.requestPending = true
+		stateRequestSender.requestedInstallationId = installationView.documentId
+		installationView.installationInput.m_installationId = installationView.documentId
+		stateRequestSender.send(installationView.installationInput)
+	}
+
+	// State of a stage of a row: "done", "current", "failed" or "pending".
+	function getStageState(installState, stage, stageIndex){
+		if (installState === "Succeeded"){
+			return "done"
+		}
+
+		let currentIndex = installationView.stageIds.indexOf(stage)
+		if (stageIndex < currentIndex){
+			return "done"
+		}
+
+		if (stageIndex === currentIndex){
+			return installState === "Failed" ? "failed" : "current"
+		}
+
+		return "pending"
+	}
+
+	// installations: the BaseModel of InstallServiceVersionPayload (m_installations)
+	function update(version, installations){
+		if (version !== ""){
+			installationView.version = version
+		}
+
+		let rows = []
+		let serviceCounts = {}
+		let count = installations && installations.count !== undefined ? installations.count : 0
+		for (let i = 0; i < count; ++i){
+			let installation = installations.get(i).item
+			if (!installation || installation.m_started !== true){
+				continue
+			}
+
+			let agentId = String(installation.m_agentId)
+			serviceCounts[agentId] = serviceCounts.hasOwnProperty(agentId) ? serviceCounts[agentId] + 1 : 1
+
+			rows.push({
+				"agentId": agentId,
+				"agentName": installation.m_agentName ? String(installation.m_agentName) : agentId,
+				"serviceName": installation.m_serviceName ? String(installation.m_serviceName) : "",
+				"showServiceName": false,
+				"installState": installation.m_state ? String(installation.m_state) : "Running",
+				"stage": installation.m_stage ? String(installation.m_stage) : "",
+				"message": installation.m_message ? String(installation.m_message) : ""
+			})
+		}
+
+		// An agent having several services of the type: the rows name the services.
+		for (let j = 0; j < rows.length; ++j){
+			rows[j].showServiceName = serviceCounts[rows[j].agentId] > 1 && rows[j].serviceName !== ""
+		}
+
+		let hasNewInstallations = false
+		for (let k = 0; k < rows.length; ++k){
+			let row = rows[k]
+			if (k < installationView.installations.count){
+				if (row.installState === "Succeeded" && installationView.installations.get(k).installState !== "Succeeded"){
+					hasNewInstallations = true
+				}
+
+				installationView.installations.setProperty(k, "agentId", row.agentId)
+				installationView.installations.setProperty(k, "agentName", row.agentName)
+				installationView.installations.setProperty(k, "serviceName", row.serviceName)
+				installationView.installations.setProperty(k, "showServiceName", row.showServiceName)
+				installationView.installations.setProperty(k, "installState", row.installState)
+				installationView.installations.setProperty(k, "stage", row.stage)
+				installationView.installations.setProperty(k, "message", row.message)
+			}
+			else{
+				if (row.installState === "Succeeded"){
+					hasNewInstallations = true
+				}
+
+				installationView.installations.append(row)
+			}
+		}
+
+		while (installationView.installations.count > rows.length){
+			installationView.installations.remove(installationView.installations.count - 1)
+		}
+
+		installationView.loaded = true
+
+		// The terminal shows the first agent until another one is selected.
+		if (installationView.selectedAgentId === "" && rows.length > 0 && installationView.terminalAvailable){
+			installationView.selectAgent(rows[0].agentId, rows[0].agentName)
+		}
+
+		if (hasNewInstallations){
+			installationView.versionInstalled()
+		}
+
+		// The result counts the agents: an agent is updated when all its services are.
+		let agentStates = {}
+		let agentCount = 0
+		let hasRunning = false
+		for (let m = 0; m < rows.length; ++m){
+			let agentId = rows[m].agentId
+			if (!agentStates.hasOwnProperty(agentId)){
+				agentStates[agentId] = "Succeeded"
+				agentCount++
+			}
+
+			if (rows[m].installState === "Running"){
+				hasRunning = true
+			}
+			else if (rows[m].installState === "Failed"){
+				agentStates[agentId] = "Failed"
+			}
+		}
+
+		if (hasRunning){
+			return
+		}
+
+		let failedCount = 0
+		for (let agentId in agentStates){
+			if (agentStates[agentId] === "Failed"){
+				failedCount++
+			}
+		}
+
+		installationView.finish(agentCount, failedCount)
+	}
+
+	function finish(agentCount, failedCount){
+		if (agentCount > 0 && failedCount === 0){
+			installationView.resultText = qsTr("All agents have been updated to the version %1").arg(installationView.version)
+			installationView.resultSucceeded = true
+		}
+		else{
+			installationView.resultText = qsTr("The version %1 is installed on %2 of %3 agents")
+					.arg(installationView.version).arg(agentCount - failedCount).arg(agentCount)
+			installationView.resultSucceeded = false
+		}
+
+		installationView.finished = true
+	}
+
+	// The state is not known any more: the installation is not followed.
+	function stopFollowing(message){
+		installationView.resultText = message
+		installationView.resultSucceeded = false
+		installationView.finished = true
+	}
+
+	property ServiceVersionInstallationInput installationInput: ServiceVersionInstallationInput {}
+
+	Timer {
+		id: pollTimer
+
+		// Short enough for the stages of an update: the stop and the start of a service take a few seconds.
+		interval: 1000
+		repeat: true
+		running: installationView.documentId !== "" && !installationView.finished
+
+		onTriggered: {
+			installationView.requestState()
+		}
+	}
+
+	GqlSdlRequestSender {
+		id: stateRequestSender
+
+		// The installation the request is sent for: an answer for another one is dropped.
+		property string requestedInstallationId: ""
+
+		// Wire name (same as AgentinoUpdatesSdlCommandIds) - a string literal so JQML
+		// never starts a send with an unresolved singleton property.
+		gqlCommandId: "GetServiceVersionInstallation"
+
+		sdlObjectComp: Component {
+			InstallServiceVersionPayload {
+				onFinished: {
+					if (stateRequestSender.requestedInstallationId !== installationView.documentId){
+						return
+					}
+
+					installationView.failedRequestCount = 0
+					installationView.update(m_version ? String(m_version) : "", hasInstallations() ? m_installations : null)
+				}
+			}
+		}
+
+		// A failed request is repeated by the next poll, without a popup of its own.
+		function onError(message, type){
+			if (stateRequestSender.requestedInstallationId === installationView.documentId){
+				installationView.failedRequestCount++
+				if (installationView.failedRequestCount >= installationView.maxFailedRequestCount){
+					installationView.stopFollowing(qsTr("The state of the installation is not known: %1").arg(message))
+				}
+			}
+
+			stateRequestSender.finished(-1)
+		}
+
+		onFinished: {
+			installationView.requestPending = false
+		}
+	}
+
+	Rectangle {
+		anchors.fill: parent
+
+		color: Style.baseColor
+
+		// The upper half of the tab (all of it without the terminal): the title, the result and the list of the
+		// agents, which scrolls when it does not fit.
+		Item {
+			id: agentsPane
+
+			objectName: "InstallationAgentsPane"
+
+			anchors.left: parent.left
+			anchors.right: parent.right
+			anchors.top: parent.top
+
+			height: installationView.terminalAvailable ? Math.round(parent.height / 2) : parent.height
+
+			Column {
+				id: headerColumn
+
+				anchors.left: parent.left
+				anchors.leftMargin: Style.marginXL
+				anchors.right: parent.right
+				anchors.rightMargin: Style.marginXL
+				anchors.top: parent.top
+				anchors.topMargin: Style.marginL
+
+				spacing: Style.spacingL
+
+				BaseText {
+					width: parent.width
+					text: installationView.version !== "" ? qsTr("Installation of the version %1").arg(installationView.version) : qsTr("Installation")
+					elide: Text.ElideRight
+					color: Style.textColor
+					font.family: Style.fontFamilyBold
+					font.bold: true
+					font.pixelSize: Style.fontSizeL
+				}
+
+				// The result of the ended installation.
+				Rectangle {
+					id: resultPanel
+
+					objectName: "InstallationResultPanel"
+
+					width: parent.width
+					height: resultRow.height + 2 * Style.marginM
+					visible: installationView.finished && installationView.resultText !== ""
+					radius: Style.radiusM
+					color: installationView.resultSucceeded ? Style.popupSuccessBackgroundColor : Style.popupErrorBackgroundColor
+
+					Item {
+						id: resultRow
+
+						anchors.left: parent.left
+						anchors.leftMargin: Style.marginM
+						anchors.right: parent.right
+						anchors.rightMargin: Style.marginM
+						anchors.verticalCenter: parent.verticalCenter
+
+						height: Math.max(Style.iconSizeS, resultLabel.height)
+
+						Image {
+							id: resultIcon
+
+							anchors.left: parent.left
+							anchors.verticalCenter: parent.verticalCenter
+
+							width: Style.iconSizeS
+							height: width
+							sourceSize.width: width
+							sourceSize.height: height
+							fillMode: Image.PreserveAspectFit
+							source: "qrc:/" + Style.getIconPath(installationView.resultSucceeded ? "Icons/StateOk" : "Icons/Error", Icon.State.On, Icon.Mode.Normal)
+						}
+
+						BaseText {
+							id: resultLabel
+
+							anchors.left: resultIcon.right
+							anchors.leftMargin: Style.marginS
+							anchors.right: parent.right
+							anchors.verticalCenter: parent.verticalCenter
+
+							text: installationView.resultText
+							wrapMode: Text.WordWrap
+							color: Style.textColor
+							font.family: Style.fontFamilyBold
+							font.pixelSize: Style.fontSizeM
+						}
+					}
+				}
+
+				BaseText {
+					width: parent.width
+					visible: !installationView.loaded || installationView.installations.count === 0
+					text: !installationView.loaded
+						  ? (installationView.finished ? "" : qsTr("Loading..."))
+						  : qsTr("The installation was started on no agent")
+					wrapMode: Text.WordWrap
+					color: Style.subtitleColor
+					font.pixelSize: Style.fontSizeM
+				}
+			}
+
+			Flickable {
+				id: bodyFlickable
+
+				anchors.left: parent.left
+				anchors.leftMargin: Style.marginXL
+				anchors.right: parent.right
+				anchors.rightMargin: bodyScrollbar.visible ? bodyScrollbar.width + Style.marginS : Style.marginXL
+				anchors.top: headerColumn.bottom
+				anchors.topMargin: Style.spacingS
+				anchors.bottom: parent.bottom
+
+				clip: true
+				contentWidth: width
+				contentHeight: agentsColumn.height + Style.marginS
+				boundsBehavior: Flickable.StopAtBounds
+
+				Column {
+					id: agentsColumn
+
+					width: bodyFlickable.width
+
+					Repeater {
+						model: installationView.installations
+
+						delegate: Item {
+							id: agentRow
+
+							objectName: "InstallationAgentRow"
+
+							readonly property string installState: model.installState
+							readonly property string stage: model.stage
+							// The terminal of the lower half shows this agent
+							readonly property bool isSelected: installationView.terminalAvailable
+															   && model.agentId === installationView.selectedAgentId
+
+							width: agentsColumn.width
+							height: agentRowContent.height + 2 * Style.marginM
+
+							Rectangle {
+								anchors.fill: parent
+
+								color: agentRow.isSelected
+									   ? Style.selectedColor
+									   : agentRowMouseArea.containsMouse ? Style.alternateBaseColor : "transparent"
+							}
+
+							// A click selects the agent: its terminal is shown in the lower half.
+							MouseArea {
+								id: agentRowMouseArea
+
+								anchors.fill: parent
+
+								enabled: installationView.terminalAvailable
+								hoverEnabled: true
+								cursorShape: Qt.PointingHandCursor
+
+								onClicked: {
+									installationView.selectAgent(model.agentId, model.agentName)
+								}
+							}
+
+							Item {
+								id: agentRowContent
+
+								anchors.left: parent.left
+								anchors.leftMargin: Style.marginS
+								anchors.right: parent.right
+								anchors.rightMargin: Style.marginS
+								anchors.verticalCenter: parent.verticalCenter
+
+								height: Math.max(agentNameColumn.height, stagesColumn.height, Style.iconSizeS)
+
+								Column {
+									id: agentNameColumn
+
+									anchors.left: parent.left
+									anchors.top: parent.top
+
+									width: Math.min(Style.sizeHintXXS, agentRowContent.width / 3)
+									spacing: Style.marginXS
+
+									BaseText {
+										width: parent.width
+										text: model.agentName
+										elide: Text.ElideRight
+										color: Style.textColor
+										font.family: Style.fontFamilyBold
+										font.pixelSize: Style.fontSizeM
+									}
+
+									BaseText {
+										width: parent.width
+										visible: model.showServiceName
+										text: model.serviceName
+										elide: Text.ElideRight
+										color: Style.subtitleColor
+										font.pixelSize: Style.fontSizeS
+									}
+								}
+
+								Column {
+									id: stagesColumn
+
+									anchors.left: agentNameColumn.right
+									anchors.leftMargin: Style.marginL
+									anchors.right: finalStateArea.left
+									anchors.rightMargin: Style.marginL
+									anchors.top: parent.top
+
+									spacing: Style.marginXS
+
+									// The stages in their order, wrapped in a narrow tab.
+									Flow {
+										width: parent.width
+										spacing: Style.marginS
+
+										Repeater {
+											model: installationView.stageIds.length
+
+											delegate: Item {
+												id: stageItem
+
+												objectName: "InstallationStage"
+
+												readonly property string stageState: installationView.getStageState(agentRow.installState, agentRow.stage, index)
+
+												width: stageConnector.width + stageIndicator.width + Style.marginXS + stageLabel.width
+												height: Math.max(Style.iconSizeS, stageLabel.height)
+
+												// A line from the previous stage
+												Rectangle {
+													id: stageConnector
+
+													anchors.left: parent.left
+													anchors.verticalCenter: parent.verticalCenter
+
+													width: index > 0 ? Style.marginL : 0
+													height: 1
+													visible: index > 0
+													color: stageItem.stageState === "pending" ? Style.borderColor : Style.subtitleColor
+												}
+
+												Item {
+													id: stageIndicator
+
+													anchors.left: stageConnector.right
+													anchors.leftMargin: index > 0 ? Style.marginS : 0
+													anchors.verticalCenter: parent.verticalCenter
+
+													width: Style.iconSizeS
+													height: Style.iconSizeS
+
+													Image {
+														anchors.fill: parent
+														sourceSize.width: width
+														sourceSize.height: height
+														fillMode: Image.PreserveAspectFit
+														visible: stageItem.stageState === "done" || stageItem.stageState === "failed"
+														source: stageItem.stageState === "done"
+																? "qrc:/" + Style.getIconPath("Icons/StateOk", Icon.State.On, Icon.Mode.Normal)
+																: stageItem.stageState === "failed"
+																? "qrc:/" + Style.getIconPath("Icons/Error", Icon.State.On, Icon.Mode.Normal)
+																: ""
+													}
+
+													Loading {
+														anchors.fill: parent
+														indicatorSize: Style.iconSizeS
+														background.color: "transparent"
+														visible: stageItem.stageState === "current"
+													}
+
+													Rectangle {
+														anchors.centerIn: parent
+
+														width: Style.iconSizeS - 4
+														height: width
+														radius: width / 2
+														visible: stageItem.stageState === "pending"
+														color: "transparent"
+														border.width: 1
+														border.color: Style.inactiveTextColor
+													}
+												}
+
+												BaseText {
+													id: stageLabel
+
+													anchors.left: stageIndicator.right
+													anchors.leftMargin: Style.marginXS
+													anchors.verticalCenter: parent.verticalCenter
+
+													text: installationView.stageNames[index]
+													color: stageItem.stageState === "pending"
+														   ? Style.inactiveTextColor
+														   : stageItem.stageState === "failed" ? Style.errorTextColor : Style.textColor
+													font.family: stageItem.stageState === "current" ? Style.fontFamilyBold : Style.fontFamily
+													font.pixelSize: Style.fontSizeM
+												}
+											}
+										}
+									}
+
+									// The agent has not reported a stage yet (it updates another service first).
+									BaseText {
+										width: parent.width
+										visible: agentRow.installState === "Running" && agentRow.stage === ""
+										text: qsTr("Waiting for the agent")
+										wrapMode: Text.WordWrap
+										color: Style.subtitleColor
+										font.pixelSize: Style.fontSizeS
+									}
+
+									BaseText {
+										width: parent.width
+										visible: agentRow.installState === "Failed" && model.message !== ""
+										text: model.message
+										wrapMode: Text.WordWrap
+										maximumLineCount: 5
+										elide: Text.ElideRight
+										color: Style.errorTextColor
+										font.pixelSize: Style.fontSizeS
+									}
+								}
+
+								// The result of the installation on the agent.
+								Image {
+									id: finalStateArea
+
+									anchors.right: parent.right
+									anchors.top: parent.top
+
+									width: Style.iconSizeS
+									height: Style.iconSizeS
+									sourceSize.width: width
+									sourceSize.height: height
+									fillMode: Image.PreserveAspectFit
+									visible: agentRow.installState !== "Running"
+									source: agentRow.installState === "Succeeded"
+											? "qrc:/" + Style.getIconPath("Icons/StateOk", Icon.State.On, Icon.Mode.Normal)
+											: agentRow.installState === "Failed"
+											? "qrc:/" + Style.getIconPath("Icons/Error", Icon.State.On, Icon.Mode.Normal)
+											: ""
+								}
+							}
+
+							Rectangle {
+								anchors.left: parent.left
+								anchors.right: parent.right
+								anchors.bottom: parent.bottom
+
+								height: 1
+								color: Style.borderColor
+							}
+						}
+					}
+				}
+			}
+
+			CustomScrollbar {
+				id: bodyScrollbar
+
+				anchors.right: parent.right
+				anchors.rightMargin: Style.marginS
+				anchors.top: bodyFlickable.top
+				anchors.bottom: bodyFlickable.bottom
+
+				secondSize: Style.marginS
+				targetItem: bodyFlickable
+				alwaysVisible: false
+			}
+		}
+
+		Rectangle {
+			id: terminalSeparator
+
+			anchors.left: parent.left
+			anchors.right: parent.right
+			anchors.top: agentsPane.bottom
+
+			height: 1
+			visible: installationView.terminalAvailable
+			color: Style.borderColor
+		}
+
+		// The lower half of the tab: the terminal of the agent selected in the list (as "Terminal" of the
+		// agent editor, TerminalView). Every agent selected so far keeps its own terminal, so its sessions
+		// stay open while another agent is selected.
+		Item {
+			id: terminalPane
+
+			objectName: "InstallationTerminalPane"
+
+			anchors.left: parent.left
+			anchors.right: parent.right
+			anchors.top: terminalSeparator.bottom
+			anchors.bottom: parent.bottom
+
+			visible: installationView.terminalAvailable
+
+			BaseText {
+				id: terminalTitle
+
+				anchors.left: parent.left
+				anchors.leftMargin: Style.marginXL
+				anchors.right: parent.right
+				anchors.rightMargin: Style.marginXL
+				anchors.top: parent.top
+
+				height: Style.controlHeightM
+
+				text: installationView.selectedAgentId !== ""
+					  ? qsTr("Terminal: %1").arg(installationView.selectedAgentName)
+					  : qsTr("Terminal")
+				verticalAlignment: Text.AlignVCenter
+				elide: Text.ElideRight
+				color: Style.textColor
+				font.family: Style.fontFamilyBold
+				font.pixelSize: Style.fontSizeM
+			}
+
+			Item {
+				id: terminalsContainer
+
+				anchors.left: parent.left
+				anchors.right: parent.right
+				anchors.top: terminalTitle.bottom
+				anchors.bottom: parent.bottom
+
+				Repeater {
+					model: installationView.terminalAgents
+
+					delegate: TerminalView {
+						anchors.fill: parent
+
+						agentId: model.agentId
+						visible: model.agentId === installationView.selectedAgentId
+					}
+				}
+
+				BaseText {
+					anchors.centerIn: parent
+
+					visible: installationView.selectedAgentId === ""
+					text: qsTr("Select an agent to open its terminal")
+					color: Style.inactiveTextColor
+					font.pixelSize: Style.fontSizeM
+				}
+			}
+		}
+	}
+}

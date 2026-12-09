@@ -137,9 +137,18 @@ the corresponding right — contact your administrator.
 | Group | Rights |
 |-------|--------|
 | Agent management | View Agents, Add Agent, Edit/Change Agent, Remove Agent, Approve Agents |
-| Service management | View Services, Add Service, Edit/Change Service, Remove Service, Start Service, Stop Service |
+| Service management | View Services, Add Service, Edit/Change Service, Remove Service, Start Service, Stop Service, Manage Version Repository |
 | Topology | View Topology |
 | Remote terminal | RemoteTerminal (granted only to trusted operators) |
+
+The *Manage Version Repository* right opens the **Version repository** page
+of the settings dialog (see [section 7](#7-agentino-server-interface)). The
+page shows the password of the repository account, so the right is granted
+to administrators only.
+
+Choosing files and folders with the browse button — the path to the program
+of a service on an agent and the version folders on the **Installations** page —
+requires the *Change Service* right.
 
 ## 7. Agentino server interface
 
@@ -148,18 +157,19 @@ The main window consists of:
 * **The left navigation panel** with the pages:
   * **Topology** — a diagram of all services;
   * **Agents** — the list of agents;
-  * **Update** — the service types installed on the agents: **Name** (service
+  * **Installations** — the service types installed on the agents: **Name** (service
     type), **Number of agents** (how many agents have a service of this type),
     **Latest version** and **Auto-update** (a check mark when the service type
     is updated automatically); the last two are not filled in yet. The **Operating System** panel
     on the left filters the table by the operating system family of the
-    agents: **All**, **Windows** / **Linux** / **macOS** (only the families
+    agents: **Windows** / **Linux** / **macOS** (only the families
     the agents run on), **Other** for an unrecognized operating system and
-    **Unknown** for agents that did not report one. A double click on a
+    **Unknown** for agents that did not report one; the first item is
+    selected when the page opens. A double click on a
     service opens its versions page in a new tab. Versions differ by the
     operating system family: with a family selected in the panel the page
     (titled e.g. *Puma (Windows)*) shows the versions of that family only,
-    with **All** or **Unknown** it shows the versions of every family and no
+    with **Unknown** it shows the versions of every family and no
     version can be added. The page holds the table of the versions
     added to the server (**Version**, **Operating system**, **Upload date**,
     **Number of installations** — the agents of the version's
@@ -186,59 +196,160 @@ The main window consists of:
     holding the file counts. The file has the sections `[Version]`,
     `[Dependencies]`, `[Dependents]` and `[Changes]` with `key = value`
     lines and `#` comments; an example with a description is
-    `Docs/ServiceUpdateScripts/version.info`. **Set service folder** chooses the folder on the server the
+    `Docs/ServiceUpdateScripts/version.info`. **Set service folder** chooses the folder the
     versions of the service for the selected operating system family are
-    kept in; the server remembers it for the service and the family.
+    kept in; the server remembers it for the service and the family. The
+    folders are chosen in the version repository when its server is set on
+    the **Version repository** page of the settings, otherwise on the disk
+    of the server. The paths of the repository are compared with the letter
+    case. When the repository cannot be reached, does not accept the
+    sign-in of the server or has no such folder, the command says so; the
+    details are in the log of the server.
     **Add** is available once that folder is set: it opens the choice of a
     folder inside it (only folders are shown, going above the service folder
     is not possible); the name of the chosen folder becomes the version of
     the selected operating system family, its path and the date it was added
     are stored with it; a version that already exists for the family is not
-    added again. **Remove** (after a
+    added again. The server looks through the service folders right after a
+    service folder is set and whenever their contents change, without
+    polling: the version repository itself tells the server about a new
+    folder by its subscription `OnFileSystemChanged`, and the server watches
+    the folders on its own disk. Once the connection to the repository is
+    restored the folders are looked through again, so the versions added
+    meanwhile are found as well. A folder that cannot be read is checked
+    again every 5 minutes (attribute `RetryInterval` of the component
+    `ServiceVersionUpdates`) until it can. The folders that have appeared
+    since the last check are new versions (the folders found when a folder
+    is checked for the first time are not new). The number of
+    new versions is shown in an accent mark on the **Installations** entry of
+    the menu, on the operating system family in the panel of the page and on
+    the name of the service in the table. The marks go away: on the service
+    — when its versions page is opened (with **Unknown** selected — for
+    every family of the service); on the family — when every service of the
+    family with new versions has been opened; on **Installations** — when
+    every family with new versions has been viewed in this way. The marks
+    are common to all users of the server. The server itself tells the
+    interface (subscription `OnServiceVersionUpdatesChanged`) when a new
+    version is found or the new versions of a service are viewed by any
+    user, and the marks are refreshed at once, without periodic requests;
+    after the connection to the server is restored the marks are asked for
+    again. In the folder choice of **Add** every folder not
+    added as a version of the service for the family yet is marked as
+    *New*, each time it is opened; **Show only new versions** in its
+    toolbar lists only those folders. The **Size** column shows the total
+    size of the files of each folder. New versions and the folders marked
+    as *New* are looked for both in the folders on the disk of the server
+    and in the folders of the version repository; a folder of the
+    repository that cannot be reached is checked the next time. **Remove** (after a
     confirmation) removes the selected versions from the list; their folders
-    on the server are kept. **Install** opens a dialog
+    are kept. **Install** opens a dialog
     with the approved agents to install the version on (check boxes and
     **Select all**). The **Install** button of the dialog sends the chosen
     agents the URLs of the version archives: the `*.zip` files of the
     version folder, which the server serves over HTTP at
     `http://<server>:<HTTP port>/Agentino/ServiceVersions/<version ID>/<file name>`
-    (to approved agents only); each agent updates every service of the
+    (to approved agents only). The server does not download a version of
+    the version repository: it redirects the request of the agent (HTTP 307)
+    to a fresh download link of the repository, and the agent downloads the
+    archive directly from the storage (the `clientid` header of the agent is
+    not sent there), so the agents need access to the storage of the
+    repository. Each agent updates every service of the
     version's type it runs: it downloads the archives by these URLs over
     HTTP into a temporary folder (`agentino-update-XXXXXX` in the temporary
     folder of the system; if the server knows itself as `localhost`, the
-    agent takes the server address from its own connection settings), stops
-    the service, unpacks every archive there, finds its install script —
+    agent takes the server address from its own connection settings),
+    unpacks every archive there and finds its install script —
     `Install.bat` on Windows, `Install.sh` on Linux (the one nearest to the
-    root of the archive) — and runs it with the folder of the service
-    executable (**Path** on the *Information* tab of the service) as its
-    argument. The script copies the content of its folder (except the
+    root of the archive). The service keeps running meanwhile: a broken
+    archive or one without a script fails the update without stopping the
+    service. Then the agent stops the service (a process of the service
+    executable started outside Agentino is taken over by the agent and
+    stopped as well, and the agent starts the service itself after the
+    update) and runs the install script of every archive with the folder of
+    the service executable (**Path** on the *Information* tab of the service) as its
+    argument. Before the script runs, the agent stops every process using
+    the files of the service being replaced (and their `<name>.old` left by
+    an earlier update): a service of the agent is stopped as a service and
+    started again after the update, another process is ended; if they have
+    not ended within the stop time (attribute `StopTimeout`, 60 seconds),
+    the update fails. The script copies the content of its folder (except the
     install scripts) into the folder of the service and removes its
     temporary folder; the exit code 0 means success, the output of the
-    script goes to the log of the agent. Then the agent starts the service,
-    removes what is left of the temporary folder and sets the service
-    version to the installed one. An archive without a script, a script
+    script goes to the log of the agent. A file renamed to `<name>.old` by
+    the script and still used by another process was not replaced: the
+    update fails with the list of such files (at the *Copy* stage of the
+    installation tab). A file used by the agent itself (a plugin of the
+    service it has loaded) is replaced through `<name>.old`: the agent uses
+    the new file after its restart, a warning goes to the log. Then the agent starts the service
+    if it ran before the update (a stopped service stays stopped, the stage
+    *Starting the service* is skipped), removes what is left of the
+    temporary folder and sets the service version to the installed one. An archive without a script, a script
     with a non-zero exit code or one that has not ended within 10 minutes
     (attribute `InstallScriptTimeout`) fails the update. Example scripts
-    are in `Docs/ServiceUpdateScripts` (they rename a file in use, e.g. a
-    plugin loaded by the agent, to `<name>.old`). A
+    are in `Docs/ServiceUpdateScripts` (they rename a file in use to
+    `<name>.old`). A
     warning lists each agent the installation did not start on (another
     operating system family, no service of the type, agent not approved).
-    The progress on the other agents is shown in a popup in the bottom
-    right corner: the list of the agents with a loading indicator next to
-    each while the agent installs the version, then a success icon (or an
-    error icon with the reason). The popup stays open until the
-    installation has ended on every agent; when all agents have been
-    updated it says so and closes by itself. If the installation failed on
-    some agents, the popup shows on how many agents the version is
-    installed and is closed with its button. The agent reports the result
-    to the server and to its log; an agent that has not reported within an
-    hour counts as not updated. If the update fails the downloaded archive is removed and a service stopped
-    for it is started again. Requires the *View Services* right.
+    The progress on the other agents is shown in a new tab
+    *Installation: &lt;service&gt; &lt;version&gt;*, which opens as soon as the
+    installation has started: the list of the agents (an agent with several
+    services of the type has a row for each of them), each with the stages
+    of the installation in their order — *Downloading*, *Unpacking the
+    archive*, *Stopping the service*, *Copying the files* (the install
+    scripts), *Starting the service*. A finished stage is marked with a
+    success icon, the running one with a spinner, the stage the
+    installation failed at with an error icon and the reason below
+    (*Unpacking* and *Copying* cover all archives of the version). Until the agent
+    reports the first stage (e.g. it is updating another service first) the
+    row says *Waiting for the agent*. When the agent has installed the
+    version, a success icon appears next to it (an error icon if it
+    failed). When the installation has ended on every agent, the tab says
+    that all agents have been updated, or on how many agents the version is
+    installed. The list takes the upper half of the tab and scrolls if it
+    does not fit; the lower half is the terminal of the agent selected in
+    the list (the same as *Terminal* of the agent; the first agent is
+    selected at first, a click on a row selects another one, the sessions
+    of the agents selected before stay open). The terminal needs the
+    *RemoteTerminal* right; without it the list takes the whole tab. The
+    tab is closed like any other tab. The agent reports the
+    stages and the result to the server and the result to its log; an agent
+    that has not reported the result within an hour counts as not updated. If the update fails the downloaded archive is removed and a service stopped
+    for it is started again. While a version is installed on a service its
+    status is **Updating** (in the services list of the agent, in the service
+    editor and on the **Topology** page): the agent stops and starts the
+    service itself, so **Start**, **Stop**, **Remove** (services list),
+    **Rename** and **Remove service** (**Topology**) are not available for it,
+    and the server refuses such requests and saving the changes of the
+    service in the editor with the message *The service '<name>' is being
+    updated. Wait until the update is finished and try again.* A new
+    installation does not start on a service that is still being updated
+    (the service is listed in the warnings). When the agent has reported the
+    result, the service shows its status again and the commands are
+    available; if the agent has not reported the result within an hour, the
+    lock is released and the status is refreshed at its next change or when
+    the page is opened. Requires the *View Services* right.
 * **The command panel** (toolbar) above the work area: New, Edit, Remove,
   Start, Stop, Approve, etc. The set of commands depends on the page, and
   their availability depends on the selected item and its state.
 * **The tabbed work area.** Opened agents and services open in separate
   tabs, so you can work with several objects at once.
+* **The settings dialog** — opened with the gear icon next to the user
+  name. Pages: **General** (appearance and language), **About**, in the
+  desktop client also **Network**, and — only for users with the *Manage
+  Version Repository* right — **Version repository**: the server of the
+  version repository (address, HTTP and WebSocket ports) and the login and
+  password of this Agentino server's account in the repository; without an
+  address the folders of the versions are chosen on the disk of the server.
+  Changes are applied with **Apply** and take effect with the next request.
+  The server keeps the password apart from the other settings, in its
+  secrets file `Secrets/AgentinoServerSecrets.xml`. The file is in the
+  private data folder of the account the server runs as, and only that
+  account, the system and the administrators can open it: on Windows
+  `%LOCALAPPDATA%\ImagingTools\Agentino Server` (for the service under
+  LocalSystem
+  `C:\Windows\System32\config\systemprofile\AppData\Local\ImagingTools\Agentino Server`),
+  on macOS `~/Library/Application Support/ImagingTools/Agentino Server`, on
+  Linux `~/.local/share/ImagingTools/Agentino Server`.
 
 ## 8. Working with agents
 
@@ -315,8 +426,8 @@ You can work with services from three places:
 
 The editor opens by double-clicking a service, with the **Edit** command, or
 with the **Enter** key on the selected topology item. The upper part shows
-the current service status (Running, Stopped, Starting, Stopping, Unknown, or
-*Not saved yet* for an unsaved service).
+the current service status (Running, Stopped, Starting, Stopping, Updating,
+Unknown, or *Not saved yet* for an unsaved service).
 
 #### General → Information
 
@@ -324,7 +435,7 @@ the current service status (Running, Stopped, Starting, Stopping, Unknown, or
 |-------|-------------|
 | **Name** | Service name; used in lists, the topology and tab titles. Required |
 | **Description** | Description of the service's purpose |
-| **Path** | Path to the executable on the agent machine. The service is started from it and its running process is detected by it. Required. The browse button lets you choose a file in the agent's file system |
+| **Path** | Path to the executable on the agent machine. The service is started from it and its running process is detected by it. Required. The browse button lets you choose a file in the agent's file system (requires the *Change Service* right) |
 | **Arguments** | Command-line arguments passed to the executable |
 
 #### General → Options
@@ -381,7 +492,8 @@ be offered to save them when starting (*This service has unsaved changes.
 Save and start it?*).
 
 If the agent is disconnected, the service status is unknown and the
-start/stop commands are unavailable.
+start/stop commands are unavailable. While a version is installed on the
+service (status **Updating**), it can be neither started, stopped nor removed.
 
 ### 9.4. Removing a service
 
@@ -423,6 +535,10 @@ Features:
 * **Rename** (or **F2**) — rename the selected group or service. A service is
   renamed on its agent, so the agent must be connected; agents are renamed in
   the agent editor.
+* While a version is installed on a service, its block shows the status
+  **Updating** (an update icon), and **Start**, **Stop**, **Rename** and
+  **Remove service** are not available for it (**Remove** from a
+  user-defined view is).
 * **Undo / Redo** (the first buttons of the toolbar; **Ctrl+Z**, **Ctrl+Shift+Z** or
   **Ctrl+Y**) — the changes of the topology are saved on the server at once;
   **Undo** reverts the last change and **Redo** applies the reverted change
@@ -641,7 +757,7 @@ Pages of the local interface:
 | Agent in Pending status | The agent is awaiting approval — run **Approve** |
 | Cannot open an agent (Edit is disabled) | The agent is not yet approved, is suspended or rejected |
 | Agent in Disconnected status | The agent service is stopped or there is no network connection to the server |
-| Start/Stop are disabled | The agent is disconnected (service status unknown) or you lack the rights |
+| Start/Stop are disabled | The agent is disconnected (service status unknown), a version is being installed on the service (status **Updating**) or you lack the rights |
 | *Cannot delete the service while the agent is disconnected* | Restore the connection to the agent and retry the removal |
 | *Failed to load plugin* | Wrong **Path** or the file is not accessible on the agent machine — fix the path and click **Reload** |
 | No suitable **Available Connections** | A service of the required type has not yet been added on any agent |
@@ -677,5 +793,6 @@ Pages of the local interface:
 | **Stopped** | The service is stopped |
 | **Starting** | Starting is in progress |
 | **Stopping** | Stopping is in progress |
+| **Updating** | A new version of the service is being installed; starting, stopping, renaming and removing are not available |
 | **Unknown** | The state is unknown (usually the agent is disconnected) |
 | **Not saved yet** | The service has been created but not saved yet |

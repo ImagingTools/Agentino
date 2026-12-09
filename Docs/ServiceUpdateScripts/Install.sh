@@ -15,6 +15,8 @@
 # Exit code: 0 - the update is installed; otherwise the update fails, the agent starts the service again
 # and reports the last lines of the output of the script.
 #
+# The agent stops the processes using the files of the service before it runs the script.
+#
 # The line ends of this file must be LF (not CRLF), also inside the archive.
 
 if [ $# -lt 1 ] || [ -z "$1" ]; then

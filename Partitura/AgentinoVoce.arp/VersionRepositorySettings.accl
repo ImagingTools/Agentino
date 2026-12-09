@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Acf>
+    <AcfHeader>
+        <VersionInfos>
+            <Version Id="0" Number="6556" Description="ACF"/>
+            <Version Id="1" Number="2449" Description="ACF-Solutions"/>
+            <Version Id="1023" Number="396034" Description="Qt Framework"/>
+        </VersionInfos>
+    </AcfHeader>
+    <PositionMap>
+        <Element ComponentName="Connection" X="575" Y="75" Note=""/>
+        <Element ComponentName="Login" X="450" Y="200" Note=""/>
+        <Element ComponentName="Password" X="700" Y="200" Note=""/>
+        <Element ComponentName="Server" X="200" Y="200" Note=""/>
+        <Element ComponentName="Settings" X="325" Y="75" Note=""/>
+    </PositionMap>
+    <EmbeddedRegistries/>
+</Acf>

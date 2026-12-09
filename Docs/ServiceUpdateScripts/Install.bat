@@ -15,8 +15,10 @@ rem
 rem Exit code: 0 - the update is installed; otherwise the update fails, the agent starts the service again
 rem and reports the last lines of the output of the script.
 rem
-rem A file in use (e.g. a plugin of the service loaded by the agent) cannot be removed, but it can be renamed:
-rem it is renamed to "<name>.old" and the new file is copied next to it.
+rem The agent stops the processes using the files of the service before it runs the script. A file still in
+rem use (e.g. a plugin of the service loaded by the agent) cannot be removed, but it can be renamed: it is
+rem renamed to "<name>.old" and the new file is copied next to it. The agent fails the update if a file renamed
+rem so is used by another process than the agent itself: that process runs the old file.
 rem Hidden and system files of the archive are not copied (for /r does not list them).
 
 setlocal EnableExtensions DisableDelayedExpansion

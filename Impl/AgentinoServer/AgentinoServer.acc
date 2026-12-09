@@ -30,6 +30,9 @@
                             <Values>
                                 <Value>Server/AgentCollectionFileAutoPersistence</Value>
                                 <Value>Server/EnrollmentFileAutoPersistence</Value>
+                                <Value>Server/ServiceVersionCollectionFileAutoPersistence</Value>
+                                <Value>Server/ServiceVersionFoldersFileAutoPersistence</Value>
+                                <Value>Server/ServiceVersionUpdatesFileAutoPersistence</Value>
                                 <Value>Server</Value>
                                 <Value>Server/AgentCollection</Value>
                                 <Value>Server/DatabaseEngine</Value>
@@ -78,6 +81,12 @@
                     </AttributeInfo>
                     <AttributeInfo Id="VersionInfo" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="VersionInfo"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="VersionRepositoryProductId" Type="Id" ExportId="">
+                        <Data IsEnabled="true" Value="Dogma"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="VersionRepositoryServerPrefix" Type="Id" ExportId="">
+                        <Data IsEnabled="true" Value="api/v1/client"/>
                     </AttributeInfo>
                 </AttributeInfoMap>
             </Data>

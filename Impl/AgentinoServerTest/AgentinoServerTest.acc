@@ -36,6 +36,9 @@
                                 <Value>Server/WebSocketServerFramework</Value>
                                 <Value>Server/AgentChangeObserver</Value>
                                 <Value>Server/EnrollmentFileAutoPersistence</Value>
+                                <Value>Server/ServiceVersionCollectionFileAutoPersistence</Value>
+                                <Value>Server/ServiceVersionFoldersFileAutoPersistence</Value>
+                                <Value>Server/ServiceVersionUpdatesFileAutoPersistence</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -86,6 +89,12 @@
                     </AttributeInfo>
                     <AttributeInfo Id="VersionInfo" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="VersionInfo"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="VersionRepositoryProductId" Type="Id" ExportId="">
+                        <Data IsEnabled="true" Value="Dogma"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="VersionRepositoryServerPrefix" Type="Id" ExportId="">
+                        <Data IsEnabled="true" Value="api/v1/client"/>
                     </AttributeInfo>
                 </AttributeInfoMap>
             </Data>

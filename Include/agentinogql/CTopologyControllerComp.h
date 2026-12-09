@@ -17,6 +17,7 @@
 #include <agentinodata/CServiceCompositeInfoComp.h>
 #include <agentinodata/IServiceManager.h>
 #include <agentinodata/CTopologyView.h>
+#include <agentinogql/IServiceVersionInstallationTracker.h>
 #include <GeneratedFiles/agentinosdl/SDL/1.0/CPP/Topology_fwd.h>
 
 
@@ -35,6 +36,7 @@ public:
 		I_ASSIGN(m_topologyCollectionCompPtr, "TopologyCollection", "Topology collection", true, "TopologyCollection");
 		I_ASSIGN(m_serviceCompositeInfoCompPtr, "ServiceCompositeInfo", "Service composite info", true, "ServiceCompositeInfo");
 		I_ASSIGN(m_agentStatusCollectionCompPtr, "AgentStatusCollection", "Agent status collection used to mark services of offline agents", false, "AgentStatusCollection");
+		I_ASSIGN(m_installationTrackerCompPtr, "InstallationTracker", "Installations of the versions of the services: a service being updated has the status UPDATING", false, "InstallationTracker");
 	I_END_COMPONENT;
 	
 	// reimplemented (sdl::V1_0::agentino::CTopologyGqlHandlerCompBase)
@@ -144,6 +146,19 @@ private:
 	bool IsTopologyViewRemoved(const QByteArray& viewId) const;
 
 	/**
+		Get the shapes of the links of the view changed by the user. An empty view ID stands for the
+		default view, whose shapes are kept in a service element of the topology collection (it is not
+		a user-defined view and is not listed among them).
+	*/
+	agentinodata::CTopologyView::LinkShapes GetLinkShapes(const QByteArray& viewId) const;
+
+	/**
+		Set the shapes of the links of the default view (see GetLinkShapes). The shapes of a user-defined
+		view are stored with the view.
+	*/
+	bool SetDefaultViewLinkShapes(const agentinodata::CTopologyView::LinkShapes& linkShapes) const;
+
+	/**
 		Get the view the group belongs to. Empty for the default view (grouping by agents).
 	*/
 	QByteArray FindGroupViewId(const QByteArray& groupId) const;
@@ -171,6 +186,7 @@ protected:
 	I_REF(imtbase::IObjectCollection, m_topologyCollectionCompPtr);
 	I_REF(agentinodata::IServiceCompositeInfo, m_serviceCompositeInfoCompPtr);
 	I_REF(imtbase::IObjectCollection, m_agentStatusCollectionCompPtr);
+	I_REF(IServiceVersionInstallationTracker, m_installationTrackerCompPtr);
 };
 
 

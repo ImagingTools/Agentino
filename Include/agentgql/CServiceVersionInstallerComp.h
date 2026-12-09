@@ -2,6 +2,9 @@
 #pragma once
 
 
+// STL includes
+#include <functional>
+
 // Qt includes
 #include <QtCore/QDeadlineTimer>
 #include <QtCore/QFile>
@@ -47,29 +50,52 @@ namespace agentgql
 	   system) and downloads the archives into it over HTTP (GET with the header "clientid" of the agent:
 	   the server gives them to the approved agents only), one after another; an archive is written as
 	   "<name>.part" until it is complete;
-	2. stops the service and waits until its process has ended;
-	3. for every archive: unpacks it in the temporary folder ("archive-<n>"), finds the install script in
-	   it - Install.bat on Windows, Install.sh on the other systems, the one nearest to the root of the
-	   archive - and runs it with the folder of the executable of the service (the path of the service,
-	   IServiceInfo::GetServicePath) as its argument:
+	2. unpacks every archive in the temporary folder ("archive-<n>") and finds the install script in it -
+	   Install.bat on Windows, Install.sh on the other systems, the one nearest to the root of the archive.
+	   The service still runs: a broken archive or one without an install script fails the update before the
+	   service is stopped, and the service is stopped for the copying of the files only;
+	3. stops the service and waits until its process has ended. A process of the executable of the service the
+	   agent does not supervise (the service was started outside Agentino, or its start script left it) is taken
+	   over and stopped as well (IServiceController::AdoptExternalProcess): the files of the service are replaced
+	   when no process of them runs. Such a service counts as running: Agentino starts it after the update;
+	4. for every archive: runs its install script with the folder of the executable of the service (the path of
+	   the service, IServiceInfo::GetServicePath) as its argument:
 	       cmd.exe /d /s /c ""<folder of the script>\Install.bat" "<folder of the service>""
 	       /bin/sh "<folder of the script>/Install.sh" "<folder of the service>"
 	   The working folder of the script is the folder of the service. The script copies the content of
 	   the archive (the files next to it and below, except itself) into the folder of the service and
-	   removes its own folder; the exit code 0 means success. The output of the script goes to the log;
-	4. starts the service;
-	5. removes the temporary folder (what the scripts have left of it) and sets the version of the service
+	   removes its own folder; the exit code 0 means success. The output of the script goes to the log.
+	   Before the script runs, the processes using the files it replaces (the existing files of the folder of
+	   the service the archive has, and their "<file>.old" left by an earlier update) are stopped
+	   (IServiceController::StopFileUsers): a service of the agent is stopped as a service and started again
+	   after the update, another process is ended; the update fails if they have not ended within StopTimeout.
+	   The agent itself is not stopped: a file it uses (a plugin of the service it has loaded) is renamed to
+	   "<file>.old" by the script and replaced, the agent uses the new one after its restart (a warning in the
+	   log). After the script, a file renamed to "<file>.old" that another process still uses was not replaced:
+	   the update fails with the list of such files;
+	5. starts the service if it ran before the update (a service that did not run stays stopped, the stage "Start"
+	   is not reported), and the services stopped because they used the replaced files;
+	6. removes the temporary folder (what the scripts have left of it) and sets the version of the service
 	   (IServiceInfo::GetServiceVersion), so the server counts the installation of the version.
 	Examples of the scripts: Docs/ServiceUpdateScripts.
-	The result is reported to the log of the agent and to the server (ReportServiceVersionInstallation of
-	Updates.sdl, sent over the WebSocket client of the agent with the ID of the installation the server sent):
-	the page of the server shows the progress of the installation with it. A failed update (no script in
+	The stages of the update - "Download" (1), "Unpack" (2), "Stop" (3), "Copy" (4, the install scripts of the
+	archives), "Start" (5) - are reported to the server when they begin, each one once
+	(ReportServiceVersionInstallationStage of Updates.sdl); the stages from "Unpack" on begin when the server has
+	accepted their report, so the page of the server shows a stage while it runs. The result is reported to the log of the agent and
+	to the server (ReportServiceVersionInstallation); both are sent over the WebSocket client of the agent with
+	the ID of the installation the server sent, one after another: the installation tab of the server shows the
+	progress of the installation with them. A failed update (no script in
 	an archive, the script failed or did not end within InstallScriptTimeout) removes the temporary folder
-	and starts the service again if it was running; the files the script has copied so far stay.
+	and starts the service again if it was stopped by the update; the files the script has copied so far stay.
 
 	A URL without a host (path only) is resolved against the HTTP address of the server the agent is
 	connected to (ServerConnection); a URL whose host is a loopback or unspecified address (the server
 	knows itself as "localhost", for example) gets the host of that address as well.
+
+	The redirects of a download are followed by the installer itself (at most s_maxDownloadRedirects of
+	them, never from HTTPS to HTTP): the server redirects the download of an archive of a version of the
+	version repository to a download link of the repository, and the header "clientid" is sent only to the
+	origin (scheme, host and port) of the URL the server sent, not to the repository.
 
 	The updates run on the thread of this component (the main thread), one after another; the downloads
 	and the install scripts are asynchronous.
@@ -135,15 +161,32 @@ private:
 		QString workFolder;
 		// The archives downloaded so far (in the temporary folder)
 		QStringList archivePaths;
+		// The install scripts of the archives unpacked so far (in the order of archivePaths)
+		QStringList scriptPaths;
 		// The archive being downloaded (index in archives)
 		int downloadIndex = 0;
-		// The archive being installed (index in archivePaths)
+		// The archive being installed (index in scriptPaths)
 		int installIndex = 0;
 		// The service was running before the update
 		bool wasRunning = false;
-		// Time in seconds to wait for the service to stop
+		// Time in seconds to wait for the service to stop (and for the processes using its files to end)
 		int stopTimeout = 60;
 		QDeadlineTimer stopDeadline;
+		// The install script of the archive being installed
+		QString scriptPath;
+		// The files of the service the install script replaces (they exist) and their "<file>.old" left by an
+		// earlier update: the processes using them are stopped before the script runs
+		QStringList replacedFiles;
+		QStringList releasedFiles;
+		QDeadlineTimer releaseDeadline;
+		bool isReleaseReported = false;
+		// The "<file>.old" of the replaced files that could not be removed before the script
+		QSet<QString> oldFilesBefore;
+		// The files of the service the agent itself uses (the plugins of the service it has loaded): it cannot
+		// be stopped, the scripts rename such a file to "<file>.old"
+		QStringList agentFilePaths;
+		// The other services of the agent stopped because they use the replaced files: they run again after the update
+		QList<QByteArray> stoppedServiceIds;
 	};
 
 	/**
@@ -152,9 +195,26 @@ private:
 	void StartNextUpdate();
 
 	/**
-		Download the next archive of the current update; when all of them are downloaded, stop the service.
+		Download the next archive of the current update; when all of them are downloaded, unpack them.
 	*/
 	void DownloadNextArchive();
+
+	/**
+		Send the GET of the archive being downloaded to \c url: the URL of the archive or the target of a redirect.
+	*/
+	void RequestArchive(const QUrl& url);
+
+	/**
+		Follow the redirect of the finished download \c replyPtr if it is one.
+		\return	\c true if the download goes on with the target of the redirect or failed with \c errorMessage set,
+				\c false if the response is no redirect.
+	*/
+	bool FollowDownloadRedirect(QNetworkReply* replyPtr, int statusCode, QString& errorMessage);
+
+	/**
+		Check whether the URLs have the same scheme, host and port.
+	*/
+	static bool IsSameOrigin(const QUrl& url1, const QUrl& url2);
 
 	/**
 		Write the received data of the download into the file.
@@ -167,9 +227,33 @@ private:
 	void OnDownloadFinished();
 
 	/**
-		Stop the service, then wait for it to stop.
+		Unpack the downloaded archives (UnpackNextArchive) when the server knows the stage "Unpack".
+	*/
+	void UnpackArchives();
+
+	/**
+		Unpack the next downloaded archive in the temporary folder and find its install script; when all archives
+		are unpacked, stop the service. The service still runs: a failure does not restart it.
+	*/
+	void UnpackNextArchive();
+
+	/**
+		Report the stage "Stop", then stop the service (StopServiceProcess) when the server knows it.
 	*/
 	void StopService();
+
+	/**
+		Stop the service, then wait for it to stop.
+	*/
+	void StopServiceProcess();
+
+	/**
+		Take over a process of the service started outside the agent (IServiceController::AdoptExternalProcess), so
+		it is stopped for the update; the update fails if the process cannot be taken over.
+		\param isAdopted	Set to \c true if a process was taken over: the service runs then.
+		\return	\c false if the update has failed.
+	*/
+	bool TakeOverExternalProcess(bool& isAdopted);
 
 	/**
 		Wait for the service to stop, then install the archives.
@@ -177,8 +261,8 @@ private:
 	void CheckServiceStopped();
 
 	/**
-		Unpack the next archive in the temporary folder and run its install script; when all archives are
-		installed, start the service (CompleteInstallation).
+		Install the next unpacked archive: stop the processes using the files it replaces and run its install
+		script; when all archives are installed, start the service (CompleteInstallation).
 	*/
 	void InstallNextArchive();
 
@@ -193,9 +277,15 @@ private:
 	void OnInstallScriptFinished(int exitCode, QProcess::ExitStatus exitStatus);
 
 	/**
-		Start the service, remove the temporary folder and set the version of the service.
+		Report the stage "Start", then start the service (StartUpdatedService) when the server knows it; a service that
+		did not run before the update is not started (StartUpdatedService at once, without the stage).
 	*/
 	void CompleteInstallation();
+
+	/**
+		Start the service if it ran before the update, remove the temporary folder and set the version of the service.
+	*/
+	void StartUpdatedService();
 
 	/**
 		End the current update with an error: the downloaded files are removed, the service is started
@@ -209,9 +299,55 @@ private:
 	void FinishUpdate();
 
 	/**
+		A report of an update to the server.
+	*/
+	struct Report
+	{
+		QByteArray installationId;
+		QByteArray serviceId;
+		QString serviceName;
+		// The result (ReportServiceVersionInstallation), otherwise a stage (ReportServiceVersionInstallationStage)
+		bool isResult = false;
+		QString stage;
+		bool succeeded = false;
+		QString message;
+	};
+
+	/**
+		Report the stage the current update begins to the server (ReportServiceVersionInstallationStage):
+		"Download", "Unpack", "Stop", "Copy" or "Start".
+	*/
+	void ReportStage(const QString& stage);
+
+	/**
 		Report the result of the current update to the server (ReportServiceVersionInstallation).
 	*/
 	void ReportResult(bool succeeded, const QString& message);
+
+	/**
+		Whether the current update is reported to the server: the server has sent the ID of its installation.
+	*/
+	bool IsReported();
+
+	/**
+		Queue the report: the reports are sent one after another, in their order.
+	*/
+	void EnqueueReport(const Report& report);
+
+	/**
+		Call the function when the reports queued so far have been sent (at once if there are none).
+	*/
+	void RunAfterReports(const std::function<void()>& function);
+
+	/**
+		Send the next queued report; when there are none, call the functions waiting for them.
+	*/
+	void SendNextReport();
+
+	/**
+		Send the report and wait for the answer of the server (in a local event loop of the GQL client).
+	*/
+	void SendReport(const Report& report);
 
 	/**
 		Get the URL of an archive sent by the server (see the class description) and the name of its file.
@@ -227,6 +363,36 @@ private:
 		Start the install script with the folder of the service as its argument (see the class description).
 	*/
 	bool StartInstallScript(const QString& scriptPath, QString& errorMessage);
+
+	/**
+		The files of the folder of the service the content of \c sourceFolder (the unpacked archive, without the
+		install scripts) replaces: the existing ones.
+	*/
+	QStringList GetReplacedFiles(const QString& sourceFolder) const;
+
+	/**
+		Stop the processes using the replaced files (IServiceController::StopFileUsers), again and again until no
+		one is left, then run the install script; the update fails if they do not end within the stop timeout.
+	*/
+	void ReleaseReplacedFiles();
+
+	/**
+		Run the install script of the archive being installed.
+	*/
+	void RunInstallScript();
+
+	/**
+		Check that the install script has replaced the files: a file in use is renamed to "<file>.old" by it, the
+		process using it runs the old one.
+		\param notReplacedFiles	Set to the files still in use by another process than the agent (relative paths).
+		\param agentFiles		Set to the files the agent itself uses: it uses the new ones after its restart.
+	*/
+	void CheckReplacedFiles(QStringList& notReplacedFiles, QStringList& agentFiles);
+
+	/**
+		Start the other services of the agent stopped because they used the replaced files.
+	*/
+	void StartStoppedServices();
 
 	/**
 		Stop the running install script.
@@ -292,12 +458,20 @@ private:
 	QPointer<QNetworkReply> m_downloadReplyPtr;
 	QFile m_downloadFile;
 	QString m_downloadError;
+	// The redirects followed by the download of the current archive
+	int m_downloadRedirectCount = 0;
 
 	// The running install script (on the thread of the component)
 	QPointer<QProcess> m_scriptProcessPtr;
 	QString m_scriptPath;
 	QByteArray m_scriptOutput;
 	QTimer* m_scriptTimerPtr = nullptr;
+
+	// The reports waiting to be sent to the server, the one being sent, and the steps of the update waiting
+	// for them (on the thread of the component)
+	QList<Report> m_reports;
+	bool m_isReporting = false;
+	QList<std::function<void()>> m_afterReportsFunctions;
 
 	// The services being updated or waiting for it (StartServiceVersionUpdate is called on the GQL worker threads)
 	mutable QMutex m_servicesMutex;

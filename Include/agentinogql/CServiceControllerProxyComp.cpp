@@ -627,6 +627,10 @@ sdl::V1_0::agentino::CServiceData CServiceControllerProxyComp::OnGetService(
 
 		response.id = serviceId;
 
+		if (IsServiceUpdating(serviceId)){
+			response.status = QStringLiteral("updating");
+		}
+
 		return response;
 	}
 
@@ -634,6 +638,11 @@ sdl::V1_0::agentino::CServiceData CServiceControllerProxyComp::OnGetService(
 	// mirror here. The candidate pick-list is no longer packed into GetService — the editor
 	// asks for it lazily via AvailableConnections. Each output connection already carries its
 	// stored dependantConnectionId + cached connectionParam from the agent's descriptor.
+	// While a version is installed the editor shows the service as updating (no Start/Stop).
+	if (IsServiceUpdating(serviceId)){
+		response.status = QStringLiteral("updating");
+	}
+
 	return response;
 }
 
@@ -666,6 +675,11 @@ sdl::V1_0::imtbase::CUpdatedNotificationPayload CServiceControllerProxyComp::OnU
 	sdl::V1_0::agentino::CServiceData serviceData;
 	if (arguments.input->item){
 		serviceData = *arguments.input->item;
+	}
+
+	// The installer of a version replaces the files of the service: it is not changed (renamed) meanwhile.
+	if (!CheckServicesNotUpdating(agentId, QByteArrayList() << serviceId, errorMessage)){
+		return sdl::V1_0::imtbase::CUpdatedNotificationPayload();
 	}
 
 	sdl::V1_0::imtbase::CUpdatedNotificationPayload retVal =
@@ -804,6 +818,12 @@ sdl::V1_0::agentino::CServiceStatusResponse CServiceControllerProxyComp::OnStart
 		return sdl::V1_0::agentino::CServiceStatusResponse();
 	}
 
+	// The installer of a version starts the service itself when the update is finished.
+	const QByteArray serviceId = arguments.input->serviceId.has_value() ? *arguments.input->serviceId : QByteArray();
+	if (!CheckServicesNotUpdating(gqlRequest.GetHeader("clientid"), QByteArrayList() << serviceId, errorMessage)){
+		return sdl::V1_0::agentino::CServiceStatusResponse();
+	}
+
 	// Start is executed strictly on the owning Agent (single source of truth). The server does
 	// NOT write service status here — the Agent's supervisor emits the real status transitions
 	// (Starting -> Running / Failed), which arrive via OnAgentServiceStatusChanged and are the
@@ -839,6 +859,12 @@ sdl::V1_0::agentino::CServiceStatusResponse CServiceControllerProxyComp::OnStopS
 {
 	sdl::V1_0::agentino::StopServiceRequestArguments arguments = stopServiceRequest.GetRequestedArguments();
 	if (!arguments.input.has_value()){
+		return sdl::V1_0::agentino::CServiceStatusResponse();
+	}
+
+	// The installer of a version stops and starts the service itself.
+	const QByteArray serviceId = arguments.input->serviceId.has_value() ? *arguments.input->serviceId : QByteArray();
+	if (!CheckServicesNotUpdating(gqlRequest.GetHeader("clientid"), QByteArrayList() << serviceId, errorMessage)){
 		return sdl::V1_0::agentino::CServiceStatusResponse();
 	}
 
@@ -949,6 +975,11 @@ sdl::V1_0::imtbase::CRemovedNotificationPayload CServiceControllerProxyComp::OnS
 
 	QByteArray agentId = gqlRequest.GetHeader("clientid");
 
+	// The installer of a version works with the files of the service: it is not deleted meanwhile.
+	if (!CheckServicesNotUpdating(agentId, serviceIds, errorMessage)){
+		return sdl::V1_0::imtbase::CRemovedNotificationPayload();
+	}
+
 	sdl::V1_0::imtbase::CRemovedNotificationPayload retVal = SendModelRequest<sdl::V1_0::imtbase::CRemovedNotificationPayload>(gqlRequest, errorMessage);
 	if (!errorMessage.isEmpty()){
 		// Do not purge the mirror when the agent is offline — the agent still owns the
@@ -1019,6 +1050,11 @@ sdl::V1_0::imtbase::CRemoveElementsPayload CServiceControllerProxyComp::OnRemove
 		return response;
 	}
 
+	// The installer of a version works with the files of the service: it is not deleted meanwhile.
+	if (!CheckServicesNotUpdating(agentId, serviceIds, errorMessage)){
+		return response;
+	}
+
 	// Forward to the owning Agent (source of truth). Never delete only from the server
 	// mirror while the agent is offline — after reconnect the agent would re-sync the
 	// service and it would reappear on Topology.
@@ -1071,6 +1107,11 @@ sdl::V1_0::agentino::CServiceStatusResponse CServiceControllerProxyComp::OnGetSe
 	if (!errorMessage.isEmpty()){
 		SendErrorMessage(0, errorMessage, "CServiceStatusControllerProxyComp");
 		return sdl::V1_0::agentino::CServiceStatusResponse();
+	}
+
+	// The agent reports the process state the installer of a version has put the service in.
+	if (arguments.input->id.has_value() && IsServiceUpdating(*arguments.input->id)){
+		retVal.status = sdl::V1_0::agentino::ServiceStatus::UPDATING;
 	}
 
 	return retVal;
@@ -1600,6 +1641,41 @@ bool CServiceControllerProxyComp::SetServiceStatus(const QByteArray& serviceId, 
 }
 
 
+bool CServiceControllerProxyComp::IsServiceUpdating(const QByteArray& serviceId) const
+{
+	return m_installationTrackerCompPtr.IsValid() && m_installationTrackerCompPtr->IsServiceUpdating(QByteArray(), serviceId);
+}
+
+
+bool CServiceControllerProxyComp::CheckServicesNotUpdating(
+			const QByteArray& agentId,
+			const QByteArrayList& serviceIds,
+			QString& errorMessage) const
+{
+	for (const QByteArray& serviceId : serviceIds){
+		if (!IsServiceUpdating(serviceId)){
+			continue;
+		}
+
+		QString serviceName = QString::fromUtf8(serviceId);
+		if (m_serviceManagerCompPtr.IsValid() && !agentId.isEmpty()){
+			istd::TDelPtr<agentinodata::CServiceInfo> serviceInfoPtr;
+			serviceInfoPtr.SetCastedOrRemove(m_serviceManagerCompPtr->GetService(agentId, serviceId));
+			if (serviceInfoPtr.IsValid() && !serviceInfoPtr->GetServiceName().isEmpty()){
+				serviceName = serviceInfoPtr->GetServiceName();
+			}
+		}
+
+		errorMessage = QStringLiteral(
+					"The service '%1' is being updated. Wait until the update is finished and try again.").arg(serviceName);
+
+		return false;
+	}
+
+	return true;
+}
+
+
 QString CServiceControllerProxyComp::DescribeProxyError(const QByteArray& serviceId, const QString& errorMessage) const
 {
 	if (errorMessage.isEmpty() || serviceId.isEmpty() || !m_serviceStatusCollectionCompPtr.IsValid()){
@@ -2039,7 +2115,6 @@ void CServiceControllerProxyComp::AppendServiceDataFields(imtgql::CGqlRequest& g
 	inputConnectionFields.InsertField("connectionName");
 	inputConnectionFields.InsertField("description");
 	inputConnectionFields.InsertField("serviceTypeId");
-	inputConnectionFields.InsertField("acceptsServerTokens");
 	inputConnectionFields.InsertField("connectionParam", connectionParamFields);
 
 	imtgql::CGqlFieldObject outputConnectionFields;

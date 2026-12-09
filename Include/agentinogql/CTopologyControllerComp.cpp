@@ -36,6 +36,11 @@ static const QByteArray s_topologyViewTypeId = QByteArrayLiteral("TopologyView")
 // Element description marking a removed view. A removed view is kept with its groups, so that the removal
 // can be undone; the mark is stored with the element and does not change the serialized view data.
 static const QString s_removedTopologyViewDescription = QStringLiteral("#removed");
+// ID of the element of the topology collection keeping the shapes of the links of the default view (a view
+// element as well, but not a user-defined view: it is not listed among the views).
+static const QByteArray s_defaultViewLinkShapesId = QByteArrayLiteral("#DefaultViewLinkShapes");
+// Sides of a node a link leaves or enters (see LinkShape in Topology.sdl).
+static const QByteArrayList s_linkShapeSides = {"left", "right", "top", "bottom"};
 
 
 // Layout (x/y) is a view concern stored only in TopologyCollection on the server/GUI
@@ -186,6 +191,12 @@ sdl::V1_0::agentino::CTopology CTopologyControllerComp::OnGetTopology(
 						service.status = sdl::V1_0::agentino::ServiceStatus::UNDEFINED;
 						service.icon1 = "Icons/Alert";
 					}
+					else if (m_installationTrackerCompPtr.IsValid() && m_installationTrackerCompPtr->IsServiceUpdating(QByteArray(), serviceElementId)){
+						// A version is being installed: the installer stops and starts the service itself, the
+						// client does not allow to start, stop, rename or delete it meanwhile.
+						service.status = sdl::V1_0::agentino::ServiceStatus::UPDATING;
+						service.icon1 = "Icons/AutoUpdate";
+					}
 					else if (serviceStatus == agentinodata::IServiceStatusInfo::SS_RUNNING){
 						service.status = sdl::V1_0::agentino::ServiceStatus::RUNNING;
 						service.icon1 = "Icons/Running";
@@ -288,6 +299,23 @@ sdl::V1_0::agentino::CTopology CTopologyControllerComp::OnGetTopology(
 	response.availableServiceNodes.Emplace();
 	response.availableServiceNodes->FromList(availableServiceNodes);
 
+	QList<sdl::V1_0::agentino::CLinkShape> linkShapes;
+	const agentinodata::CTopologyView::LinkShapes storedLinkShapes = isAgentsView ? GetLinkShapes(viewId) : view.GetLinkShapes();
+	for (const agentinodata::CTopologyView::LinkShape& storedLinkShape : storedLinkShapes){
+		sdl::V1_0::agentino::CLinkShape linkShape;
+		linkShape.fromId = storedLinkShape.fromId;
+		linkShape.toId = storedLinkShape.toId;
+		linkShape.startSide = QString::fromUtf8(storedLinkShape.startSide);
+		linkShape.endSide = QString::fromUtf8(storedLinkShape.endSide);
+		linkShape.coordinates.Emplace();
+		linkShape.coordinates->FromList(storedLinkShape.coordinates);
+
+		linkShapes << linkShape;
+	}
+
+	response.linkShapes.Emplace();
+	response.linkShapes->FromList(linkShapes);
+
 	return response;
 }
 
@@ -331,6 +359,42 @@ sdl::V1_0::agentino::CSaveTopologyResponse CTopologyControllerComp::OnSaveTopolo
 		errorMessage = QString("Unable to save topology. Error: View '%1' does not exist").arg(QString::fromUtf8(viewId));
 		SendErrorMessage(0, errorMessage, "CTopologyControllerComp");
 		return response;
+	}
+
+	// Shapes of the links changed by the user (optional): checked before anything is changed.
+	const bool hasLinkShapes = arguments.input->linkShapes.has_value();
+	agentinodata::CTopologyView::LinkShapes linkShapes;
+	if (hasLinkShapes){
+		istd::TNullableValue<imtsdl::TElementList<sdl::V1_0::agentino::CLinkShapeInput>> linkShapeList = *arguments.input->linkShapes;
+		for (const istd::TNullableValue<sdl::V1_0::agentino::CLinkShapeInput>& linkShapeInput : *linkShapeList.GetPtr()){
+			if (!linkShapeInput.has_value()
+						|| !linkShapeInput->fromId.has_value() || linkShapeInput->fromId->isEmpty()
+						|| !linkShapeInput->toId.has_value() || linkShapeInput->toId->isEmpty()
+						|| !linkShapeInput->startSide.has_value() || !s_linkShapeSides.contains(linkShapeInput->startSide->toUtf8())
+						|| !linkShapeInput->endSide.has_value() || !s_linkShapeSides.contains(linkShapeInput->endSide->toUtf8())){
+				errorMessage = QString("Unable to save topology. Error: Link shape is missing required fields (fromId, toId, startSide, endSide)");
+				SendErrorMessage(0, errorMessage, "CTopologyControllerComp");
+				return response;
+			}
+
+			agentinodata::CTopologyView::LinkShape linkShape;
+			linkShape.fromId = *linkShapeInput->fromId;
+			linkShape.toId = *linkShapeInput->toId;
+			linkShape.startSide = linkShapeInput->startSide->toUtf8();
+			linkShape.endSide = linkShapeInput->endSide->toUtf8();
+			if (linkShapeInput->coordinates.has_value()){
+				linkShape.coordinates = (*linkShapeInput->coordinates).ToList();
+			}
+			for (double coordinate : linkShape.coordinates){
+				if (!qIsFinite(coordinate)){
+					errorMessage = QString("Unable to save topology. Error: Invalid coordinate of a link shape");
+					SendErrorMessage(0, errorMessage, "CTopologyControllerComp");
+					return response;
+				}
+			}
+
+			linkShapes << linkShape;
+		}
 	}
 
 	// The client edits the view locally and saves its whole state at once: the groups (and the services
@@ -407,6 +471,17 @@ sdl::V1_0::agentino::CSaveTopologyResponse CTopologyControllerComp::OnSaveTopolo
 		if (!SetServiceCoordinate(id, point)){
 			errorMessage = QString("Unable to save topology. Error: Failed to store coordinates for '%1'")
 						.arg(QString::fromUtf8(id));
+			SendErrorMessage(0, errorMessage, "CTopologyControllerComp");
+			return response;
+		}
+	}
+
+	if (hasLinkShapes){
+		if (!viewId.isEmpty()){
+			view.SetLinkShapes(linkShapes);
+		}
+		else if (!SetDefaultViewLinkShapes(linkShapes)){
+			errorMessage = QString("Unable to save topology. Error: Failed to store the shapes of the links");
 			SendErrorMessage(0, errorMessage, "CTopologyControllerComp");
 			return response;
 		}
@@ -1397,7 +1472,7 @@ QByteArrayList CTopologyControllerComp::GetTopologyViewIds(bool includeRemoved) 
 
 	const imtbase::ICollectionInfo::Ids elementIds = m_topologyCollectionCompPtr->GetElementIds();
 	for (const imtbase::ICollectionInfo::Id& elementId : elementIds){
-		if (m_topologyCollectionCompPtr->GetObjectTypeId(elementId) == s_topologyViewTypeId){
+		if ((m_topologyCollectionCompPtr->GetObjectTypeId(elementId) == s_topologyViewTypeId) && (elementId != s_defaultViewLinkShapesId)){
 			if (includeRemoved || !IsTopologyViewRemoved(elementId)){
 				retVal.append(elementId);
 			}
@@ -1410,7 +1485,7 @@ QByteArrayList CTopologyControllerComp::GetTopologyViewIds(bool includeRemoved) 
 
 bool CTopologyControllerComp::GetTopologyView(const QByteArray& viewId, agentinodata::CTopologyView& view, bool includeRemoved) const
 {
-	if (!m_topologyCollectionCompPtr.IsValid() || viewId.isEmpty()){
+	if (!m_topologyCollectionCompPtr.IsValid() || viewId.isEmpty() || (viewId == s_defaultViewLinkShapesId)){
 		return false;
 	}
 
@@ -1436,6 +1511,63 @@ bool CTopologyControllerComp::GetTopologyView(const QByteArray& viewId, agentino
 bool CTopologyControllerComp::IsTopologyViewRemoved(const QByteArray& viewId) const
 {
 	return m_topologyCollectionCompPtr->GetElementInfo(viewId, imtbase::ICollectionInfo::EIT_DESCRIPTION).toString() == s_removedTopologyViewDescription;
+}
+
+
+agentinodata::CTopologyView::LinkShapes CTopologyControllerComp::GetLinkShapes(const QByteArray& viewId) const
+{
+	if (!m_topologyCollectionCompPtr.IsValid()){
+		return agentinodata::CTopologyView::LinkShapes();
+	}
+
+	if (!viewId.isEmpty()){
+		agentinodata::CTopologyView view;
+		return GetTopologyView(viewId, view) ? view.GetLinkShapes() : agentinodata::CTopologyView::LinkShapes();
+	}
+
+	if (m_topologyCollectionCompPtr->GetObjectTypeId(s_defaultViewLinkShapesId) != s_topologyViewTypeId){
+		return agentinodata::CTopologyView::LinkShapes();
+	}
+
+	imtbase::IObjectCollection::DataPtr dataPtr;
+	if (m_topologyCollectionCompPtr->GetObjectData(s_defaultViewLinkShapesId, dataPtr)){
+		const agentinodata::CTopologyView* viewPtr = dynamic_cast<const agentinodata::CTopologyView*>(dataPtr.GetPtr());
+		if (viewPtr != nullptr){
+			return viewPtr->GetLinkShapes();
+		}
+	}
+
+	return agentinodata::CTopologyView::LinkShapes();
+}
+
+
+bool CTopologyControllerComp::SetDefaultViewLinkShapes(const agentinodata::CTopologyView::LinkShapes& linkShapes) const
+{
+	if (!m_topologyCollectionCompPtr.IsValid()){
+		Q_ASSERT_X(false, "Attribute 'TopologyCollection' was not set", "CTopologyControllerComp");
+		return false;
+	}
+
+	agentinodata::CTopologyView view;
+	view.SetLinkShapes(linkShapes);
+
+	// Upsert: InsertNewObject fails (or renames) when the ID already exists.
+	if (m_topologyCollectionCompPtr->GetElementIds().contains(s_defaultViewLinkShapesId)){
+		if (m_topologyCollectionCompPtr->GetObjectTypeId(s_defaultViewLinkShapesId) != s_topologyViewTypeId){
+			return false;
+		}
+
+		return m_topologyCollectionCompPtr->SetObjectData(s_defaultViewLinkShapesId, view);
+	}
+
+	if (linkShapes.isEmpty()){
+		return true;
+	}
+
+	const QByteArray elementId = m_topologyCollectionCompPtr->InsertNewObject(
+				s_topologyViewTypeId, "", "", &view, s_defaultViewLinkShapesId);
+
+	return elementId == s_defaultViewLinkShapesId;
 }
 
 

@@ -58,6 +58,19 @@ static const int s_maxScriptOutputSize = 256 * 1024;
 // Lines of the output of an install script shown in the error of a failed update.
 static const int s_scriptErrorLineCount = 20;
 
+// Suffix the install scripts give a file of the service in use (Docs/ServiceUpdateScripts/Install.bat).
+static const QString s_oldFileSuffix = QStringLiteral(".old");
+
+// Redirects a download of an archive may follow (the server redirects the archives of the version repository).
+static const int s_maxDownloadRedirects = 5;
+
+// Stages of an update reported to the server (ServiceVersionInstallation.stage of Updates.sdl), in this order.
+static const QString s_stageDownload = QStringLiteral("Download");
+static const QString s_stageUnpack = QStringLiteral("Unpack");
+static const QString s_stageStop = QStringLiteral("Stop");
+static const QString s_stageCopy = QStringLiteral("Copy");
+static const QString s_stageStart = QStringLiteral("Start");
+
 
 // reimplemented (IServiceVersionInstaller)
 
@@ -128,10 +141,6 @@ bool CServiceVersionInstallerComp::StartServiceVersionUpdate(
 		if (!ResolveArchiveUrl(urlText, archive.url, archive.fileName, errorMessage)){
 			return false;
 		}
-
-		// TEST: подмена URL архива
-		// archive.url = QUrl(QStringLiteral("http://217.160.251.80:7380/Dogma/share/dsl1_VouOJnDB5XAW_miDGbKRUfohrryg8DLUbXHVdHrp-Mk"));
-		// archive.fileName = QStringLiteral("test.zip");
 
 		// Two archives of the same name would be downloaded into the same file.
 		const QString fileNameKey = archive.fileName.toLower();
@@ -229,6 +238,8 @@ void CServiceVersionInstallerComp::StartNextUpdate()
 	workDir.setAutoRemove(false);
 	m_currentUpdate.workFolder = QDir::cleanPath(workDir.path());
 
+	ReportStage(s_stageDownload);
+
 	QTimer::singleShot(0, this, [this](){ DownloadNextArchive(); });
 }
 
@@ -237,7 +248,7 @@ void CServiceVersionInstallerComp::DownloadNextArchive()
 {
 	// 1. Download the archives into the temporary folder, one after another.
 	if (m_currentUpdate.downloadIndex >= m_currentUpdate.archives.count()){
-		StopService();
+		UnpackArchives();
 
 		return;
 	}
@@ -260,10 +271,24 @@ void CServiceVersionInstallerComp::DownloadNextArchive()
 		m_networkManagerPtr = new QNetworkAccessManager(this);
 	}
 
-	QNetworkRequest request(archive.url);
+	m_downloadRedirectCount = 0;
+
+	RequestArchive(archive.url);
+}
+
+
+void CServiceVersionInstallerComp::RequestArchive(const QUrl& url)
+{
+	const Archive& archive = m_currentUpdate.archives[m_currentUpdate.downloadIndex];
+
+	QNetworkRequest request(url);
+
+	// The redirects are followed by OnDownloadFinished: the header of the agent must not go to another server.
+	request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
 
 	// The server gives the archives of the versions to the approved agents: the request names the agent.
-	if (m_clientIdCompPtr.IsValid()){
+	// A redirect to another server (the version repository) gets no ID of the agent.
+	if (m_clientIdCompPtr.IsValid() && IsSameOrigin(url, archive.url)){
 		const QByteArray clientId = m_clientIdCompPtr->GetText().toUtf8();
 		if (!clientId.isEmpty()){
 			request.setRawHeader(QByteArrayLiteral("clientid"), clientId);
@@ -286,7 +311,8 @@ void CServiceVersionInstallerComp::DownloadNextArchive()
 	// The certificate of the server is not checked, as for the WebSocket connection of the agent (CWebSocketClientComp).
 	connect(replyPtr, &QNetworkReply::sslErrors, this, [this, replyPtr](const QList<QSslError>& sslErrors){
 		for (const QSslError& sslError : sslErrors){
-			SendWarningMessage(0, QStringLiteral("SSL error of the download '%1': %2").arg(replyPtr->url().toDisplayString(), sslError.errorString()), "CServiceVersionInstallerComp");
+			// The query of a download link of the repository is its ticket: it is not logged.
+			SendWarningMessage(0, QStringLiteral("SSL error of the download '%1': %2").arg(replyPtr->url().toDisplayString(QUrl::RemoveQuery), sslError.errorString()), "CServiceVersionInstallerComp");
 		}
 
 		replyPtr->ignoreSslErrors(sslErrors);
@@ -330,6 +356,16 @@ void CServiceVersionInstallerComp::OnDownloadFinished()
 	replyPtr->deleteLater();
 
 	const int statusCode = replyPtr->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+
+	// The download goes on with the target of a redirect: the file is still empty, the body of the redirect is not written.
+	QString redirectError;
+	if (m_downloadError.isEmpty() && FollowDownloadRedirect(replyPtr, statusCode, redirectError)){
+		if (redirectError.isEmpty()){
+			return;
+		}
+
+		m_downloadError = redirectError;
+	}
 
 	// The rest of the data not read by OnDownloadDataReceived.
 	if (m_downloadError.isEmpty() && replyPtr->error() == QNetworkReply::NoError && statusCode == 200 && replyPtr->bytesAvailable() > 0){
@@ -400,10 +436,102 @@ void CServiceVersionInstallerComp::OnDownloadFinished()
 }
 
 
+bool CServiceVersionInstallerComp::FollowDownloadRedirect(QNetworkReply* replyPtr, int statusCode, QString& errorMessage)
+{
+	if (statusCode != 301 && statusCode != 302 && statusCode != 303 && statusCode != 307 && statusCode != 308){
+		return false;
+	}
+
+	const QUrl target = replyPtr->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+	if (!target.isValid() || target.isEmpty()){
+		errorMessage = QStringLiteral("the server answered %1 without the target of the redirect").arg(statusCode);
+
+		return true;
+	}
+
+	// A relative target is resolved against the URL of the response.
+	const QUrl url = replyPtr->url().resolved(target);
+
+	const QString scheme = url.scheme().toLower();
+	if (scheme != QStringLiteral("http") && scheme != QStringLiteral("https")){
+		errorMessage = QStringLiteral("the download is redirected to the unsupported scheme '%1'").arg(url.scheme());
+
+		return true;
+	}
+
+	if (replyPtr->url().scheme().toLower() == QStringLiteral("https") && scheme != QStringLiteral("https")){
+		errorMessage = QStringLiteral("the download is redirected from HTTPS to HTTP");
+
+		return true;
+	}
+
+	if (m_downloadRedirectCount >= s_maxDownloadRedirects){
+		errorMessage = QStringLiteral("more than %1 redirects").arg(s_maxDownloadRedirects);
+
+		return true;
+	}
+
+	m_downloadRedirectCount++;
+
+	// The query of a download link of the repository is its ticket: it is not logged.
+	SendInfoMessage(
+				0,
+				QStringLiteral("The download of the archive '%1' is redirected to '%2'")
+							.arg(m_currentUpdate.archives[m_currentUpdate.downloadIndex].url.toDisplayString(), url.toDisplayString(QUrl::RemoveQuery)),
+				"CServiceVersionInstallerComp");
+
+	RequestArchive(url);
+
+	return true;
+}
+
+
+bool CServiceVersionInstallerComp::IsSameOrigin(const QUrl& url1, const QUrl& url2)
+{
+	const QString scheme1 = url1.scheme().toLower();
+	const QString scheme2 = url2.scheme().toLower();
+	if (scheme1 != scheme2){
+		return false;
+	}
+
+	if (url1.host().compare(url2.host(), Qt::CaseInsensitive) != 0){
+		return false;
+	}
+
+	const int defaultPort = (scheme1 == QStringLiteral("https")) ? 443 : 80;
+
+	return url1.port(defaultPort) == url2.port(defaultPort);
+}
+
+
 void CServiceVersionInstallerComp::StopService()
 {
-	// 2. Stop the service.
+	// 3. Stop the service: the archives are ready to be installed, the service is stopped for the copying only.
+	// The service is stopped when the server knows the stage, so its page shows the stage while the service stops.
+	ReportStage(s_stageStop);
+
+	RunAfterReports([this](){ StopServiceProcess(); });
+}
+
+
+void CServiceVersionInstallerComp::StopServiceProcess()
+{
+	if (!m_isUpdateRunning){
+		return;
+	}
+
 	const QByteArray& serviceId = m_currentUpdate.serviceId;
+
+	// A service started outside the agent is not known to its supervisor: it is taken over to be stopped, otherwise
+	// the install scripts would replace the files of the running process (and rename the files in use to *.old).
+	m_currentUpdate.wasRunning = false;
+	if (IsServiceStopped(serviceId)){
+		bool isAdopted = false;
+		if (!TakeOverExternalProcess(isAdopted)){
+			return;
+		}
+	}
+
 	m_currentUpdate.wasRunning = !IsServiceStopped(serviceId);
 	if (m_currentUpdate.wasRunning){
 		if (!m_serviceControllerCompPtr->StopService(serviceId) && !IsServiceStopped(serviceId)){
@@ -422,12 +550,35 @@ void CServiceVersionInstallerComp::StopService()
 
 void CServiceVersionInstallerComp::CheckServiceStopped()
 {
-	if (IsServiceStopped(m_currentUpdate.serviceId)){
-		m_currentUpdate.installIndex = 0;
+	const QByteArray& serviceId = m_currentUpdate.serviceId;
 
-		InstallNextArchive();
+	if (IsServiceStopped(serviceId)){
+		// One more process of the executable of the service (started outside the agent, or left by its start script)
+		// is stopped as well: the files are replaced when no process of them runs.
+		bool isAdopted = false;
+		if (!TakeOverExternalProcess(isAdopted)){
+			return;
+		}
 
-		return;
+		if (!isAdopted){
+			// 4. The install scripts copy the content of the archives into the folder of the service. They run when
+			// the server knows the stage.
+			ReportStage(s_stageCopy);
+
+			m_currentUpdate.installIndex = 0;
+
+			RunAfterReports([this](){ InstallNextArchive(); });
+
+			return;
+		}
+
+		m_currentUpdate.wasRunning = true;
+
+		if (!m_serviceControllerCompPtr->StopService(serviceId) && !IsServiceStopped(serviceId)){
+			FailUpdate(QStringLiteral("Unable to stop the service"), true);
+
+			return;
+		}
 	}
 
 	if (m_currentUpdate.stopDeadline.hasExpired()){
@@ -440,27 +591,68 @@ void CServiceVersionInstallerComp::CheckServiceStopped()
 }
 
 
-void CServiceVersionInstallerComp::InstallNextArchive()
+bool CServiceVersionInstallerComp::TakeOverExternalProcess(bool& isAdopted)
 {
-	if (m_currentUpdate.installIndex >= m_currentUpdate.archivePaths.count()){
-		CompleteInstallation();
+	isAdopted = false;
+
+	QString errorMessage;
+	if (!m_serviceControllerCompPtr->AdoptExternalProcess(m_currentUpdate.serviceId, isAdopted, errorMessage)){
+		FailUpdate(QStringLiteral("The service runs outside Agentino and cannot be stopped: %1").arg(errorMessage), m_currentUpdate.wasRunning);
+
+		return false;
+	}
+
+	if (isAdopted){
+		SendWarningMessage(
+					0,
+					QStringLiteral("The service '%1' runs outside Agentino: it is stopped for the update and started by Agentino after it")
+								.arg(m_currentUpdate.serviceName),
+					"CServiceVersionInstallerComp");
+	}
+
+	return true;
+}
+
+
+void CServiceVersionInstallerComp::UnpackArchives()
+{
+	// 2. Unpack the archives in the temporary folder while the service still runs: a broken archive or one without
+	// an install script fails the update before the service is stopped. The unpacking blocks the thread: it begins
+	// when the server knows the stage, so the page of the server shows it while the archives are unpacked.
+	ReportStage(s_stageUnpack);
+
+	m_currentUpdate.scriptPaths.clear();
+
+	RunAfterReports([this](){ UnpackNextArchive(); });
+}
+
+
+void CServiceVersionInstallerComp::UnpackNextArchive()
+{
+	if (!m_isUpdateRunning){
+		return;
+	}
+
+	// The archive being unpacked: the one after those unpacked so far.
+	const int archiveIndex = int(m_currentUpdate.scriptPaths.count());
+	if (archiveIndex >= m_currentUpdate.archivePaths.count()){
+		StopService();
 
 		return;
 	}
 
-	// 3. Unpack the archive in the temporary folder.
-	const QString archivePath = m_currentUpdate.archivePaths[m_currentUpdate.installIndex];
-	const QString unpackFolder = QDir(m_currentUpdate.workFolder).filePath(s_unpackFolderPrefix + QString::number(m_currentUpdate.installIndex + 1));
+	const QString archivePath = m_currentUpdate.archivePaths[archiveIndex];
+	const QString unpackFolder = QDir(m_currentUpdate.workFolder).filePath(s_unpackFolderPrefix + QString::number(archiveIndex + 1));
 
 	QDir(unpackFolder).removeRecursively();
 	if (!QDir().mkpath(unpackFolder)){
-		FailUpdate(QStringLiteral("Unable to create the folder '%1'").arg(QDir::toNativeSeparators(unpackFolder)), m_currentUpdate.wasRunning);
+		FailUpdate(QStringLiteral("Unable to create the folder '%1'").arg(QDir::toNativeSeparators(unpackFolder)), false);
 
 		return;
 	}
 
 	if (!m_fileCompressionCompPtr->DecompressFolder(archivePath, unpackFolder)){
-		FailUpdate(QStringLiteral("Unable to unpack the archive '%1'").arg(QDir::toNativeSeparators(archivePath)), m_currentUpdate.wasRunning);
+		FailUpdate(QStringLiteral("Unable to unpack the archive '%1'").arg(QDir::toNativeSeparators(archivePath)), false);
 
 		return;
 	}
@@ -469,20 +661,141 @@ void CServiceVersionInstallerComp::InstallNextArchive()
 	const QString scriptPath = FindInstallScript(unpackFolder);
 	if (scriptPath.isEmpty()){
 		FailUpdate(QStringLiteral("The archive '%1' has no install script '%2'")
-					.arg(QFileInfo(archivePath).fileName(), GetInstallScriptName()), m_currentUpdate.wasRunning);
+					.arg(QFileInfo(archivePath).fileName(), GetInstallScriptName()), false);
 
 		return;
 	}
 
+	m_currentUpdate.scriptPaths << scriptPath;
+
+	SendInfoMessage(
+				0,
+				QStringLiteral("The archive '%1' was unpacked into '%2'")
+							.arg(QFileInfo(archivePath).fileName(), QDir::toNativeSeparators(unpackFolder)),
+				"CServiceVersionInstallerComp");
+
+	// The next archive is unpacked in the next turn of the event loop: the thread is not blocked by all of them at once.
+	QTimer::singleShot(0, this, [this](){ UnpackNextArchive(); });
+}
+
+
+void CServiceVersionInstallerComp::InstallNextArchive()
+{
+	if (!m_isUpdateRunning){
+		return;
+	}
+
+	if (m_currentUpdate.installIndex >= m_currentUpdate.scriptPaths.count()){
+		CompleteInstallation();
+
+		return;
+	}
+
+	const QString scriptPath = m_currentUpdate.scriptPaths[m_currentUpdate.installIndex];
+
 	SendInfoMessage(
 				0,
 				QStringLiteral("The install script '%1' of the archive '%2' installs the version '%3' into '%4'")
-							.arg(QDir::toNativeSeparators(scriptPath), QFileInfo(archivePath).fileName(), m_currentUpdate.version,
-								 QDir::toNativeSeparators(m_currentUpdate.serviceFolder)),
+							.arg(QDir::toNativeSeparators(scriptPath), QFileInfo(m_currentUpdate.archivePaths[m_currentUpdate.installIndex]).fileName(),
+								 m_currentUpdate.version, QDir::toNativeSeparators(m_currentUpdate.serviceFolder)),
 				"CServiceVersionInstallerComp");
 
+	// The install script copies the content of the archive into the folder of the service. The processes using
+	// the files it replaces are stopped first: a file in use is not replaced.
+	m_currentUpdate.scriptPath = scriptPath;
+	m_currentUpdate.replacedFiles = GetReplacedFiles(QFileInfo(scriptPath).absolutePath());
+
+	// The "<file>.old" of an earlier update: a process using one of them runs the old file.
+	m_currentUpdate.releasedFiles = m_currentUpdate.replacedFiles;
+	for (const QString& filePath : m_currentUpdate.replacedFiles){
+		const QString oldFilePath = filePath + s_oldFileSuffix;
+		if (QFileInfo(oldFilePath).isFile()){
+			m_currentUpdate.releasedFiles << oldFilePath;
+		}
+	}
+
+	m_currentUpdate.releaseDeadline = QDeadlineTimer(qint64(m_currentUpdate.stopTimeout) * 1000);
+	m_currentUpdate.isReleaseReported = false;
+
+	ReleaseReplacedFiles();
+}
+
+
+void CServiceVersionInstallerComp::ReleaseReplacedFiles()
+{
+	if (!m_isUpdateRunning){
+		return;
+	}
+
+	// The processes that have not ended within the first half of the time are killed.
+	const bool force = m_currentUpdate.releaseDeadline.remainingTime() < qint64(m_currentUpdate.stopTimeout) * 500;
+
+	QList<QByteArray> stoppedServiceIds;
+	QStringList agentFilePaths;
+	QStringList remainingProcesses;
 	QString errorMessage;
-	if (!StartInstallScript(scriptPath, errorMessage)){
+	if (!m_serviceControllerCompPtr->StopFileUsers(m_currentUpdate.releasedFiles, force, stoppedServiceIds, agentFilePaths, remainingProcesses, errorMessage)){
+		FailUpdate(QStringLiteral("Unable to stop the processes using the files of the service: %1").arg(errorMessage), m_currentUpdate.wasRunning);
+
+		return;
+	}
+
+	for (const QByteArray& serviceId : stoppedServiceIds){
+		if (serviceId != m_currentUpdate.serviceId && !m_currentUpdate.stoppedServiceIds.contains(serviceId)){
+			m_currentUpdate.stoppedServiceIds << serviceId;
+		}
+	}
+
+	for (const QString& filePath : agentFilePaths){
+		if (!m_currentUpdate.agentFilePaths.contains(filePath)){
+			m_currentUpdate.agentFilePaths << filePath;
+		}
+	}
+
+	if (remainingProcesses.isEmpty()){
+		// The "<file>.old" of an earlier update are not used any more (except by the agent): they are removed. The
+		// ones left are not counted as renamed by the script.
+		m_currentUpdate.oldFilesBefore.clear();
+		for (const QString& filePath : m_currentUpdate.replacedFiles){
+			const QString oldFilePath = filePath + s_oldFileSuffix;
+			if (QFileInfo::exists(oldFilePath) && !QFile::remove(oldFilePath)){
+				m_currentUpdate.oldFilesBefore.insert(oldFilePath);
+			}
+		}
+
+		RunInstallScript();
+
+		return;
+	}
+
+	if (!m_currentUpdate.isReleaseReported){
+		m_currentUpdate.isReleaseReported = true;
+
+		SendWarningMessage(
+					0,
+					QStringLiteral("The files of the service '%1' are used by the processes %2: they are stopped")
+								.arg(m_currentUpdate.serviceName, remainingProcesses.join(QStringLiteral(", "))),
+					"CServiceVersionInstallerComp");
+	}
+
+	if (m_currentUpdate.releaseDeadline.hasExpired()){
+		FailUpdate(
+					QStringLiteral("The files of the service are used by the processes that have not ended within %1 seconds: %2")
+								.arg(m_currentUpdate.stopTimeout)
+								.arg(remainingProcesses.join(QStringLiteral("; "))),
+					m_currentUpdate.wasRunning);
+
+		return;
+	}
+
+	QTimer::singleShot(s_stopCheckInterval, this, [this](){ ReleaseReplacedFiles(); });
+}
+
+
+void CServiceVersionInstallerComp::RunInstallScript()
+{
+	QString errorMessage;
+	if (!StartInstallScript(m_currentUpdate.scriptPath, errorMessage)){
 		FailUpdate(errorMessage, m_currentUpdate.wasRunning);
 	}
 }
@@ -542,6 +855,28 @@ void CServiceVersionInstallerComp::OnInstallScriptFinished(int exitCode, QProces
 							.arg(QDir::toNativeSeparators(m_scriptPath), output.isEmpty() ? QString() : QStringLiteral(". Output:\n") + output),
 				"CServiceVersionInstallerComp");
 
+	// A file in use is renamed to "<file>.old" by the script: the process using it runs the old file.
+	QStringList notReplacedFiles;
+	QStringList agentFiles;
+	CheckReplacedFiles(notReplacedFiles, agentFiles);
+
+	if (!agentFiles.isEmpty()){
+		SendWarningMessage(
+					0,
+					QStringLiteral("The files of the service '%1' loaded by the agent were renamed to *%2 and replaced: the agent uses the new ones after its restart: %3")
+								.arg(m_currentUpdate.serviceName, s_oldFileSuffix, agentFiles.join(QStringLiteral(", "))),
+					"CServiceVersionInstallerComp");
+	}
+
+	if (!notReplacedFiles.isEmpty()){
+		FailUpdate(
+					QStringLiteral("Not all files were replaced: these files are in use by other processes (renamed to *%1): %2")
+								.arg(s_oldFileSuffix, notReplacedFiles.join(QStringLiteral(", "))),
+					m_currentUpdate.wasRunning);
+
+		return;
+	}
+
 	m_currentUpdate.installIndex++;
 
 	QTimer::singleShot(0, this, [this](){ InstallNextArchive(); });
@@ -550,8 +885,28 @@ void CServiceVersionInstallerComp::OnInstallScriptFinished(int exitCode, QProces
 
 void CServiceVersionInstallerComp::CompleteInstallation()
 {
-	// 4. Start the service.
-	const bool isStarted = m_serviceControllerCompPtr->StartService(m_currentUpdate.serviceId);
+	// A service that did not run before the update is not started: the update is complete without the stage "Start".
+	if (!m_currentUpdate.wasRunning){
+		StartUpdatedService();
+
+		return;
+	}
+
+	// 5. Start the service when the server knows the stage, so its page shows the stage while the service starts.
+	ReportStage(s_stageStart);
+
+	RunAfterReports([this](){ StartUpdatedService(); });
+}
+
+
+void CServiceVersionInstallerComp::StartUpdatedService()
+{
+	if (!m_isUpdateRunning){
+		return;
+	}
+
+	// The service runs after the update only if it ran before it.
+	const bool isStarted = !m_currentUpdate.wasRunning || m_serviceControllerCompPtr->StartService(m_currentUpdate.serviceId);
 	if (!isStarted){
 		SendErrorMessage(
 					0,
@@ -560,7 +915,9 @@ void CServiceVersionInstallerComp::CompleteInstallation()
 					"CServiceVersionInstallerComp");
 	}
 
-	// 5. Remove the temporary folder (what the install scripts have left of it).
+	StartStoppedServices();
+
+	// 6. Remove the temporary folder (what the install scripts have left of it).
 	RemoveWorkFolder();
 
 	// The version is installed: the server counts the installation by the version of the service.
@@ -574,7 +931,10 @@ void CServiceVersionInstallerComp::CompleteInstallation()
 	if (isStarted){
 		SendInfoMessage(
 					0,
-					QStringLiteral("The service '%1' was updated to the version '%2'").arg(m_currentUpdate.serviceName, m_currentUpdate.version),
+					m_currentUpdate.wasRunning
+								? QStringLiteral("The service '%1' was updated to the version '%2'").arg(m_currentUpdate.serviceName, m_currentUpdate.version)
+								: QStringLiteral("The service '%1' was updated to the version '%2'; it did not run before the update and is not started")
+											.arg(m_currentUpdate.serviceName, m_currentUpdate.version),
 					"CServiceVersionInstallerComp");
 	}
 
@@ -606,72 +966,184 @@ void CServiceVersionInstallerComp::FailUpdate(const QString& errorMessage, bool 
 		}
 	}
 
+	StartStoppedServices();
+
 	ReportResult(false, errorMessage);
 
 	FinishUpdate();
 }
 
 
+void CServiceVersionInstallerComp::ReportStage(const QString& stage)
+{
+	if (!IsReported()){
+		return;
+	}
+
+	Report report;
+	report.installationId = m_currentUpdate.installationId;
+	report.serviceId = m_currentUpdate.serviceId;
+	report.serviceName = m_currentUpdate.serviceName;
+	report.stage = stage;
+
+	EnqueueReport(report);
+}
+
+
 void CServiceVersionInstallerComp::ReportResult(bool succeeded, const QString& message)
 {
-	if (m_currentUpdate.installationId.isEmpty()){
+	if (!IsReported()){
 		return;
+	}
+
+	Report report;
+	report.installationId = m_currentUpdate.installationId;
+	report.serviceId = m_currentUpdate.serviceId;
+	report.serviceName = m_currentUpdate.serviceName;
+	report.isResult = true;
+	report.succeeded = succeeded;
+	report.message = message;
+
+	EnqueueReport(report);
+}
+
+
+bool CServiceVersionInstallerComp::IsReported()
+{
+	if (m_currentUpdate.installationId.isEmpty()){
+		return false;
 	}
 
 	if (!m_gqlClientCompPtr.IsValid()){
-		SendWarningMessage(0, QStringLiteral("The result of the update is not reported to the server: component reference 'GqlClient' was not set"), "CServiceVersionInstallerComp");
+		SendWarningMessage(0, QStringLiteral("The update is not reported to the server: component reference 'GqlClient' was not set"), "CServiceVersionInstallerComp");
+
+		return false;
+	}
+
+	return true;
+}
+
+
+void CServiceVersionInstallerComp::EnqueueReport(const Report& report)
+{
+	m_reports.append(report);
+
+	// Sent after the current signal handler: SendRequest waits for the answer in a local event loop.
+	if (!m_isReporting){
+		QTimer::singleShot(0, this, [this](){ SendNextReport(); });
+	}
+}
+
+
+void CServiceVersionInstallerComp::RunAfterReports(const std::function<void()>& function)
+{
+	if (!m_isReporting && m_reports.isEmpty()){
+		QTimer::singleShot(0, this, function);
 
 		return;
 	}
 
-	const QByteArray installationId = m_currentUpdate.installationId;
-	const QByteArray serviceId = m_currentUpdate.serviceId;
-	const QString serviceName = m_currentUpdate.serviceName;
+	m_afterReportsFunctions.append(function);
+}
+
+
+void CServiceVersionInstallerComp::SendNextReport()
+{
+	// A report is being sent (this is called from the local event loop of its request): the next one
+	// is sent when it has been answered.
+	if (m_isReporting){
+		return;
+	}
+
+	if (m_reports.isEmpty()){
+		// Everything reported so far is known to the server: the steps waiting for it go on.
+		const QList<std::function<void()>> functions = m_afterReportsFunctions;
+		m_afterReportsFunctions.clear();
+
+		for (const std::function<void()>& function : functions){
+			function();
+		}
+
+		return;
+	}
+
+	m_isReporting = true;
+
+	const Report report = m_reports.takeFirst();
+	SendReport(report);
+
+	m_isReporting = false;
+
+	QTimer::singleShot(0, this, [this](){ SendNextReport(); });
+}
+
+
+void CServiceVersionInstallerComp::SendReport(const Report& report)
+{
 	const QByteArray clientId = m_clientIdCompPtr.IsValid() ? m_clientIdCompPtr->GetText().toUtf8() : QByteArray();
 
-	// Sent after the current signal handler: SendRequest waits for the answer in a local event loop.
-	QTimer::singleShot(0, this, [this, installationId, serviceId, serviceName, clientId, succeeded, message](){
+	imtgql::CGqlRequest* gqlRequestPtr = new imtgql::CGqlRequest(imtgql::IGqlRequest::RT_MUTATION);
+	imtclientgql::IGqlClient::GqlRequestPtr requestPtr(gqlRequestPtr);
+
+	// The server accepts the reports on the installations on the services of the agent that sends them.
+	if (!clientId.isEmpty()){
+		imtgql::CGqlContext* gqlContextPtr = new imtgql::CGqlContext();
+		imtgql::IGqlContext::Headers headers;
+		headers.insert(QByteArrayLiteral("clientid"), clientId);
+		gqlContextPtr->SetHeaders(headers);
+		gqlRequestPtr->SetGqlContext(gqlContextPtr);
+	}
+
+	QByteArray commandId;
+	bool isRequestCreated = false;
+	if (report.isResult){
+		commandId = sdl::V1_0::agentino::CReportServiceVersionInstallationGqlRequest::GetCommandId();
+
 		sdl::V1_0::agentino::ReportServiceVersionInstallationRequestArguments arguments;
 		arguments.input.emplace();
-		arguments.input->installationId = installationId;
-		arguments.input->serviceId = serviceId;
-		arguments.input->succeeded = succeeded;
-		if (!message.isEmpty()){
-			arguments.input->message = message;
+		arguments.input->installationId = report.installationId;
+		arguments.input->serviceId = report.serviceId;
+		arguments.input->succeeded = report.succeeded;
+		if (!report.message.isEmpty()){
+			arguments.input->message = report.message;
 		}
 
-		imtgql::CGqlRequest* gqlRequestPtr = new imtgql::CGqlRequest(imtgql::IGqlRequest::RT_MUTATION);
-		imtclientgql::IGqlClient::GqlRequestPtr requestPtr(gqlRequestPtr);
+		isRequestCreated = sdl::V1_0::agentino::CReportServiceVersionInstallationGqlRequest::SetupGqlRequest(*gqlRequestPtr, arguments);
+	}
+	else{
+		commandId = sdl::V1_0::agentino::CReportServiceVersionInstallationStageGqlRequest::GetCommandId();
 
-		// The server accepts the results of the installations on the services of the agent that reports them.
-		if (!clientId.isEmpty()){
-			imtgql::CGqlContext* gqlContextPtr = new imtgql::CGqlContext();
-			imtgql::IGqlContext::Headers headers;
-			headers.insert(QByteArrayLiteral("clientid"), clientId);
-			gqlContextPtr->SetHeaders(headers);
-			gqlRequestPtr->SetGqlContext(gqlContextPtr);
-		}
+		sdl::V1_0::agentino::ReportServiceVersionInstallationStageRequestArguments arguments;
+		arguments.input.emplace();
+		arguments.input->installationId = report.installationId;
+		arguments.input->serviceId = report.serviceId;
+		arguments.input->stage = report.stage;
 
-		if (!sdl::V1_0::agentino::CReportServiceVersionInstallationGqlRequest::SetupGqlRequest(*gqlRequestPtr, arguments)){
-			SendErrorMessage(0, QStringLiteral("Unable to create the request 'ReportServiceVersionInstallation'"), "CServiceVersionInstallerComp");
+		isRequestCreated = sdl::V1_0::agentino::CReportServiceVersionInstallationStageGqlRequest::SetupGqlRequest(*gqlRequestPtr, arguments);
+	}
 
-			return;
-		}
+	if (!isRequestCreated){
+		SendErrorMessage(0, QStringLiteral("Unable to create the request '%1'").arg(QString::fromUtf8(commandId)), "CServiceVersionInstallerComp");
 
-		gqlRequestPtr->AddSimpleField(QByteArrayLiteral("accepted"));
+		return;
+	}
 
-		const imtclientgql::IGqlClient::GqlModelResult<sdl::V1_0::agentino::CServiceVersionInstallationReportResponse> result =
-					imtclientgql::CClientRequestModelHelpers::ParseModelResult<sdl::V1_0::agentino::CServiceVersionInstallationReportResponse>(
-								m_gqlClientCompPtr->SendRequest(requestPtr),
-								sdl::V1_0::agentino::CReportServiceVersionInstallationGqlRequest::GetCommandId());
-		if (!result || !result.model.accepted.has_value() || !*result.model.accepted){
-			SendWarningMessage(
-						0,
-						QStringLiteral("The result of the update of the service '%1' was not accepted by the server: %2")
-									.arg(serviceName, result.errorMessage.isEmpty() ? QStringLiteral("unknown installation") : result.errorMessage),
-						"CServiceVersionInstallerComp");
-		}
-	});
+	gqlRequestPtr->AddSimpleField(QByteArrayLiteral("accepted"));
+
+	const imtclientgql::IGqlClient::GqlModelResult<sdl::V1_0::agentino::CServiceVersionInstallationReportResponse> result =
+				imtclientgql::CClientRequestModelHelpers::ParseModelResult<sdl::V1_0::agentino::CServiceVersionInstallationReportResponse>(
+							m_gqlClientCompPtr->SendRequest(requestPtr),
+							commandId);
+	if (!result || !result.model.accepted.has_value() || !*result.model.accepted){
+		const QString reason = result.errorMessage.isEmpty() ? QStringLiteral("unknown installation") : result.errorMessage;
+
+		SendWarningMessage(
+					0,
+					report.isResult
+								? QStringLiteral("The result of the update of the service '%1' was not accepted by the server: %2").arg(report.serviceName, reason)
+								: QStringLiteral("The stage '%1' of the update of the service '%2' was not accepted by the server: %3").arg(report.stage, report.serviceName, reason),
+					"CServiceVersionInstallerComp");
+	}
 }
 
 
@@ -889,6 +1361,7 @@ void CServiceVersionInstallerComp::RemoveWorkFolder()
 	const QString workFolder = m_currentUpdate.workFolder;
 	m_currentUpdate.workFolder.clear();
 	m_currentUpdate.archivePaths.clear();
+	m_currentUpdate.scriptPaths.clear();
 
 	if (workFolder.isEmpty() || !QFileInfo(workFolder).isDir()){
 		return;
@@ -899,6 +1372,89 @@ void CServiceVersionInstallerComp::RemoveWorkFolder()
 					0,
 					QStringLiteral("Unable to remove the temporary folder '%1'").arg(QDir::toNativeSeparators(workFolder)),
 					"CServiceVersionInstallerComp");
+	}
+}
+
+
+QStringList CServiceVersionInstallerComp::GetReplacedFiles(const QString& sourceFolder) const
+{
+	QStringList filePaths;
+
+	const QDir sourceDir(sourceFolder);
+	const QDir serviceDir(m_currentUpdate.serviceFolder);
+
+	QDirIterator iterator(sourceFolder, QDir::Files | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+	while (iterator.hasNext()){
+		const QString sourcePath = iterator.next();
+		const QString relativePath = sourceDir.relativeFilePath(sourcePath);
+
+		// The install scripts next to the content of the archive are not copied.
+		if (relativePath.compare(QStringLiteral("Install.bat"), Qt::CaseInsensitive) == 0 ||
+					relativePath.compare(QStringLiteral("Install.sh"), Qt::CaseInsensitive) == 0){
+			continue;
+		}
+
+		const QString targetPath = QDir::cleanPath(serviceDir.filePath(relativePath));
+		if (QFileInfo(targetPath).isFile()){
+			filePaths << targetPath;
+		}
+	}
+
+	return filePaths;
+}
+
+
+void CServiceVersionInstallerComp::CheckReplacedFiles(QStringList& notReplacedFiles, QStringList& agentFiles)
+{
+	notReplacedFiles.clear();
+	agentFiles.clear();
+
+	const QDir serviceDir(m_currentUpdate.serviceFolder);
+
+	for (const QString& filePath : m_currentUpdate.replacedFiles){
+		const QString oldFilePath = filePath + s_oldFileSuffix;
+		if (!QFileInfo::exists(oldFilePath) || m_currentUpdate.oldFilesBefore.contains(oldFilePath)){
+			continue;
+		}
+
+		// The process using the file has ended meanwhile: the file is replaced.
+		if (QFile::remove(oldFilePath)){
+			continue;
+		}
+
+		const QString relativePath = QDir::toNativeSeparators(serviceDir.relativeFilePath(filePath));
+		if (m_currentUpdate.agentFilePaths.contains(filePath)){
+			agentFiles << relativePath;
+		}
+		else{
+			notReplacedFiles << relativePath;
+		}
+	}
+}
+
+
+void CServiceVersionInstallerComp::StartStoppedServices()
+{
+	const QList<QByteArray> serviceIds = m_currentUpdate.stoppedServiceIds;
+	m_currentUpdate.stoppedServiceIds.clear();
+
+	for (const QByteArray& serviceId : serviceIds){
+		if (!IsServiceStopped(serviceId)){
+			continue;
+		}
+
+		if (!m_serviceControllerCompPtr->StartService(serviceId)){
+			QString serviceName = m_serviceCollectionCompPtr->GetElementInfo(serviceId, imtbase::ICollectionInfo::EIT_NAME).toString();
+			if (serviceName.isEmpty()){
+				serviceName = QString::fromUtf8(serviceId);
+			}
+
+			SendErrorMessage(
+						0,
+						QStringLiteral("Unable to start the service '%1' again: it was stopped for the update of the service '%2'")
+									.arg(serviceName, m_currentUpdate.serviceName),
+						"CServiceVersionInstallerComp");
+		}
 	}
 }
 

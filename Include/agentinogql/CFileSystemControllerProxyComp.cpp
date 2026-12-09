@@ -16,10 +16,10 @@ namespace agentinogql
 
 QJsonObject CFileSystemControllerProxyComp::CreateInternalResponse(const ::imtgql::CGqlRequest& gqlRequest, QString& errorMessage) const
 {
-	// No agent to route to: the file system of the server itself, if it may be browsed.
-	if (GetClientId(gqlRequest).isEmpty() && m_localFileSystemControllerCompPtr.IsValid()){
-		if (m_localFileSystemControllerCompPtr->IsRequestSupported(gqlRequest)){
-			return m_localFileSystemControllerCompPtr->CreateResponse(gqlRequest, errorMessage);
+	// No agent to route to: the folders of the service versions, if they may be browsed.
+	if (GetClientId(gqlRequest).isEmpty() && m_serviceVersionFileSystemControllerCompPtr.IsValid()){
+		if (m_serviceVersionFileSystemControllerCompPtr->IsRequestSupported(gqlRequest)){
+			return m_serviceVersionFileSystemControllerCompPtr->CreateResponse(gqlRequest, errorMessage);
 		}
 	}
 

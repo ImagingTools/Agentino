@@ -3378,6 +3378,18 @@
         <translation>Välj mappen för en tjänstversion</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>Ny</translation>
+    </message>
+    <message>
+        <source>Show only new versions</source>
+        <translation>Visa endast nya versioner</translation>
+    </message>
+    <message>
+        <source>No new versions</source>
+        <translation>Inga nya versioner</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>Välj mappen med tjänstversioner</translation>
     </message>
@@ -3398,20 +3410,12 @@
         <translation>Installationen av version %1 har startat</translation>
     </message>
     <message>
-        <source>All agents have been updated to the version %1</source>
-        <translation>Alla agenter har uppdaterats till version %1</translation>
-    </message>
-    <message>
-        <source>The version %1 is installed on %2 of %3 agents</source>
-        <translation>Version %1 är installerad på %2 av %3 agenter</translation>
-    </message>
-    <message>
-        <source>The state of the installation is not known: %1</source>
-        <translation>Installationens status är okänd: %1</translation>
-    </message>
-    <message>
         <source>The version %1 is not installed on any agent</source>
         <translation>Version %1 installeras inte på någon agent</translation>
+    </message>
+    <message>
+        <source>Installation: %1</source>
+        <translation>Installation: %1</translation>
     </message>
 </context>
 <context>
@@ -3519,10 +3523,70 @@
     </message>
 </context>
 <context>
-    <name>ServiceVersionInstallationPopup</name>
+    <name>ServiceVersionInstallationView</name>
+    <message>
+        <source>Downloading</source>
+        <translation>Nedladdning</translation>
+    </message>
+    <message>
+        <source>Stopping the service</source>
+        <translation>Stopp av tjänsten</translation>
+    </message>
+    <message>
+        <source>Unpacking the archive</source>
+        <translation>Uppackning av arkivet</translation>
+    </message>
+    <message>
+        <source>Copying the files</source>
+        <translation>Kopiering av filerna</translation>
+    </message>
+    <message>
+        <source>Starting the service</source>
+        <translation>Start av tjänsten</translation>
+    </message>
+    <message>
+        <source>All agents have been updated to the version %1</source>
+        <translation>Alla agenter har uppdaterats till version %1</translation>
+    </message>
+    <message>
+        <source>The version %1 is installed on %2 of %3 agents</source>
+        <translation>Version %1 är installerad på %2 av %3 agenter</translation>
+    </message>
+    <message>
+        <source>The state of the installation is not known: %1</source>
+        <translation>Installationens status är okänd: %1</translation>
+    </message>
     <message>
         <source>Installation of the version %1</source>
         <translation>Installation av version %1</translation>
+    </message>
+    <message>
+        <source>Installation</source>
+        <translation>Installation</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Laddar...</translation>
+    </message>
+    <message>
+        <source>The installation was started on no agent</source>
+        <translation>Installationen startades inte på någon agent</translation>
+    </message>
+    <message>
+        <source>Waiting for the agent</source>
+        <translation>Väntar på agenten</translation>
+    </message>
+    <message>
+        <source>Terminal: %1</source>
+        <translation>Terminal: %1</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+    <message>
+        <source>Select an agent to open its terminal</source>
+        <translation>Välj en agent för att öppna dess terminal</translation>
     </message>
 </context>
 <context>

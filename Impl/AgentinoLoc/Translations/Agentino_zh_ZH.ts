@@ -3342,6 +3342,18 @@
         <translation>选择服务版本文件夹</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>新</translation>
+    </message>
+    <message>
+        <source>Show only new versions</source>
+        <translation>仅显示新版本</translation>
+    </message>
+    <message>
+        <source>No new versions</source>
+        <translation>没有新版本</translation>
+    </message>
+    <message>
         <source>Select the folder of the service versions</source>
         <translation>选择服务版本所在文件夹</translation>
     </message>
@@ -3362,20 +3374,12 @@
         <translation>版本 %1 的安装已开始</translation>
     </message>
     <message>
-        <source>All agents have been updated to the version %1</source>
-        <translation>所有代理均已更新到版本 %1</translation>
-    </message>
-    <message>
-        <source>The version %1 is installed on %2 of %3 agents</source>
-        <translation>版本 %1 已安装在 %3 个代理中的 %2 个上</translation>
-    </message>
-    <message>
-        <source>The state of the installation is not known: %1</source>
-        <translation>安装状态未知：%1</translation>
-    </message>
-    <message>
         <source>The version %1 is not installed on any agent</source>
         <translation>版本 %1 不会安装在任何代理上</translation>
+    </message>
+    <message>
+        <source>Installation: %1</source>
+        <translation>安装：%1</translation>
     </message>
 </context>
 <context>
@@ -3483,10 +3487,70 @@
     </message>
 </context>
 <context>
-    <name>ServiceVersionInstallationPopup</name>
+    <name>ServiceVersionInstallationView</name>
+    <message>
+        <source>Downloading</source>
+        <translation>下载</translation>
+    </message>
+    <message>
+        <source>Stopping the service</source>
+        <translation>停止服务</translation>
+    </message>
+    <message>
+        <source>Unpacking the archive</source>
+        <translation>解压归档</translation>
+    </message>
+    <message>
+        <source>Copying the files</source>
+        <translation>复制文件</translation>
+    </message>
+    <message>
+        <source>Starting the service</source>
+        <translation>启动服务</translation>
+    </message>
+    <message>
+        <source>All agents have been updated to the version %1</source>
+        <translation>所有代理均已更新到版本 %1</translation>
+    </message>
+    <message>
+        <source>The version %1 is installed on %2 of %3 agents</source>
+        <translation>版本 %1 已安装在 %3 个代理中的 %2 个上</translation>
+    </message>
+    <message>
+        <source>The state of the installation is not known: %1</source>
+        <translation>安装状态未知：%1</translation>
+    </message>
     <message>
         <source>Installation of the version %1</source>
         <translation>版本 %1 的安装</translation>
+    </message>
+    <message>
+        <source>Installation</source>
+        <translation>安装</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>加载中...</translation>
+    </message>
+    <message>
+        <source>The installation was started on no agent</source>
+        <translation>未在任何代理上启动安装</translation>
+    </message>
+    <message>
+        <source>Waiting for the agent</source>
+        <translation>等待代理</translation>
+    </message>
+    <message>
+        <source>Terminal: %1</source>
+        <translation>终端：%1</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>终端</translation>
+    </message>
+    <message>
+        <source>Select an agent to open its terminal</source>
+        <translation>选择一个代理以打开其终端</translation>
     </message>
 </context>
 <context>

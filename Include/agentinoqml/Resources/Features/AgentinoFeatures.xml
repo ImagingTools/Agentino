@@ -55,6 +55,10 @@
                                     </Object>
                                 </SubFeatures>
                             </Object>
+                            <Object FeatureId="ManageVersionRepository" FeatureName="Manage Version Repository" FeatureDescription="Change the settings of the repository the versions of the services are chosen in, the password of its account among them" Optional="false">
+                                <Dependencies/>
+                                <SubFeatures/>
+                            </Object>
                         </SubFeatures>
                     </Object>
                     <Object FeatureId="AgentManagement" FeatureName="Agent Management" FeatureDescription="" Optional="false">
