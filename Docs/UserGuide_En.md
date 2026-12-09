@@ -306,12 +306,20 @@ The main window consists of:
     failed). When the installation has ended on every agent, the tab says
     that all agents have been updated, or on how many agents the version is
     installed. The list takes the upper half of the tab and scrolls if it
-    does not fit; the lower half is the terminal of the agent selected in
-    the list (the same as *Terminal* of the agent; the first agent is
-    selected at first, a click on a row selects another one, the sessions
-    of the agents selected before stay open). The terminal needs the
-    *RemoteTerminal* right; without it the list takes the whole tab. The
-    tab is closed like any other tab. The agent reports the
+    does not fit. The lower half has two views, switched by the tabs above
+    them:
+    * *Log* (shown by default) — the log of the installation on all its
+      services: the start of the installation, the beginning of each stage,
+      the result and the reason of a failure, with the time of the event and
+      the names of the agent and the service. New entries are added at the
+      bottom; while the log is scrolled to the end it follows them.
+    * *Terminal* — the terminal of the agent selected in the list (the same
+      as *Terminal* of the agent; the first agent is selected at first, a
+      click on a row selects another one, the sessions of the agents
+      selected before stay open). The tab is there only with the
+      *RemoteTerminal* right.
+
+    The installation tab is closed like any other tab. The agent reports the
     stages and the result to the server and the result to its log; an agent
     that has not reported the result within an hour counts as not updated. If the update fails the downloaded archive is removed and a service stopped
     for it is started again. While a version is installed on a service its

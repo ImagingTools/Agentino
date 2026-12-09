@@ -32,6 +32,8 @@ QByteArray CServiceVersionInstallationTrackerComp::CreateInstallation(const QStr
 		service.state = IS_RUNNING;
 		service.stage.clear();
 		service.message.clear();
+
+		AddLogEntry(record.installation, service, LET_STARTED);
 	}
 
 	{
@@ -103,6 +105,8 @@ bool CServiceVersionInstallationTrackerComp::FinishServiceInstallation(
 				service.state = succeeded ? IS_SUCCEEDED : IS_FAILED;
 				service.message = message;
 
+				AddLogEntry(iter->installation, service, succeeded ? LET_SUCCEEDED : LET_FAILED, message);
+
 				isEnded = true;
 			}
 
@@ -139,9 +143,12 @@ bool CServiceVersionInstallationTrackerComp::SetServiceInstallationStage(
 			continue;
 		}
 
-		// A late report does not change an ended installation: it keeps the stage it ended at.
-		if (service.state == IS_RUNNING){
+		// A late report does not change an ended installation: it keeps the stage it ended at. A repeated
+		// report of the current stage is not logged again.
+		if (service.state == IS_RUNNING && service.stage != stage){
 			service.stage = stage;
+
+			AddLogEntry(iter->installation, service, LET_STAGE);
 		}
 
 		return true;
@@ -188,8 +195,30 @@ void CServiceVersionInstallationTrackerComp::CheckTimeout(InstallationRecord& re
 		if (service.state == IS_RUNNING){
 			service.state = IS_FAILED;
 			service.message = QStringLiteral("The agent did not report the result within %1 minutes").arg(timeout / 60);
+
+			AddLogEntry(record.installation, service, LET_FAILED, service.message);
 		}
 	}
+}
+
+
+void CServiceVersionInstallationTrackerComp::AddLogEntry(
+			Installation& installation,
+			const ServiceInstallation& service,
+			LogEventType type,
+			const QString& message)
+{
+	LogEntry entry;
+	entry.time = QDateTime::currentDateTimeUtc();
+	entry.agentId = service.agentId;
+	entry.agentName = service.agentName;
+	entry.serviceId = service.serviceId;
+	entry.serviceName = service.serviceName;
+	entry.type = type;
+	entry.stage = service.stage;
+	entry.message = message;
+
+	installation.log << entry;
 }
 
 

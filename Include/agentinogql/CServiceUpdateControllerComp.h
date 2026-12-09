@@ -215,6 +215,12 @@ private:
 	static QString GetInstallationStateName(IServiceVersionInstallationTracker::InstallationState state);
 
 	/**
+		Get the name of the event of the log of an installation as the schema has it ("Started", "Stage",
+		"Succeeded", "Failed").
+	*/
+	static QString GetLogEventTypeName(IServiceVersionInstallationTracker::LogEventType type);
+
+	/**
 		Get the URLs the agents download the archives of the version by (see the class description).
 		\param versionId	ID of the version in the version collection.
 		\param fileNames	names of the archives (*.zip) of the folder of the version.

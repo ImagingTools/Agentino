@@ -19,9 +19,11 @@ import agentinoUpdatesSdl 1.0
 // that has installed the version gets StateOk on the right; when the installation has ended on every agent,
 // the tab says so ("All agents have been updated ..."). The state is requested from the server every second
 // (GetServiceVersionInstallation) until the installation has ended.
-// The list takes the upper half of the tab and scrolls when it does not fit; the lower half is the terminal
-// (TerminalView, as "Terminal" of the agent editor; the right "RemoteTerminal" is needed, otherwise the list
-// takes the whole tab) of the agent selected by a click on its row - the first agent at first.
+// The list takes the upper half of the tab and scrolls when it does not fit. The lower half has two views,
+// switched by the tabs above them: "Log" (the default) - the log of the installation: its start, each stage
+// begun and the result on every service, with the time and the reason of a failure (InstallServiceVersionPayload.
+// logEntries) - and "Terminal" - the terminal (TerminalView, as "Terminal" of the agent editor; only with the right
+// "RemoteTerminal") of the agent selected by a click on its row, the first agent at first.
 ViewBase {
 	id: installationView
 
@@ -44,9 +46,102 @@ ViewBase {
 
 	readonly property int maxFailedRequestCount: 10
 
+	// Rows of the log: {time (local, "HH:mm:ss"), source (the agent and the service), eventType ("Started", "Stage",
+	// "Succeeded", "Failed"), text}. The log of the server only grows: the new entries are appended.
+	property ListModel logEntries: ListModel {}
+
+	// The view of the lower half: "Log" or "Terminal"
+	property string lowerViewId: "Log"
+	// The tabs of the lower half: {id, name}
+	property ListModel lowerViewsModel: ListModel {}
+
 	// The terminal of the lower half needs the right of the remote terminal (as "Terminal" of the agent editor):
-	// without it the list of the agents takes the whole tab.
+	// without it the lower half has the log only.
 	readonly property bool terminalAvailable: PermissionsController.checkPermission("RemoteTerminal")
+
+	Component.onCompleted: {
+		installationView.lowerViewsModel.append({"id": "Log", "name": qsTr("Log")})
+		if (installationView.terminalAvailable){
+			installationView.lowerViewsModel.append({"id": "Terminal", "name": qsTr("Terminal")})
+		}
+	}
+
+	function selectLowerView(index){
+		if (index >= 0 && index < installationView.lowerViewsModel.count){
+			installationView.lowerViewId = installationView.lowerViewsModel.get(index).id
+		}
+	}
+
+	// "HH:mm:ss" of the local time of an ISO 8601 time; the text itself if it is not one.
+	function formatLogTime(timestamp){
+		let date = new Date(timestamp)
+		if (timestamp === "" || isNaN(date.getTime())){
+			return timestamp
+		}
+
+		let pad = function(value){
+			return value < 10 ? "0" + value : String(value)
+		}
+
+		return pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":" + pad(date.getSeconds())
+	}
+
+	// The name of a stage as the list of the agents shows it; the ID itself for an unknown stage.
+	function getStageName(stage){
+		let index = installationView.stageIds.indexOf(stage)
+
+		return index >= 0 ? installationView.stageNames[index] : stage
+	}
+
+	function getLogText(eventType, stage, message){
+		if (eventType === "Started"){
+			return qsTr("The installation was started")
+		}
+
+		if (eventType === "Stage"){
+			return installationView.getStageName(stage)
+		}
+
+		if (eventType === "Succeeded"){
+			return installationView.version !== ""
+				   ? qsTr("The version %1 is installed").arg(installationView.version)
+				   : qsTr("The version is installed")
+		}
+
+		let reason = message !== "" ? message : qsTr("Unknown error")
+		if (stage !== ""){
+			return qsTr("Failed at the stage \"%1\": %2").arg(installationView.getStageName(stage)).arg(reason)
+		}
+
+		return qsTr("Failed: %1").arg(reason)
+	}
+
+	// entries: the BaseModel of InstallServiceVersionPayload (m_logEntries)
+	function updateLog(entries){
+		let count = entries && entries.count !== undefined ? entries.count : 0
+
+		// The log of another installation, or the server has forgotten the installation: it is read again.
+		if (count < installationView.logEntries.count){
+			installationView.logEntries.clear()
+		}
+
+		for (let i = installationView.logEntries.count; i < count; ++i){
+			let entry = entries.get(i).item
+
+			let agentName = entry && entry.m_agentName ? String(entry.m_agentName) : (entry && entry.m_agentId ? String(entry.m_agentId) : "")
+			let serviceName = entry && entry.m_serviceName ? String(entry.m_serviceName) : ""
+			let eventType = entry && entry.m_eventType ? String(entry.m_eventType) : ""
+			let stage = entry && entry.m_stage ? String(entry.m_stage) : ""
+			let message = entry && entry.m_message ? String(entry.m_message) : ""
+
+			installationView.logEntries.append({
+				"time": installationView.formatLogTime(entry && entry.m_timestamp ? String(entry.m_timestamp) : ""),
+				"source": serviceName !== "" ? agentName + " / " + serviceName : agentName,
+				"eventType": eventType,
+				"text": installationView.getLogText(eventType, stage, message)
+			})
+		}
+	}
 	// The agent whose terminal is shown: selected by a click on its row, the first agent of the list at first
 	property string selectedAgentId: ""
 	property string selectedAgentName: ""
@@ -105,6 +200,7 @@ ViewBase {
 		installationView.selectedAgentId = ""
 		installationView.selectedAgentName = ""
 		installationView.terminalAgents.clear()
+		installationView.logEntries.clear()
 
 		installationView.requestState()
 	}
@@ -299,6 +395,12 @@ ViewBase {
 					}
 
 					installationView.failedRequestCount = 0
+					// The log first: the texts of its new entries name the version the answer has.
+					if (m_version){
+						installationView.version = String(m_version)
+					}
+
+					installationView.updateLog(hasLogEntries() ? m_logEntries : null)
 					installationView.update(m_version ? String(m_version) : "", hasInstallations() ? m_installations : null)
 				}
 			}
@@ -326,8 +428,8 @@ ViewBase {
 
 		color: Style.baseColor
 
-		// The upper half of the tab (all of it without the terminal): the title, the result and the list of the
-		// agents, which scrolls when it does not fit.
+		// The upper half of the tab: the title, the result and the list of the agents, which scrolls when it
+		// does not fit.
 		Item {
 			id: agentsPane
 
@@ -337,7 +439,7 @@ ViewBase {
 			anchors.right: parent.right
 			anchors.top: parent.top
 
-			height: installationView.terminalAvailable ? Math.round(parent.height / 2) : parent.height
+			height: Math.round(parent.height / 2)
 
 			Column {
 				id: headerColumn
@@ -701,20 +803,226 @@ ViewBase {
 		}
 
 		Rectangle {
-			id: terminalSeparator
+			id: lowerSeparator
 
 			anchors.left: parent.left
 			anchors.right: parent.right
 			anchors.top: agentsPane.bottom
 
 			height: 1
-			visible: installationView.terminalAvailable
 			color: Style.borderColor
 		}
 
-		// The lower half of the tab: the terminal of the agent selected in the list (as "Terminal" of the
-		// agent editor, TerminalView). Every agent selected so far keeps its own terminal, so its sessions
-		// stay open while another agent is selected.
+		// The tabs of the lower half: "Log" and "Terminal" (with the right of the remote terminal only).
+		Item {
+			id: lowerTabsBar
+
+			objectName: "InstallationLowerTabs"
+
+			anchors.left: parent.left
+			anchors.leftMargin: Style.marginXL
+			anchors.right: parent.right
+			anchors.rightMargin: Style.marginXL
+			anchors.top: lowerSeparator.bottom
+			anchors.topMargin: Style.marginS
+
+			height: Style.controlHeightL
+
+			TabPanel {
+				id: lowerTabs
+
+				anchors.left: parent.left
+				anchors.top: parent.top
+				anchors.bottom: parent.bottom
+
+				maxWidth: parent.width
+				color: "transparent"
+				isCloseEnable: false
+				spacing: 0
+				model: installationView.lowerViewsModel
+
+				onTabClicked: {
+					installationView.selectLowerView(index)
+				}
+			}
+
+			Rectangle {
+				anchors.left: parent.left
+				anchors.right: parent.right
+				anchors.bottom: parent.bottom
+
+				height: 1
+				color: Style.borderColor
+			}
+		}
+
+		// The log of the installation on all its services, the newest entry at the bottom. It follows the new
+		// entries while it is scrolled to the end.
+		Item {
+			id: logPane
+
+			objectName: "InstallationLogPane"
+
+			anchors.left: parent.left
+			anchors.right: parent.right
+			anchors.top: lowerTabsBar.bottom
+			anchors.bottom: parent.bottom
+
+			visible: installationView.lowerViewId === "Log"
+
+			// The width of the column of the time
+			BaseText {
+				id: logTimeSample
+
+				visible: false
+				text: "00:00:00"
+				font.family: Style.fontFamily
+				font.pixelSize: Style.fontSizeM
+			}
+
+			ListView {
+				id: logList
+
+				// The view is at the end: the new entries are scrolled into view
+				property bool followsEnd: true
+
+				anchors.left: parent.left
+				anchors.leftMargin: Style.marginXL
+				anchors.right: parent.right
+				anchors.rightMargin: logScrollbar.visible ? logScrollbar.width + Style.marginS : Style.marginXL
+				anchors.top: parent.top
+				anchors.topMargin: Style.marginS
+				anchors.bottom: parent.bottom
+				anchors.bottomMargin: Style.marginS
+
+				clip: true
+				boundsBehavior: Flickable.StopAtBounds
+				model: installationView.logEntries
+
+				// Scrolled by the user: the view follows the new entries again once it is back at the end.
+				onContentYChanged: {
+					if (logList.moving){
+						logList.followsEnd = logList.atYEnd
+					}
+				}
+
+				onMovementEnded: {
+					logList.followsEnd = logList.atYEnd
+				}
+
+				onCountChanged: {
+					if (logList.count === 0){
+						logList.followsEnd = true
+					}
+					else if (logList.followsEnd){
+						logList.positionViewAtEnd()
+					}
+				}
+
+				delegate: Item {
+					id: logRow
+
+					objectName: "InstallationLogEntry"
+
+					readonly property bool isError: model.eventType === "Failed"
+
+					width: logList.width
+					height: Math.max(logRowText.height, Style.iconSizeS) + Style.marginXS * 2
+
+					BaseText {
+						id: logRowTime
+
+						anchors.left: parent.left
+						anchors.top: parent.top
+						anchors.topMargin: Style.marginXS
+
+						width: logTimeSample.width
+						text: model.time
+						color: Style.subtitleColor
+						font.family: Style.fontFamily
+						font.pixelSize: Style.fontSizeM
+					}
+
+					Image {
+						id: logRowIcon
+
+						anchors.left: logRowTime.right
+						anchors.leftMargin: Style.marginS
+						anchors.top: parent.top
+						anchors.topMargin: Style.marginXS
+
+						width: Style.iconSizeS
+						height: Style.iconSizeS
+						sourceSize.width: width
+						sourceSize.height: height
+						fillMode: Image.PreserveAspectFit
+						source: logRow.isError
+								? "qrc:/" + Style.getIconPath("Icons/Error", Icon.State.On, Icon.Mode.Normal)
+								: model.eventType === "Succeeded"
+								? "qrc:/" + Style.getIconPath("Icons/StateOk", Icon.State.On, Icon.Mode.Normal)
+								: ""
+					}
+
+					BaseText {
+						id: logRowSource
+
+						anchors.left: logRowIcon.right
+						anchors.leftMargin: Style.marginS
+						anchors.top: parent.top
+						anchors.topMargin: Style.marginXS
+
+						width: Math.min(Style.sizeHintXXS, logRow.width / 4)
+						text: model.source
+						elide: Text.ElideRight
+						color: Style.subtitleColor
+						font.family: Style.fontFamily
+						font.pixelSize: Style.fontSizeM
+					}
+
+					BaseText {
+						id: logRowText
+
+						anchors.left: logRowSource.right
+						anchors.leftMargin: Style.marginM
+						anchors.right: parent.right
+						anchors.top: parent.top
+						anchors.topMargin: Style.marginXS
+
+						text: model.text
+						wrapMode: Text.WordWrap
+						color: logRow.isError ? Style.errorTextColor : Style.textColor
+						font.family: model.eventType === "Started" || model.eventType === "Stage" ? Style.fontFamily : Style.fontFamilyBold
+						font.pixelSize: Style.fontSizeM
+					}
+				}
+			}
+
+			CustomScrollbar {
+				id: logScrollbar
+
+				anchors.right: parent.right
+				anchors.rightMargin: Style.marginS
+				anchors.top: logList.top
+				anchors.bottom: logList.bottom
+
+				secondSize: Style.marginS
+				targetItem: logList
+				alwaysVisible: false
+			}
+
+			BaseText {
+				anchors.centerIn: parent
+
+				visible: installationView.logEntries.count === 0
+				text: installationView.loaded || installationView.finished ? qsTr("No events yet") : qsTr("Loading...")
+				color: Style.inactiveTextColor
+				font.pixelSize: Style.fontSizeM
+			}
+		}
+
+		// The terminal of the agent selected in the list (as "Terminal" of the agent editor, TerminalView).
+		// Every agent selected so far keeps its own terminal, so its sessions stay open while another agent is
+		// selected or the log is shown.
 		Item {
 			id: terminalPane
 
@@ -722,10 +1030,10 @@ ViewBase {
 
 			anchors.left: parent.left
 			anchors.right: parent.right
-			anchors.top: terminalSeparator.bottom
+			anchors.top: lowerTabsBar.bottom
 			anchors.bottom: parent.bottom
 
-			visible: installationView.terminalAvailable
+			visible: installationView.terminalAvailable && installationView.lowerViewId === "Terminal"
 
 			BaseText {
 				id: terminalTitle

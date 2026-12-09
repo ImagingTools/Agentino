@@ -180,6 +180,23 @@ type ServiceVersionInstallation {
 	message: String
 }
 
+# An event of the installation on a service, in the log of the installation (InstallServiceVersionPayload.logEntries).
+type ServiceVersionInstallationLogEntry {
+	# Time of the event in UTC, ISO 8601 with milliseconds ("2026-12-09T10:15:30.125Z")
+	timestamp: String
+	agentId: ID
+	agentName: String
+	serviceId: ID
+	serviceName: String
+	# "Started" (the agent was asked to install the version), "Stage" (the agent began the stage "stage"),
+	# "Succeeded" (the version is installed), "Failed" (the installation failed: "message"; at the stage "stage"
+	# if the agent had reported one)
+	eventType: String
+	# One of ServiceVersionInstallation.stage
+	stage: String
+	message: String
+}
+
 type InstallServiceVersionPayload {
 	# ID of the installation (its state is requested with GetServiceVersionInstallation); empty if it was
 	# started on no service
@@ -192,6 +209,8 @@ type InstallServiceVersionPayload {
 	# given to the approved agents only, header "clientid")
 	urls: [String]
 	installations: [ServiceVersionInstallation]
+	# The events of the installation on all its services, in the order they happened (GetServiceVersionInstallation)
+	logEntries: [ServiceVersionInstallationLogEntry]
 }
 
 # A service and its version in the information of a version (version.info).

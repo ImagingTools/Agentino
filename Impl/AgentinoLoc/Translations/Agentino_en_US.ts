@@ -3588,6 +3588,38 @@
         <source>Select an agent to open its terminal</source>
         <translation>Select an agent to open its terminal</translation>
     </message>
+    <message>
+        <source>Log</source>
+        <translation>Log</translation>
+    </message>
+    <message>
+        <source>No events yet</source>
+        <translation>No events yet</translation>
+    </message>
+    <message>
+        <source>The installation was started</source>
+        <translation>The installation was started</translation>
+    </message>
+    <message>
+        <source>The version %1 is installed</source>
+        <translation>The version %1 is installed</translation>
+    </message>
+    <message>
+        <source>The version is installed</source>
+        <translation>The version is installed</translation>
+    </message>
+    <message>
+        <source>Unknown error</source>
+        <translation>Unknown error</translation>
+    </message>
+    <message>
+        <source>Failed at the stage &quot;%1&quot;: %2</source>
+        <translation>Failed at the stage &quot;%1&quot;: %2</translation>
+    </message>
+    <message>
+        <source>Failed: %1</source>
+        <translation>Failed: %1</translation>
+    </message>
 </context>
 <context>
     <name>InstallServiceVersionDialog</name>
