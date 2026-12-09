@@ -60,14 +60,29 @@ ViewBase {
 	readonly property bool terminalAvailable: PermissionsController.checkPermission("RemoteTerminal")
 
 	Component.onCompleted: {
-		installationView.lowerViewsModel.append({"id": "Log", "name": qsTr("Log")})
+		installationView.addLowerView("Log", qsTr("Log"), "Icons/EventLog")
 		if (installationView.terminalAvailable){
-			installationView.lowerViewsModel.append({"id": "Terminal", "name": qsTr("Terminal")})
+			installationView.addLowerView("Terminal", qsTr("Terminal"), "Icons/Terminal")
 		}
+	}
+
+	// A tab of the lower half, with the roles TabView.addTab gives the tabs of the documents (the same delegate).
+	function addLowerView(viewId, name, icon){
+		installationView.lowerViewsModel.append({
+			"id": viewId,
+			"name": name,
+			"icon": icon,
+			"description": "",
+			"waitName": false,
+			"pinned": false,
+			"loading": false,
+			"dirty": false
+		})
 	}
 
 	function selectLowerView(index){
 		if (index >= 0 && index < installationView.lowerViewsModel.count){
+			lowerTabsBar.selectedIndex = index
 			installationView.lowerViewId = installationView.lowerViewsModel.get(index).id
 		}
 	}
@@ -802,57 +817,38 @@ ViewBase {
 			}
 		}
 
-		Rectangle {
-			id: lowerSeparator
-
-			anchors.left: parent.left
-			anchors.right: parent.right
-			anchors.top: agentsPane.bottom
-
-			height: 1
-			color: Style.borderColor
-		}
-
-		// The tabs of the lower half: "Log" and "Terminal" (with the right of the remote terminal only).
-		Item {
+		// The tabs of the lower half: "Log" and "Terminal" (with the right of the remote terminal only). They look as
+		// the tabs of the documents at the top of the page (TabView of MultiDocWorkspaceView): the strip of the whole
+		// width with the background, the height, the spacing and the decorator of the style.
+		TabPanel {
 			id: lowerTabsBar
 
 			objectName: "InstallationLowerTabs"
 
 			anchors.left: parent.left
-			anchors.leftMargin: Style.marginXL
 			anchors.right: parent.right
-			anchors.rightMargin: Style.marginXL
-			anchors.top: lowerSeparator.bottom
-			anchors.topMargin: Style.marginS
+			anchors.top: agentsPane.bottom
 
-			height: Style.controlHeightL
+			// Not the panel's own width, which follows its implicit width (as TabView sets it).
+			maxWidth: parent.width
+			clip: true
+			isCloseEnable: false
+			model: installationView.lowerViewsModel
 
-			TabPanel {
-				id: lowerTabs
+			onTabClicked: {
+				installationView.selectLowerView(index)
+			}
 
-				anchors.left: parent.left
-				anchors.top: parent.top
-				anchors.bottom: parent.bottom
-
-				maxWidth: parent.width
-				color: "transparent"
-				isCloseEnable: false
-				spacing: 0
-				model: installationView.lowerViewsModel
-
-				onTabClicked: {
-					installationView.selectLowerView(index)
+			onLeftClicked: {
+				if (lowerTabsBar.selectedIndex > 0){
+					installationView.selectLowerView(lowerTabsBar.selectedIndex - 1)
 				}
 			}
 
-			Rectangle {
-				anchors.left: parent.left
-				anchors.right: parent.right
-				anchors.bottom: parent.bottom
-
-				height: 1
-				color: Style.borderColor
+			onRightClicked: {
+				if (lowerTabsBar.selectedIndex < installationView.lowerViewsModel.count - 1){
+					installationView.selectLowerView(lowerTabsBar.selectedIndex + 1)
+				}
 			}
 		}
 
