@@ -356,9 +356,25 @@ Ctrl+C always went to the shell. The pane now selects there on its own, as a ter
   a click without a drag takes the selection away. With a program that has the mouse, Shift gives the selection back here too.
 - The highlight is a half transparent layer over the text (three rectangles: the first row, the rows between, the last row), as in Windows Terminal.
 - Ctrl+C with a selection copies it (`wrappedSelectionText`: a wrapped line is copied whole, the blanks at the end of a line dropped) and takes it away;
-  without a selection Ctrl+C is the interrupt as before. Ctrl+Shift+C and Ctrl+Insert only copy. The right button copies the selection, or pastes when
+  without a selection Ctrl+C is the interrupt as before. Ctrl+Shift+C only copies; Ctrl+Insert copies a selection and goes to the program without one. The right button copies the selection, or pastes when
   there is none (the console of Windows). Typing takes the selection away; so does a change of the width and the trimming of the oldest lines.
 - Tests: the rows of wrapped lines, the copied text (wrapped lines, empty lines, blanks, a selection made upwards, rows past the end) and the word.
+
+## The clipboard of a program (OSC 52)
+
+A selection that a program makes with its own keys (a block of `mcedit` marked with Shift and the arrows, the visual mode of vim) is not a selection of the
+terminal: the terminal sees only the cells drawn in other colors. Such a text gets to the clipboard of the user only when the program gives it to the terminal,
+and the way of the terminals for it is OSC 52 (`ESC ] 52 ; c ; <base64> BEL` or `ST`):
+
+- The emulator decodes the base64 (UTF-8) and keeps the text (`takeClipboard`); the pane puts the last one on the clipboard ("Copied by the program").
+  A query (`?`) is not answered (the program would read the clipboard of the user), an empty text is ignored. An OSC up to 1 MiB is kept, a longer one is dropped.
+- Ctrl+Insert without a selection of the terminal goes to the program (in `mcedit` it is the copy of a block to the clipboard file of mc).
+- `mc` does not write OSC 52 by itself: it copies the block to its clipboard file and runs the command of `clipboard_store` in `[Misc]` of `~/.config/mc/ini`. On a
+  Linux agent the command can write OSC 52 to the terminal, for example
+  `clipboard_store=sh -c 'printf "\033]52;c;%s\a" "$(base64 -w0 ~/.cache/mc/mcedit/mcedit.clip)" > /dev/tty'`.
+  `mc.exe` on a Windows agent: not checked yet (whether its `clipboard_store` can reach the terminal through ConPTY).
+- In the web build the browser lets a page write the clipboard only for a while after an action of the user; the text of the program comes back right after
+  its key (Ctrl+Insert), within that time.
 
 ## The desktop (Qt) client
 

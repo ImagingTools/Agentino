@@ -304,6 +304,12 @@ Item {
 		if (replies.length > 0 && controller.running && !controller.connectionLost){
 			controller.sendRawInput(replies);
 		}
+		// What the program put on the clipboard (OSC 52: mc with clipboard_store, vim, tmux); the last text is what the clipboard holds.
+		let clips = Emulator.takeClipboard(root.emu);
+		if (clips.length > 0){
+			root.copyToClipboard(clips[clips.length - 1]);
+			root.showActionHint(qsTr("Copied by the program"));
+		}
 		root.syncEmulatorState();
 		if (!root.gridOwnsPane){
 			root.updatePrimaryScreen();
@@ -359,7 +365,8 @@ Item {
 		root.showCursorSolid();
 		let ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
 		let shift = (event.modifiers & Qt.ShiftModifier) !== 0;
-		if (ctrl && (event.key === Qt.Key_C || event.key === Qt.Key_Insert) && (root.selection !== null || shift || event.key === Qt.Key_Insert)){
+		// Ctrl+Insert without a selection of the terminal is the program's (the copy of a block in mcedit).
+		if (ctrl && ((event.key === Qt.Key_C && (root.selection !== null || shift)) || (event.key === Qt.Key_Insert && root.selection !== null))){
 			root.copyGridSelection();
 			event.accepted = true;
 			return;
@@ -1510,7 +1517,7 @@ Item {
 					let ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
 					let shift = (event.modifiers & Qt.ShiftModifier) !== 0;
 					// Ctrl+C copies the selection when there is one (otherwise it falls through to the shell below as a real interrupt);
-					// Ctrl+Shift+C and Ctrl+Insert only copy.
+					// Ctrl+Shift+C only copies; Ctrl+Insert copies the selection and goes to the program without one.
 					if (ctrl && (event.key === Qt.Key_C || event.key === Qt.Key_Insert)){
 						if (root.scrollbackSelection !== null){
 							root.copyScrollbackSelection();
@@ -1518,7 +1525,7 @@ Item {
 							event.accepted = true;
 							return;
 						}
-						if (shift || event.key === Qt.Key_Insert){
+						if (shift && event.key === Qt.Key_C){
 							event.accepted = true;
 							return;
 						}

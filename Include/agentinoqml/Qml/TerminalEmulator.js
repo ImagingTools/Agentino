@@ -10,6 +10,7 @@
 //   resize(t, cols, rows)            the grid changes its size and keeps what it can
 //   encodeKey(t, key)                the bytes that a key of the keyboard sends to the pty (see below)
 //   t.owned                          true while a program owns the screen: the alternate screen, or a program that draws the main one (see updateOwnership)
+//   takeClipboard(t)                 the texts that the program put on the clipboard (OSC 52)
 //   encodeMouse, encodePaste, encodeFocus   the bytes of a mouse event, of a paste and of the focus when the program asked for them
 //   selectionText, selectionColumns  the text of a rectangle-free (line by line) selection of the grid and its columns in a row
 //
@@ -50,6 +51,9 @@ var S_OSC = 4;
 var S_STRING = 5; // DCS, APC, PM and SOS: skipped up to the string terminator
 var S_STRING_ESC = 6; // an ESC in a string: "\" ends it
 var S_OSC_ESC = 7;
+
+// The longest OSC that is kept: a text that a program puts on the clipboard (OSC 52, base64) can be long. A longer one is dropped.
+var OSC_MAX_LENGTH = 1048576;
 
 // ── colors ──────────────────────────────────────────────────────────────────
 
@@ -135,12 +139,15 @@ function create(cols, rows){
 		scrolledOut: 0,
 		version: 0,
 		replies: [],
+		// The texts that the program gave to the clipboard (OSC 52), see takeClipboard.
+		clipboard: [],
 		onScrollOut: null,
 		// the parser
 		state: S_GROUND,
 		params: "",
 		intermediates: "",
 		osc: "",
+		oscOverflow: false,
 		high: 0,
 		// the modes
 		autoWrap: true,
@@ -261,6 +268,13 @@ function resize(t, cols, rows){
 function takeReplies(t){
 	var out = t.replies.join("");
 	t.replies = [];
+	return out;
+}
+
+// The texts that the program put on the clipboard with OSC 52 since the last call, in their order (the last one is what the clipboard holds).
+function takeClipboard(t){
+	var out = t.clipboard;
+	t.clipboard = [];
 	return out;
 }
 
@@ -1019,7 +1033,72 @@ function oscEnd(t){
 	if (code === "0" || code === "2"){
 		t.title = semi >= 0 ? text.substring(semi + 1) : "";
 	}
+	else if (code === "52" && semi >= 0 && !t.oscOverflow){
+		// OSC 52 ; Pc ; Pd: the program puts Pd (base64) on the clipboard (mc with clipboard_store, vim, tmux). A query ("?") is not answered:
+		// the program would read the clipboard of the user. An empty Pd (clear the clipboard) is ignored.
+		var rest = text.substring(semi + 1);
+		var semi2 = rest.indexOf(";");
+		var data = semi2 >= 0 ? rest.substring(semi2 + 1) : "";
+		if (data.length > 0 && data !== "?"){
+			var decoded = decodeBase64Utf8(data);
+			if (decoded !== null && decoded.length > 0){
+				t.clipboard.push(decoded);
+			}
+		}
+	}
 	t.osc = "";
+	t.oscOverflow = false;
+}
+
+var BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+// The text of base64 that holds UTF-8, or null when it is not base64. A broken sequence of UTF-8 gives U+FFFD.
+function decodeBase64Utf8(data){
+	var clean = String(data).replace(/[\s=]/g, "");
+	var bytes = [];
+	var buffer = 0;
+	var bits = 0;
+	for (var i = 0; i < clean.length; ++i){
+		var value = BASE64_ALPHABET.indexOf(clean.charAt(i));
+		if (value < 0){
+			return null;
+		}
+		buffer = ((buffer << 6) | value) & 0xffffff;
+		bits += 6;
+		if (bits >= 8){
+			bits -= 8;
+			bytes.push((buffer >> bits) & 0xff);
+		}
+	}
+	var text = "";
+	var k = 0;
+	while (k < bytes.length){
+		var b = bytes[k];
+		var need = b < 0x80 ? 0 : (b >= 0xc2 && b < 0xe0) ? 1 : (b >= 0xe0 && b < 0xf0) ? 2 : (b >= 0xf0 && b < 0xf5) ? 3 : -1;
+		var cp = need < 0 ? 0 : (need === 0 ? b : b & (0x3f >> need));
+		var ok = need >= 0 && k + need < bytes.length;
+		for (var j = 1; ok && j <= need; ++j){
+			var c = bytes[k + j];
+			if ((c & 0xc0) !== 0x80){
+				ok = false;
+			}
+			cp = (cp << 6) | (c & 0x3f);
+		}
+		if (!ok){
+			text += "\ufffd";
+			++k;
+			continue;
+		}
+		k += need + 1;
+		if (cp >= 0x10000){
+			cp -= 0x10000;
+			text += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff));
+		}
+		else{
+			text += String.fromCharCode(cp);
+		}
+	}
+	return text;
 }
 
 // Feeds the output of the pty; the sequences that a chunk cuts go on with the next chunk.
@@ -1099,6 +1178,7 @@ function feed(t, text){
 			else if (ch === "]"){
 				t.state = S_OSC;
 				t.osc = "";
+				t.oscOverflow = false;
 			}
 			else if (ch === "P" || ch === "_" || ch === "^" || ch === "X"){
 				t.state = S_STRING;
@@ -1149,8 +1229,11 @@ function feed(t, text){
 				t.state = S_GROUND;
 				oscEnd(t);
 			}
-			else if (t.osc.length < 4096){
+			else if (t.osc.length < OSC_MAX_LENGTH){
 				t.osc += ch;
+			}
+			else{
+				t.oscOverflow = true;
 			}
 			break;
 		case S_OSC_ESC:

@@ -22,7 +22,7 @@ const assert = {
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, '..', '..', 'Include', 'agentinoqml', 'Qml', 'TerminalEmulator.js'), 'utf8').replace(/^\.pragma library/m, '');
-const E = vm.runInNewContext(`${source}\n({ create, feed, resize, takeReplies, rowText, rowHtml, lastUsedColumn, clearScreen, encodeKey, encodeMouse, encodePaste, encodeFocus, selectionText, selectionColumns, wrappedRows, wrappedSelectionText, wrappedWordSelection, buildRowHtml, paletteColor, FL_BOLD, FL_INVERSE, FL_UNDERLINE, FL_DIM, FL_ITALIC, FL_STRIKE, RGB_BASE })`);
+const E = vm.runInNewContext(`${source}\n({ create, feed, resize, takeReplies, takeClipboard, decodeBase64Utf8, rowText, rowHtml, lastUsedColumn, clearScreen, encodeKey, encodeMouse, encodePaste, encodeFocus, selectionText, selectionColumns, wrappedRows, wrappedSelectionText, wrappedWordSelection, buildRowHtml, paletteColor, FL_BOLD, FL_INVERSE, FL_UNDERLINE, FL_DIM, FL_ITALIC, FL_STRIKE, RGB_BASE })`);
 
 // every recording of fixtures/ (made by tools/record.mjs) with the screens that the reference gave for it (tools/reference.mjs)
 const fixtureDir = path.join(here, 'fixtures');
@@ -255,6 +255,24 @@ test('the title (OSC 0 and 2) ends with BEL or ST and is cut by chunks', () => {
 	E.feed(t, 'o\x1b\\x');
 	assert.equal(t.title, 'two');
 	assert.equal(E.rowText(t, 0), 'x');
+});
+
+test('OSC 52: the program puts a text on the clipboard (BEL or ST, cut by chunks, UTF-8), a query and bad base64 are ignored', () => {
+	const b64 = (text) => Buffer.from(text, 'utf8').toString('base64');
+	const t = E.create(10, 2);
+	E.feed(t, `\x1b]52;c;${b64('hello')}\x07`);
+	assert.deepEqual(E.takeClipboard(t), ['hello']);
+	assert.deepEqual(E.takeClipboard(t), [], 'taken once');
+	const data = b64('строка 1\nстрока 2 ✓ 😀');
+	E.feed(t, `\x1b]52;;${data.substring(0, 7)}`);
+	E.feed(t, `${data.substring(7)}\x1b\\x`);
+	assert.deepEqual(E.takeClipboard(t), ['строка 1\nстрока 2 ✓ 😀']);
+	assert.equal(E.rowText(t, 0), 'x', 'nothing of the sequence is printed');
+	E.feed(t, '\x1b]52;c;?\x07\x1b]52;c;\x07\x1b]52;c;not*base64\x07');
+	assert.deepEqual(E.takeClipboard(t), []);
+	assert.deepEqual(E.takeReplies(t), '', 'the query is not answered');
+	assert.equal(E.decodeBase64Utf8(Buffer.from([0x61, 0xff, 0x62]).toString('base64')), 'a\ufffdb', 'a broken UTF-8 byte');
+	assert.equal(E.decodeBase64Utf8(Buffer.from([0x61, 0xd0]).toString('base64')), 'a\ufffd', 'a sequence cut at the end');
 });
 
 test('strings that are skipped and the unknown sequences print nothing', () => {
