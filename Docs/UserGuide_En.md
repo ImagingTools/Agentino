@@ -287,7 +287,17 @@ The main window consists of:
     an earlier update): a service of the agent is stopped as a service and
     started again after the update, another process is ended; if they have
     not ended within the stop time (attribute `StopTimeout`, 60 seconds),
-    the update fails. The script copies the content of its folder (except the
+    the update fails. A process running a replaced executable (or its
+    `<name>.old`) is remembered before it is ended and started again after
+    the update (and after a failed update) — the new file with the same
+    command-line arguments. Its working folder is the folder of the
+    executable on Windows and its former working folder on Linux; it gets
+    the environment of the agent. Only processes of the user the agent runs
+    as (on Windows also in its session) are started again: the agent does
+    not start the program of another user under its own account and writes
+    a warning to the log instead. Processes that only use the files of the
+    service (e.g. have loaded its library) are not started again. The
+    script copies the content of its folder (except the
     install scripts) into the folder of the service and removes its
     temporary folder; the exit code 0 means success, the output of the
     script goes to the log of the agent. A file renamed to `<name>.old` by

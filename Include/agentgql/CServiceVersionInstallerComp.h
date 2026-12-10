@@ -70,12 +70,17 @@ namespace agentgql
 	   the service the archive has, and their "<file>.old" left by an earlier update) are stopped
 	   (IServiceController::StopFileUsers): a service of the agent is stopped as a service and started again
 	   after the update, another process is ended; the update fails if they have not ended within StopTimeout.
+	   A process ended because it runs one of the replaced executables (or its "<file>.old") is started again
+	   after the update with the command it was started with (the new executable, the same arguments; see
+	   IProcessHost::GetProcessCommand): only a process of the user the agent runs as - the program of another
+	   user is not started under the account of the agent (a warning in the log).
 	   The agent itself is not stopped: a file it uses (a plugin of the service it has loaded) is renamed to
 	   "<file>.old" by the script and replaced, the agent uses the new one after its restart (a warning in the
 	   log). After the script, a file renamed to "<file>.old" that another process still uses was not replaced:
 	   the update fails with the list of such files;
 	5. starts the service if it ran before the update (a service that did not run stays stopped, the stage "Start"
-	   is not reported), and the services stopped because they used the replaced files;
+	   is not reported), the services stopped because they used the replaced files, and the processes of the
+	   replaced executables ended for the update;
 	6. removes the temporary folder (what the scripts have left of it) and sets the version of the service
 	   (IServiceInfo::GetServiceVersion), so the server counts the installation of the version.
 	Examples of the scripts: Docs/ServiceUpdateScripts.
@@ -201,6 +206,9 @@ private:
 		QStringList agentFilePaths;
 		// The other services of the agent stopped because they use the replaced files: they run again after the update
 		QList<QByteArray> stoppedServiceIds;
+		// The processes (not services of the agent) ended because they run a replaced executable: they are started
+		// again with their commands after the update (StartEndedProcesses)
+		QList<agentinodata::IProcessHost::ProcessCommand> endedProcesses;
 		// The stage begun last ("Download", "Unpack", "Stop", "Copy", "Start"): the update can be cancelled before "Stop"
 		QString stage;
 		// Progress of the stage in percent (0-100), -1 if the stage has no progress ("Stop", "Start"): the archives
@@ -446,6 +454,13 @@ private:
 		Start the other services of the agent stopped because they used the replaced files.
 	*/
 	void StartStoppedServices();
+
+	/**
+		Start the processes ended because they ran a replaced executable again, with their commands (a process
+		run from "<file>.old" of an earlier update runs the new file). Also after a failed update: they were
+		ended by it. A process whose command is not known, or of another user, is not started (a warning).
+	*/
+	void StartEndedProcesses();
 
 	/**
 		Stop the running install script.

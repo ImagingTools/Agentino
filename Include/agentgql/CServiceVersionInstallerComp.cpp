@@ -888,8 +888,9 @@ void CServiceVersionInstallerComp::ReleaseReplacedFiles()
 	QList<QByteArray> stoppedServiceIds;
 	QStringList agentFilePaths;
 	QStringList remainingProcesses;
+	QList<agentinodata::IProcessHost::ProcessCommand> endedExecutables;
 	QString errorMessage;
-	if (!m_serviceControllerCompPtr->StopFileUsers(m_currentUpdate.releasedFiles, force, stoppedServiceIds, agentFilePaths, remainingProcesses, errorMessage)){
+	if (!m_serviceControllerCompPtr->StopFileUsers(m_currentUpdate.releasedFiles, force, stoppedServiceIds, agentFilePaths, remainingProcesses, endedExecutables, errorMessage)){
 		FailUpdate(QStringLiteral("Unable to stop the processes using the files of the service: %1").arg(errorMessage), m_currentUpdate.wasRunning);
 
 		return;
@@ -898,6 +899,21 @@ void CServiceVersionInstallerComp::ReleaseReplacedFiles()
 	for (const QByteArray& serviceId : stoppedServiceIds){
 		if (serviceId != m_currentUpdate.serviceId && !m_currentUpdate.stoppedServiceIds.contains(serviceId)){
 			m_currentUpdate.stoppedServiceIds << serviceId;
+		}
+	}
+
+	// A process being ended is given by every call until it has ended: its command read first is kept.
+	for (const agentinodata::IProcessHost::ProcessCommand& command : std::as_const(endedExecutables)){
+		bool isKnown = false;
+		for (const agentinodata::IProcessHost::ProcessCommand& endedProcess : std::as_const(m_currentUpdate.endedProcesses)){
+			if (endedProcess.pid == command.pid){
+				isKnown = true;
+				break;
+			}
+		}
+
+		if (!isKnown){
+			m_currentUpdate.endedProcesses << command;
 		}
 	}
 
@@ -1073,6 +1089,7 @@ void CServiceVersionInstallerComp::StartUpdatedService()
 	}
 
 	StartStoppedServices();
+	StartEndedProcesses();
 
 	// 6. Remove the temporary folder (what the install scripts have left of it).
 	RemoveWorkFolder();
@@ -1124,6 +1141,7 @@ void CServiceVersionInstallerComp::FailUpdate(const QString& errorMessage, bool 
 	}
 
 	StartStoppedServices();
+	StartEndedProcesses();
 
 	ReportResult(false, errorMessage);
 
@@ -1666,6 +1684,71 @@ void CServiceVersionInstallerComp::StartStoppedServices()
 						0,
 						QStringLiteral("Unable to start the service '%1' again: it was stopped for the update of the service '%2'")
 									.arg(serviceName, m_currentUpdate.serviceName),
+						"CServiceVersionInstallerComp");
+		}
+	}
+}
+
+
+void CServiceVersionInstallerComp::StartEndedProcesses()
+{
+	const QList<agentinodata::IProcessHost::ProcessCommand> commands = m_currentUpdate.endedProcesses;
+	m_currentUpdate.endedProcesses.clear();
+
+#ifdef Q_OS_WIN
+	const Qt::CaseSensitivity caseSensitivity = Qt::CaseInsensitive;
+#else
+	const Qt::CaseSensitivity caseSensitivity = Qt::CaseSensitive;
+#endif
+
+	for (agentinodata::IProcessHost::ProcessCommand command : commands){
+		const QString processName = QStringLiteral("%1 (PID %2)")
+					.arg(QDir::toNativeSeparators(command.program))
+					.arg(command.pid);
+
+		if (!command.errorMessage.isEmpty()){
+			SendWarningMessage(
+						0,
+						QStringLiteral("The process %1 ended for the update of the service '%2' is not started again: %3")
+									.arg(processName, m_currentUpdate.serviceName, command.errorMessage),
+						"CServiceVersionInstallerComp");
+
+			continue;
+		}
+
+		// A process of "<file>.old" of an earlier update runs the new file (the old one is removed by the update).
+		if (command.program.endsWith(s_oldFileSuffix, caseSensitivity)){
+			const QString newProgram = command.program.left(command.program.size() - s_oldFileSuffix.size());
+			if (QFileInfo(newProgram).isFile()){
+				command.program = newProgram;
+			}
+		}
+
+		if (!QFileInfo(command.program).isFile()){
+			SendWarningMessage(
+						0,
+						QStringLiteral("The process %1 ended for the update of the service '%2' is not started again: its executable does not exist any more")
+									.arg(processName, m_currentUpdate.serviceName),
+						"CServiceVersionInstallerComp");
+
+			continue;
+		}
+
+		qint64 pid = 0;
+		QString errorMessage;
+		if (m_serviceControllerCompPtr->StartProcess(command, pid, errorMessage)){
+			SendInfoMessage(
+						0,
+						QStringLiteral("The process %1 ended for the update of the service '%2' was started again (PID %3)")
+									.arg(processName, m_currentUpdate.serviceName)
+									.arg(pid),
+						"CServiceVersionInstallerComp");
+		}
+		else{
+			SendErrorMessage(
+						0,
+						QStringLiteral("Unable to start the process %1 again: it was ended for the update of the service '%2': %3")
+									.arg(processName, m_currentUpdate.serviceName, errorMessage),
 						"CServiceVersionInstallerComp");
 		}
 	}
