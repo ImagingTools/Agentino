@@ -23,6 +23,7 @@
 #	include <vector>
 #	ifdef _MSC_VER
 #		pragma comment(lib, "Rstrtmgr.lib")
+#		pragma comment(lib, "Advapi32.lib")
 #	endif
 #else
 #	include <errno.h>
@@ -54,6 +55,97 @@ void CloseNativeHandle(void*& handle)
 	handle = nullptr;
 #endif
 }
+
+
+#ifdef Q_OS_WIN
+/**
+	The user of a process: \a tokenUser gets the TOKEN_USER of its token.
+*/
+bool ReadProcessUser(HANDLE processHandle, std::vector<BYTE>& tokenUser)
+{
+	HANDLE tokenHandle = nullptr;
+	if (!::OpenProcessToken(processHandle, TOKEN_QUERY, &tokenHandle)){
+		return false;
+	}
+
+	DWORD size = 0;
+	::GetTokenInformation(tokenHandle, TokenUser, nullptr, 0, &size);
+	if (size == 0){
+		::CloseHandle(tokenHandle);
+		return false;
+	}
+
+	tokenUser.assign(size, 0);
+	const BOOL ok = ::GetTokenInformation(tokenHandle, TokenUser, tokenUser.data(), size, &size);
+	::CloseHandle(tokenHandle);
+
+	return ok != FALSE;
+}
+
+
+// The UNICODE_STRING of ntdll (winternl.h is not included).
+struct NativeUnicodeString
+{
+	USHORT Length;
+	USHORT MaximumLength;
+	PWSTR Buffer;
+};
+
+typedef LONG (NTAPI *NtQueryInformationProcessFunction)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+
+// PROCESSINFOCLASS::ProcessCommandLineInformation (Windows 8.1 and later)
+const ULONG s_processCommandLineInformation = 60;
+
+
+/**
+	The command line of a process (NtQueryInformationProcess, as the Task Manager shows it).
+*/
+bool ReadProcessCommandLine(qint64 pid, QString& commandLine, QString& errorMessage)
+{
+	commandLine.clear();
+
+	HMODULE ntdllHandle = ::GetModuleHandleW(L"ntdll.dll");
+	const NtQueryInformationProcessFunction queryFunction = ntdllHandle != nullptr
+				? reinterpret_cast<NtQueryInformationProcessFunction>(::GetProcAddress(ntdllHandle, "NtQueryInformationProcess"))
+				: nullptr;
+	if (queryFunction == nullptr){
+		errorMessage = QStringLiteral("NtQueryInformationProcess is not available");
+		return false;
+	}
+
+	HANDLE processHandle = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+	if (processHandle == nullptr || processHandle == INVALID_HANDLE_VALUE){
+		errorMessage = QStringLiteral("OpenProcess(query) failed for pid %1 (err %2)").arg(pid).arg(static_cast<qulonglong>(::GetLastError()));
+		return false;
+	}
+
+	// The first call gives the size of the buffer.
+	ULONG size = 0;
+	queryFunction(processHandle, s_processCommandLineInformation, nullptr, 0, &size);
+	if (size < sizeof(NativeUnicodeString)){
+		size = sizeof(NativeUnicodeString) + 32768 * sizeof(wchar_t);
+	}
+
+	std::vector<BYTE> buffer(size, 0);
+	const LONG status = queryFunction(processHandle, s_processCommandLineInformation, buffer.data(), size, &size);
+	::CloseHandle(processHandle);
+
+	if (status < 0){
+		errorMessage = QStringLiteral("Unable to read the command line of process %1 (status 0x%2)")
+					.arg(pid)
+					.arg(static_cast<qulonglong>(static_cast<ULONG>(status)), 8, 16, QLatin1Char('0'));
+		return false;
+	}
+
+	// The string is in the buffer, after the UNICODE_STRING pointing to it.
+	const NativeUnicodeString* stringPtr = reinterpret_cast<const NativeUnicodeString*>(buffer.data());
+	if (stringPtr->Buffer != nullptr && stringPtr->Length > 0){
+		commandLine = QString::fromWCharArray(stringPtr->Buffer, static_cast<int>(stringPtr->Length / sizeof(wchar_t)));
+	}
+
+	return true;
+}
+#endif
 
 
 } // namespace
@@ -477,6 +569,68 @@ QString CProcessHostComp::GetProcessPath(qint64 pid) const
 	}
 
 	return imagePath;
+}
+
+
+bool CProcessHostComp::GetProcessCommand(qint64 pid, ProcessCommand& command, QString& errorMessage) const
+{
+	command = ProcessCommand();
+	command.pid = pid;
+
+	if (pid <= 0 || pid == QCoreApplication::applicationPid()){
+		errorMessage = QStringLiteral("Invalid pid %1").arg(pid);
+		return false;
+	}
+
+	// The program of another user is not started by the agent under its own account.
+	if (!IsProcessOfAgentUser(pid, errorMessage)){
+		return false;
+	}
+
+	if (!QueryProcessImagePath(pid, command.program, errorMessage)){
+		return false;
+	}
+
+	if (!QueryProcessArguments(pid, command.arguments, command.nativeArguments, command.workingDirectory, errorMessage)){
+		return false;
+	}
+
+	if (command.workingDirectory.isEmpty()){
+		command.workingDirectory = QFileInfo(command.program).absolutePath();
+	}
+
+	return true;
+}
+
+
+bool CProcessHostComp::StartProcess(const ProcessCommand& command, qint64& pid, QString& errorMessage)
+{
+	pid = 0;
+
+	if (command.program.isEmpty()){
+		errorMessage = QStringLiteral("No program to start");
+		return false;
+	}
+
+	QProcess process;
+	process.setProgram(command.program);
+	process.setArguments(command.arguments);
+#ifdef Q_OS_WIN
+	// The command line after the program as it was: its quoting is kept.
+	if (!command.nativeArguments.isEmpty()){
+		process.setNativeArguments(command.nativeArguments);
+	}
+#endif
+	if (!command.workingDirectory.isEmpty() && QFileInfo(command.workingDirectory).isDir()){
+		process.setWorkingDirectory(command.workingDirectory);
+	}
+
+	if (!process.startDetached(&pid)){
+		errorMessage = process.errorString();
+		return false;
+	}
+
+	return true;
 }
 
 
@@ -979,6 +1133,148 @@ bool CProcessHostComp::QueryProcessImagePath(qint64 pid, QString& imagePath, QSt
 	}
 	imagePath = QString::fromUtf8(target);
 	return true;
+#endif
+}
+
+
+bool CProcessHostComp::IsProcessOfAgentUser(qint64 pid, QString& errorMessage)
+{
+#ifdef Q_OS_WIN
+	// A process of another session (e.g. the desktop of a user while the agent runs as a Windows service) would
+	// be started in the session of the agent.
+	DWORD processSessionId = 0;
+	DWORD agentSessionId = 0;
+	if (!::ProcessIdToSessionId(static_cast<DWORD>(pid), &processSessionId) ||
+				!::ProcessIdToSessionId(::GetCurrentProcessId(), &agentSessionId)){
+		errorMessage = QStringLiteral("Unable to get the session of process %1 (err %2)").arg(pid).arg(static_cast<qulonglong>(::GetLastError()));
+		return false;
+	}
+
+	if (processSessionId != agentSessionId){
+		errorMessage = QStringLiteral("It runs in another session (%1) than the agent (%2)").arg(processSessionId).arg(agentSessionId);
+		return false;
+	}
+
+	HANDLE processHandle = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+	if (processHandle == nullptr || processHandle == INVALID_HANDLE_VALUE){
+		errorMessage = QStringLiteral("OpenProcess(query) failed for pid %1 (err %2)").arg(pid).arg(static_cast<qulonglong>(::GetLastError()));
+		return false;
+	}
+
+	std::vector<BYTE> processUser;
+	std::vector<BYTE> agentUser;
+	const bool isProcessUserRead = ReadProcessUser(processHandle, processUser);
+	::CloseHandle(processHandle);
+
+	if (!isProcessUserRead){
+		errorMessage = QStringLiteral("Unable to get the user of process %1: it runs as another user").arg(pid);
+		return false;
+	}
+
+	if (!ReadProcessUser(::GetCurrentProcess(), agentUser)){
+		errorMessage = QStringLiteral("Unable to get the user of the agent (err %1)").arg(static_cast<qulonglong>(::GetLastError()));
+		return false;
+	}
+
+	if (!::EqualSid(reinterpret_cast<TOKEN_USER*>(processUser.data())->User.Sid, reinterpret_cast<TOKEN_USER*>(agentUser.data())->User.Sid)){
+		errorMessage = QStringLiteral("It runs as another user than the agent");
+		return false;
+	}
+
+	return true;
+#elif defined(Q_OS_LINUX)
+	const QFileInfo processInfo(QStringLiteral("/proc/%1").arg(pid));
+	if (!processInfo.exists()){
+		errorMessage = QStringLiteral("Process %1 does not exist").arg(pid);
+		return false;
+	}
+
+	if (processInfo.ownerId() != static_cast<uint>(::geteuid())){
+		errorMessage = QStringLiteral("It runs as another user (UID %1) than the agent (UID %2)").arg(processInfo.ownerId()).arg(static_cast<uint>(::geteuid()));
+		return false;
+	}
+
+	return true;
+#else
+	Q_UNUSED(pid);
+	errorMessage = QStringLiteral("The user of a process is not known on this system");
+	return false;
+#endif
+}
+
+
+bool CProcessHostComp::QueryProcessArguments(
+			qint64 pid,
+			QStringList& arguments,
+			QString& nativeArguments,
+			QString& workingDirectory,
+			QString& errorMessage)
+{
+	arguments.clear();
+	nativeArguments.clear();
+	workingDirectory.clear();
+
+#ifdef Q_OS_WIN
+	QString commandLine;
+	if (!ReadProcessCommandLine(pid, commandLine, errorMessage)){
+		return false;
+	}
+
+	// The program is the first part of the command line: quoted, or up to the first space. The executable is
+	// started by its path (QueryProcessImagePath); the rest is passed as it was.
+	int index = 0;
+	while (index < commandLine.size() && commandLine[index].isSpace()){
+		++index;
+	}
+
+	if (index < commandLine.size() && commandLine[index] == QLatin1Char('"')){
+		const int closingIndex = commandLine.indexOf(QLatin1Char('"'), index + 1);
+		index = closingIndex < 0 ? commandLine.size() : closingIndex + 1;
+	}
+	else{
+		while (index < commandLine.size() && !commandLine[index].isSpace()){
+			++index;
+		}
+	}
+
+	while (index < commandLine.size() && commandLine[index].isSpace()){
+		++index;
+	}
+
+	nativeArguments = commandLine.mid(index);
+
+	// The working directory of another process is in its memory only: the folder of the executable is used.
+	return true;
+#elif defined(Q_OS_LINUX)
+	QFile commandLineFile(QStringLiteral("/proc/%1/cmdline").arg(pid));
+	if (!commandLineFile.open(QIODevice::ReadOnly)){
+		errorMessage = QStringLiteral("Unable to read the command line of process %1: %2").arg(pid).arg(commandLineFile.errorString());
+		return false;
+	}
+
+	// The arguments are separated by NUL, the first one is the program.
+	QByteArray data = commandLineFile.readAll();
+	if (data.isEmpty()){
+		errorMessage = QStringLiteral("The command line of process %1 is empty").arg(pid);
+		return false;
+	}
+
+	if (data.endsWith('\0')){
+		data.chop(1);
+	}
+
+	const QList<QByteArray> parts = data.split('\0');
+	for (int i = 1; i < parts.count(); ++i){
+		arguments << QString::fromLocal8Bit(parts[i]);
+	}
+
+	workingDirectory = QFile::symLinkTarget(QStringLiteral("/proc/%1/cwd").arg(pid));
+
+	return true;
+#else
+	Q_UNUSED(pid);
+	errorMessage = QStringLiteral("The command line of a process is not known on this system");
+	return false;
 #endif
 }
 

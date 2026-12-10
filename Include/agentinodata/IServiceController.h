@@ -8,6 +8,7 @@
 #include <QtCore/QStringList>
 
 // Agentino includes
+#include <agentinodata/IProcessHost.h>
 #include <agentinodata/IServiceStatusProvider.h>
 
 
@@ -47,6 +48,11 @@ public:
 		\param agentFilePaths		Set to the files the agent itself uses (e.g. the plugins of a service it has loaded).
 		\param remainingProcesses	Set to the processes still using the files (being stopped or not stoppable), as
 									"<executable> (PID <pid>)".
+		\param endedExecutables		Set to the other processes this call ends whose executable is one of the files
+									(they run the executable, not only use it): their commands, read before they are
+									ended, to start them again after the update (StartProcess). A process whose command
+									is not known or that runs as another user has the reason in its errorMessage. A
+									process being ended (not on Windows) is given by every call until it has ended.
 		\return	\c false if the users of the files cannot be looked for (\c errorMessage tells why).
 	*/
 	virtual bool StopFileUsers(
@@ -55,7 +61,14 @@ public:
 				QList<QByteArray>& stoppedServiceIds,
 				QStringList& agentFilePaths,
 				QStringList& remainingProcesses,
+				QList<IProcessHost::ProcessCommand>& endedExecutables,
 				QString& errorMessage) = 0;
+
+	/**
+		Start a process ended by StopFileUsers again with its command (IProcessHost::StartProcess): detached from
+		the agent, not as a service.
+	*/
+	virtual bool StartProcess(const IProcessHost::ProcessCommand& command, qint64& pid, QString& errorMessage) = 0;
 };
 
 

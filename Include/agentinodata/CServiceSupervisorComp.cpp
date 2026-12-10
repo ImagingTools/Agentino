@@ -342,6 +342,7 @@ bool CServiceSupervisorComp::StopFileUsers(
 			QList<QByteArray>& stoppedServiceIds,
 			QStringList& agentFilePaths,
 			QStringList& remainingProcesses,
+			QList<IProcessHost::ProcessCommand>& endedExecutables,
 			QString& errorMessage)
 {
 	if (QThread::currentThread() != thread()){
@@ -349,16 +350,18 @@ bool CServiceSupervisorComp::StopFileUsers(
 		QList<QByteArray> localStoppedServiceIds;
 		QStringList localAgentFilePaths;
 		QStringList localRemainingProcesses;
+		QList<IProcessHost::ProcessCommand> localEndedExecutables;
 		QString localError;
 		const bool invoked = QMetaObject::invokeMethod(
 					this,
 					[&]() {
-						ok = StopFileUsers(filePaths, force, localStoppedServiceIds, localAgentFilePaths, localRemainingProcesses, localError);
+						ok = StopFileUsers(filePaths, force, localStoppedServiceIds, localAgentFilePaths, localRemainingProcesses, localEndedExecutables, localError);
 					},
 					Qt::BlockingQueuedConnection);
 		stoppedServiceIds = localStoppedServiceIds;
 		agentFilePaths = localAgentFilePaths;
 		remainingProcesses = localRemainingProcesses;
+		endedExecutables = localEndedExecutables;
 		errorMessage = invoked ? localError : QStringLiteral("Unable to invoke StopFileUsers on the thread of the supervisor");
 
 		return invoked && ok;
@@ -367,6 +370,7 @@ bool CServiceSupervisorComp::StopFileUsers(
 	stoppedServiceIds.clear();
 	agentFilePaths.clear();
 	remainingProcesses.clear();
+	endedExecutables.clear();
 
 	if (!m_processHostCompPtr.IsValid()){
 		errorMessage = QStringLiteral("ProcessHost not configured");
@@ -443,11 +447,28 @@ bool CServiceSupervisorComp::StopFileUsers(
 			continue;
 		}
 
+		// A process running one of the files (an executable of the service folder): its command is read before it
+		// is ended, so it can be started again after the update.
+		IProcessHost::ProcessCommand command;
+		const bool isExecutable = IsOneOfFiles(processPath, filePaths);
+		if (isExecutable){
+			QString commandError;
+			if (!m_processHostCompPtr->GetProcessCommand(pid, command, commandError)){
+				command.pid = pid;
+				command.program = processPath;
+				command.errorMessage = commandError;
+			}
+		}
+
 		// Another process: it is ended; the next call finds it again until it has ended. The reason of a failure is
 		// given with the process (the calls are repeated: no message of every one).
 		QString endError;
 		if (m_processHostCompPtr->EndUntrackedProcess(pid, force, endError)){
 			remainingProcesses << processName;
+
+			if (isExecutable){
+				endedExecutables << command;
+			}
 		}
 		else{
 			remainingProcesses << QStringLiteral("%1: %2").arg(processName, endError);
@@ -455,6 +476,20 @@ bool CServiceSupervisorComp::StopFileUsers(
 	}
 
 	return true;
+}
+
+
+bool CServiceSupervisorComp::StartProcess(const IProcessHost::ProcessCommand& command, qint64& pid, QString& errorMessage)
+{
+	pid = 0;
+
+	if (!m_processHostCompPtr.IsValid()){
+		errorMessage = QStringLiteral("ProcessHost not configured");
+
+		return false;
+	}
+
+	return m_processHostCompPtr->StartProcess(command, pid, errorMessage);
 }
 
 
@@ -1121,6 +1156,39 @@ void CServiceSupervisorComp::RefreshTypeCatalog(const QByteArray& serviceId) con
 	const QByteArray typeId = info->GetServiceTypeId().toUtf8();
 	QString error;
 	m_typeCatalogCompPtr->EnsureTypeLoaded(typeId, pluginDir, fileInfo.baseName(), error);
+}
+
+
+bool CServiceSupervisorComp::IsOneOfFiles(const QString& filePath, const QStringList& filePaths)
+{
+	if (filePath.isEmpty()){
+		return false;
+	}
+
+#ifdef Q_OS_WIN
+	const Qt::CaseSensitivity caseSensitivity = Qt::CaseInsensitive;
+#else
+	const Qt::CaseSensitivity caseSensitivity = Qt::CaseSensitive;
+#endif
+
+	const QFileInfo fileInfo(filePath);
+	const QString canonicalPath = fileInfo.canonicalFilePath();
+	const QString cleanPath = QDir::cleanPath(fileInfo.absoluteFilePath());
+
+	for (const QString& otherPath : filePaths){
+		const QFileInfo otherInfo(otherPath);
+		const QString otherCanonicalPath = otherInfo.canonicalFilePath();
+		if (!canonicalPath.isEmpty() && !otherCanonicalPath.isEmpty()){
+			if (QString::compare(canonicalPath, otherCanonicalPath, caseSensitivity) == 0){
+				return true;
+			}
+		}
+		else if (QString::compare(cleanPath, QDir::cleanPath(otherInfo.absoluteFilePath()), caseSensitivity) == 0){
+			return true;
+		}
+	}
+
+	return false;
 }
 
 

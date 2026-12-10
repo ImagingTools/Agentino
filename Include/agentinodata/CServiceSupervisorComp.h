@@ -72,7 +72,9 @@ public:
 				QList<QByteArray>& stoppedServiceIds,
 				QStringList& agentFilePaths,
 				QStringList& remainingProcesses,
+				QList<IProcessHost::ProcessCommand>& endedExecutables,
 				QString& errorMessage) override;
+	virtual bool StartProcess(const IProcessHost::ProcessCommand& command, qint64& pid, QString& errorMessage) override;
 
 protected:
 	// reimplemented (icomp::CComponentBase)
@@ -108,6 +110,10 @@ private:
 	RestartPolicy PolicyFor(const QByteArray& serviceId) const;
 	void RefreshTypeCatalog(const QByteArray& serviceId) const;
 	static IServiceStatusInfo::ServiceStatus ToLegacyStatus(ServiceRuntimeStatus status);
+	/**
+		Whether \a filePath is one of \a filePaths (by the canonical paths; case-insensitive on Windows).
+	*/
+	static bool IsOneOfFiles(const QString& filePath, const QStringList& filePaths);
 	void AutoStartServices();
 	void CancelTimer(QHash<QByteArray, QTimer*>& timers, const QByteArray& serviceId);
 	void ArmHealthTimer(const QByteArray& serviceId);

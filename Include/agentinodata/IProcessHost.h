@@ -49,6 +49,25 @@ public:
 		QString expectedProgram;
 	};
 
+	/**
+		The command a running process was started with: the update of a service reads it before it ends a process
+		of a replaced executable, to start the process again after the update (GetProcessCommand, StartProcess).
+	*/
+	struct ProcessCommand
+	{
+		qint64 pid = 0;
+		/** Path of the executable of the process. */
+		QString program;
+		/** Arguments of the process (not on Windows: see nativeArguments). */
+		QStringList arguments;
+		/** Windows: the command line after the program, as it was (its quoting is kept). */
+		QString nativeArguments;
+		/** Working directory of the process; on Windows the folder of the executable (it is not readable there). */
+		QString workingDirectory;
+		/** Why the process cannot be started again (the command is not known, or it runs as another user). */
+		QString errorMessage;
+	};
+
 	virtual bool Spawn(const SpawnRequest& request, qint64& pid, QString& errorMessage) = 0;
 	/**
 		Attach to an existing OS process by PID (no spawn). Used after agent restart
@@ -82,6 +101,18 @@ public:
 		Path of the executable of a process; empty if it is not known.
 	*/
 	virtual QString GetProcessPath(qint64 pid) const = 0;
+	/**
+		The command the process \a pid was started with, to start it again (StartProcess). Only a process of the
+		user the agent runs as (on Windows also in its session) can be started again: the agent does not start
+		the program of another user with its arguments under its own account.
+		\return	\c false if the command is not known or the process runs as another user (\a errorMessage tells why).
+	*/
+	virtual bool GetProcessCommand(qint64 pid, ProcessCommand& command, QString& errorMessage) const = 0;
+	/**
+		Start a process with the command (GetProcessCommand) detached from the agent: it is not supervised and
+		keeps running when the agent ends. It gets the environment of the agent.
+	*/
+	virtual bool StartProcess(const ProcessCommand& command, qint64& pid, QString& errorMessage) = 0;
 	/**
 		Drop tracking for \a serviceId. Does not kill an adopted process
 		(use ForceKill/SignalStop for intentional stop). Spawned QProcess children

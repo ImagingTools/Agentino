@@ -51,6 +51,8 @@ public:
 	virtual QHash<QString, QList<qint64>> FindFileUsers(const QStringList& filePaths) const override;
 	virtual bool EndUntrackedProcess(qint64 pid, bool force, QString& errorMessage) override;
 	virtual QString GetProcessPath(qint64 pid) const override;
+	virtual bool GetProcessCommand(qint64 pid, ProcessCommand& command, QString& errorMessage) const override;
+	virtual bool StartProcess(const ProcessCommand& command, qint64& pid, QString& errorMessage) override;
 	virtual void Release(const QByteArray& serviceId) override;
 
 Q_SIGNALS:
@@ -96,6 +98,20 @@ private:
 	*/
 	static QList<qint64> FindProcessesUsingFiles(const QStringList& filePaths);
 	static bool QueryProcessImagePath(qint64 pid, QString& imagePath, QString& errorMessage);
+	/**
+		Check that the process runs as the user the agent runs as (on Windows also in its session).
+	*/
+	static bool IsProcessOfAgentUser(qint64 pid, QString& errorMessage);
+	/**
+		Read the arguments of the process: on Windows the command line after the program (\a nativeArguments),
+		elsewhere the arguments (\a arguments) and the working directory.
+	*/
+	static bool QueryProcessArguments(
+				qint64 pid,
+				QStringList& arguments,
+				QString& nativeArguments,
+				QString& workingDirectory,
+				QString& errorMessage);
 	static bool ImagePathMatches(const QString& actualPath, const QString& expectedProgram);
 
 private:
