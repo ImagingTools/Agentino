@@ -208,7 +208,7 @@ the terminal; for the checks of the next stages `mc` is better run as a normal u
 - **What the engine does not give** to a `MouseArea`: the modifiers (always 0) and the wheel (the signal is declared and never emitted). So the pane keeps
   the modifiers of the last key event (`keyModifiers`) for the mouse, and takes the wheel from a `WheelHandler`.
 - **Selection**: when the program did not ask for the mouse, or Shift is held, the pointer selects cells of the grid view along the lines (`selectionColumns`,
-  highlighted by `rowHtml`), Ctrl+C with a selection (and Ctrl+Shift+C) copies its text (`selectionText`, the blanks at the end of each row dropped), without a
+  highlighted by `rowHtml`), Ctrl+C with a selection (and Ctrl+Shift+C) copies its text (a modifier pressed alone, as Ctrl before the C, sends nothing to the program and keeps the selection) (`selectionText`, the blanks at the end of each row dropped), without a
   selection Ctrl+C goes to the program as before. Ctrl+V and Shift+Insert paste in the grid view too.
 - **Paste**: `encodePaste` makes the new lines Enter and, when the program asked for the bracketed paste (`?2004`), wraps the text in `ESC [ 200 ~ ... ESC [ 201 ~`
   (the escape characters of the text are dropped).
@@ -372,7 +372,15 @@ and the way of the terminals for it is OSC 52 (`ESC ] 52 ; c ; <base64> BEL` or 
 - `mc` does not write OSC 52 by itself: it copies the block to its clipboard file and runs the command of `clipboard_store` in `[Misc]` of `~/.config/mc/ini`. On a
   Linux agent the command can write OSC 52 to the terminal, for example
   `clipboard_store=sh -c 'printf "\033]52;c;%s\a" "$(base64 -w0 ~/.cache/mc/mcedit/mcedit.clip)" > /dev/tty'`.
-  `mc.exe` on a Windows agent: not checked yet (whether its `clipboard_store` can reach the terminal through ConPTY).
+  Not checked on a Linux agent yet.
+- Checked on Windows with `mc.exe` 4.8.31 (the win32 port) in a ConPTY (`node-pty`), with the keys that the pane sends:
+  - ConPTY passes OSC 52 of a console program through, in both forms (BEL and ST), and the emulator takes the text from that stream.
+  - In `mcedit` Shift and the arrows mark a block (`[B---]` in the status line), Ctrl+Insert (`ESC [ 2 ; 5 ~`) reaches mc and copies the block to its clipboard file
+    (`%LOCALAPPDATA%\Midnight Commander\mcedit\mcedit.clip`). The clipboard of Windows does not change and no OSC 52 is written.
+  - `clipboard_store` does not work in this port: without `SHELL` mc runs the command with `cmd.exe`, which fails on the `2>/dev/null` that mc appends
+    ("the system cannot find the path specified"); with `SHELL` set to the `busybox` that comes with mc the command arrives garbled and is not run.
+  - So a block that `mc.exe` marks with its keys does not get to the clipboard of the user. On a Windows agent the text is copied with the selection of
+    the terminal (the mouse, then Ctrl+C or the right button): ConPTY does not give the mouse to `mc.exe`, so the pointer selects in the grid view.
 - In the web build the browser lets a page write the clipboard only for a while after an action of the user; the text of the program comes back right after
   its key (Ctrl+Insert), within that time.
 

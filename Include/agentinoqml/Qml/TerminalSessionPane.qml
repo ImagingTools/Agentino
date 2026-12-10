@@ -354,6 +354,12 @@ Item {
 
 		let data = root.vtInputForKey(event);
 		if (data.length > 0){
+			// A key that goes to the program takes the selection away. A modifier alone (Ctrl, Shift, Alt) sends nothing and keeps it:
+			// Ctrl is pressed before the C of Ctrl+C, and the selection must still be there for the copy.
+			if (root.selection !== null){
+				root.selection = null;
+				root.screenVersion++;
+			}
 			controller.sendRawInput(data);
 			event.accepted = true;
 		}
@@ -376,7 +382,6 @@ Item {
 			event.accepted = true;
 			return;
 		}
-		root.selection = null;
 		root.sendAltScreenKey(event);
 	}
 
