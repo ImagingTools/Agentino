@@ -22,7 +22,7 @@ const assert = {
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, '..', '..', 'Include', 'agentinoqml', 'Qml', 'TerminalEmulator.js'), 'utf8').replace(/^\.pragma library/m, '');
-const E = vm.runInNewContext(`${source}\n({ create, feed, resize, takeReplies, rowText, rowHtml, lastUsedColumn, clearScreen, encodeKey, encodeMouse, encodePaste, encodeFocus, selectionText, selectionColumns, buildRowHtml, paletteColor, FL_BOLD, FL_INVERSE, FL_UNDERLINE, FL_DIM, FL_ITALIC, FL_STRIKE, RGB_BASE })`);
+const E = vm.runInNewContext(`${source}\n({ create, feed, resize, takeReplies, rowText, rowHtml, lastUsedColumn, clearScreen, encodeKey, encodeMouse, encodePaste, encodeFocus, selectionText, selectionColumns, wrappedRows, wrappedSelectionText, wrappedWordSelection, buildRowHtml, paletteColor, FL_BOLD, FL_INVERSE, FL_UNDERLINE, FL_DIM, FL_ITALIC, FL_STRIKE, RGB_BASE })`);
 
 // every recording of fixtures/ (made by tools/record.mjs) with the screens that the reference gave for it (tools/reference.mjs)
 const fixtureDir = path.join(here, 'fixtures');
@@ -479,6 +479,33 @@ test('selection: the blanks at the end of a row are dropped, a wide character is
 	const t = screenOf('ab\r\n中x', 8, 3);
 	assert.equal(E.selectionText(t, { r1: 0, c1: 0, r2: 1, c2: 7 }), 'ab\n中x');
 	assert.equal(E.selectionText(t, { r1: 1, c1: 0, r2: 1, c2: 1 }), '中');
+});
+
+test('scrollback selection: the wrapped rows of the lines', () => {
+	const rows = E.wrappedRows(['abcdefgh', '', 'xy'], 3);
+	assert.deepEqual(rows.map((r) => [r.line, r.start, r.end, r.last]), [
+		[0, 0, 3, false], [0, 3, 6, false], [0, 6, 8, true], [1, 0, 0, true], [2, 0, 2, true],
+	]);
+});
+
+test('scrollback selection: a wrapped line is copied whole, the lines are cut by new lines', () => {
+	const lines = ['abcdefgh', '', 'xy  ', 'last'];
+	// rows: 0 abc, 1 def, 2 gh, 3 (empty), 4 xy_, 5 _ , 6 las, 7 t
+	assert.equal(E.wrappedSelectionText(lines, 3, { r1: 0, c1: 1, r2: 2, c2: 2 }), 'bcdefgh');
+	assert.equal(E.wrappedSelectionText(lines, 3, { r1: 1, c1: 0, r2: 4, c2: 2 }), 'defgh\n\nxy');
+	assert.equal(E.wrappedSelectionText(lines, 3, { r1: 4, c1: 2, r2: 1, c2: 0 }), 'defgh\n\nxy', 'the pointer went up');
+	assert.equal(E.wrappedSelectionText(lines, 3, { r1: 4, c1: 0, r2: 7, c2: 2 }), 'xy\nlast');
+	assert.equal(E.wrappedSelectionText(lines, 3, { r1: 6, c1: 1, r2: 9, c2: 2 }), 'ast', 'rows past the end');
+});
+
+test('scrollback selection: a double click selects the word, also across the rows of its line', () => {
+	const lines = ['ls -la C:/Work', 'x'];
+	// width 5: 0 "ls -l", 1 "a C:/", 2 "Work"
+	assert.deepEqual(E.wrappedWordSelection(lines, 5, 0, 4), { r1: 0, c1: 3, r2: 1, c2: 0 });
+	assert.deepEqual(E.wrappedWordSelection(lines, 5, 2, 1), { r1: 1, c1: 2, r2: 2, c2: 3 });
+	assert.equal(E.wrappedWordSelection(lines, 5, 0, 2), null, 'a blank');
+	assert.equal(E.wrappedWordSelection(lines, 5, 2, 4), null, 'past the end of the line');
+	assert.deepEqual(E.wrappedWordSelection(lines, 5, 3, 0), { r1: 3, c1: 0, r2: 3, c2: 0 });
 });
 
 test('rowHtml: the selected columns have the selection colors, the cursor goes over them', () => {

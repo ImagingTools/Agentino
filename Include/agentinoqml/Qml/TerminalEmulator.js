@@ -1602,3 +1602,69 @@ function selectionText(t, sel){
 	}
 	return lines.join("\n");
 }
+
+// ── the selection of the scrollback ─────────────────────────────────────────
+// The scrollback view shows lines of plain text wrapped at cols characters (a line longer than the view goes on in the next rows). A selection there is
+// {r1, c1, r2, c2} of these rows, as the one of the grid; a line that goes on in the next row is not cut by a new line when it is copied.
+
+// The rows of the view: {line, start, end, last} for each, the index of the line, the part of it in this row and whether the line ends in this row.
+function wrappedRows(lines, cols){
+	var rows = [];
+	var width = Math.max(1, cols);
+	for (var i = 0; i < lines.length; ++i){
+		var length = String(lines[i]).length;
+		var count = Math.max(1, Math.ceil(length / width));
+		for (var k = 0; k < count; ++k){
+			rows.push({line: i, start: k * width, end: Math.min(length, (k + 1) * width), last: k === count - 1});
+		}
+	}
+	return rows;
+}
+
+// The text of a selection of the scrollback: the blanks at the end of each line dropped, the rows of one line joined without a new line.
+function wrappedSelectionText(lines, cols, sel){
+	var rows = wrappedRows(lines, cols);
+	var s = orderedSelection(sel);
+	var text = "";
+	for (var r = Math.max(0, s.r1); r <= s.r2 && r < rows.length; ++r){
+		var row = rows[r];
+		var line = String(lines[row.line]);
+		var from = row.start + (r === s.r1 ? s.c1 : 0);
+		var to = r === s.r2 ? Math.min(row.end, row.start + s.c2 + 1) : row.end;
+		var piece = from < to ? line.substring(from, to) : "";
+		// The blanks at the end are dropped when only blanks follow them in the line.
+		if (/^ *$/.test(line.substring(to))){
+			piece = piece.replace(/ +$/, "");
+		}
+		text += piece;
+		if (row.last && r < s.r2 && r + 1 < rows.length){
+			text += "\n";
+		}
+	}
+	return text;
+}
+
+// The selection of the word (the characters that are not blanks) under a cell of the scrollback, or null when the cell is a blank. A word goes on
+// across the rows of its line.
+function wrappedWordSelection(lines, cols, row, col){
+	var rows = wrappedRows(lines, cols);
+	if (row < 0 || row >= rows.length){
+		return null;
+	}
+	var width = Math.max(1, cols);
+	var text = String(lines[rows[row].line]);
+	var offset = rows[row].start + col;
+	if (offset >= text.length || /\s/.test(text.charAt(offset))){
+		return null;
+	}
+	var from = offset;
+	while (from > 0 && !/\s/.test(text.charAt(from - 1))){
+		--from;
+	}
+	var to = offset;
+	while (to + 1 < text.length && !/\s/.test(text.charAt(to + 1))){
+		++to;
+	}
+	var firstRow = row - Math.floor(rows[row].start / width);
+	return {r1: firstRow + Math.floor(from / width), c1: from % width, r2: firstRow + Math.floor(to / width), c2: to % width};
+}

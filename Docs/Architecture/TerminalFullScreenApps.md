@@ -227,7 +227,8 @@ cannot get the mouse through ConPTY, with any terminal; on a Linux agent the pty
 emulator by `feedTerminal`, as a Linux pty would give them. The cell of a click on the main screen (`terminalCell` for a program like mc.exe) is not checked with a
 program: it follows from the line height of the scrollback view.
 
-Not done: the cursor blink; the selection and copy of the scrollback view in the web build (the engine does not select in rich text); the whole pane for a
+Not done: the cursor blink; the selection and copy of the scrollback view in the web build (the engine does not select in rich text; done later, see
+the selection of the scrollback view); the whole pane for a
 program that draws the main screen; the keypad in the application mode.
 
 ## Stage 4: done
@@ -342,6 +343,22 @@ click sent the press and the release (`ESC[<0;13;8M`, `ESC[<0;13;8m`), a drag se
 `terminalBg`, `terminalSelection`, `terminalError` and `terminalSystem` of the pane, used by the grid view, the scrollback view, the translator of the colors of the plain shell (`ansiToHtml`, its
 16 colors are those of the emulator) and the overlays on the screen. The theme colors are left to the parts around the screen (the status bar, the popups). Before, the text of a plain shell was
 the color of the theme (dark gray for the light theme) on the black screen, which looked dim.
+
+## The selection of the scrollback view
+
+The engine of the web build does not select in rich text, so the scrollback view (the shell, outside of a program that owns the screen) had no selection and
+Ctrl+C always went to the shell. The pane now selects there on its own, as a terminal does, in both clients (the native selection of the `TextEdit` is off):
+
+- The plain text of every line is kept beside its rich text (`scrollbackLines` for the lines of `outputModel`, `primaryLines` for the rows of the screen
+  below them). The view wraps a line longer than its width (`WrapAnywhere`) into rows of `floor(width / charWidth)` cells; `wrappedRows` in the emulator gives
+  these rows, and a selection is `{r1, c1, r2, c2}` of them, as the one of the grid.
+- A drag selects the cells along the rows (the view scrolls while the pointer is above or below it), a double click selects a word (`wrappedWordSelection`),
+  a click without a drag takes the selection away. With a program that has the mouse, Shift gives the selection back here too.
+- The highlight is a half transparent layer over the text (three rectangles: the first row, the rows between, the last row), as in Windows Terminal.
+- Ctrl+C with a selection copies it (`wrappedSelectionText`: a wrapped line is copied whole, the blanks at the end of a line dropped) and takes it away;
+  without a selection Ctrl+C is the interrupt as before. Ctrl+Shift+C and Ctrl+Insert only copy. The right button copies the selection, or pastes when
+  there is none (the console of Windows). Typing takes the selection away; so does a change of the width and the trimming of the oldest lines.
+- Tests: the rows of wrapped lines, the copied text (wrapped lines, empty lines, blanks, a selection made upwards, rows past the end) and the word.
 
 ## The desktop (Qt) client
 
