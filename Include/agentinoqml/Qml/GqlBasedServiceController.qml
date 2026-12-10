@@ -56,7 +56,14 @@ ServiceController {
 		property string serviceId: ""
 		requestType: 1
 		gqlCommandId: "StartService"
-		
+
+		// A failed request (error, no data) has no response object: the callers must not wait for it.
+		onFinished: {
+			if (status < 0){
+				root.startServiceFailed(root.startServiceRequestSender.serviceId, "")
+			}
+		}
+
 		sdlObjectComp: Component {
 			ServiceStatusResponse {
 				onFinished: {
@@ -75,7 +82,13 @@ ServiceController {
 		property string serviceId: ""
 		requestType: 1
 		gqlCommandId: "StopService"
-		
+
+		onFinished: {
+			if (status < 0){
+				root.stopServiceFailed(root.stopServiceRequestSender.serviceId, "")
+			}
+		}
+
 		sdlObjectComp: Component {
 			ServiceStatusResponse {
 				onFinished: {
