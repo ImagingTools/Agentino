@@ -142,10 +142,19 @@ visualizes the overall topology of all agents.
 - Selection: `SchemeView.selectedIds` (ImtCore) holds all selected tiles, `selectedIndex` the current
   one; Ctrl+click adds/removes a tile, Ctrl+drag draws a selection rectangle (the scheme is not
   panned; Escape cancels it and restores the previous selection), `selectionChanged` is emitted once
-  per change. Selected tiles are dragged (and dropped into a group) together. A selected tile is framed
+  per change; Ctrl+A (`SchemeView.selectAll`, disabled by the page while a dialog is open) selects all
+  tiles of the shown level. Selected tiles are dragged (and dropped into a group) together. A selected tile is framed
   with the accent color and filled with it semi-transparently; groups have the same double frame
   color as services. `AddToGroup`, `RemoveFromGroup` ("Move to parent": one level up) and `Ungroup`
-  apply to all selected tiles; Rename, Remove, Start/Stop and the meta information need exactly one.
+  apply to all selected tiles; Rename, Remove and the meta information need exactly one.
+  `Start`, `Stop` and `Restart` ("Restart service") apply to all selected tiles when all of them are
+  services (of online agents, not being updated): Start is shown while any of them is not running
+  (stopped or failed) and starts those, Stop and Restart while any of them is running; Stop stops the
+  running ones, Restart stops and starts the running ones and starts the others. `TopologyPage`
+  processes the services one after another (`runServiceSteps`): each StartService/StopService request
+  carries the `clientid` of the agent of its service; a restart waits for the stopped status of the
+  service before starting it; a step not finished in 60 s is reported. The commands are hidden while
+  the services are processed.
   `AddToGroup` without a group the tiles can be added to opens the "New group" dialog: the group is
   created (at the place of the top left selected tile) and the tiles are moved into it as one history
   step (`TopologyViewModel.createGroupWithNodes`).

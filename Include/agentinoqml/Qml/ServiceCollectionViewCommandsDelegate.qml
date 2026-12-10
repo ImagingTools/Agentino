@@ -13,7 +13,12 @@ DocumentCollectionViewDelegate {
 	id: container;
 	
 	property string operationServiceId: ""
-	
+
+	// For operations over several services (e.g. the topology): the answer of a Start/Stop request
+	// (kind "start" or "stop"; ok is false if the request failed) and every status of a service received.
+	signal serviceRequestFinished(string serviceId, string kind, bool ok)
+	signal serviceStatusReceived(string serviceId, string status)
+
 	viewTypeId: "ServiceEditor"
 	documentTypeId: "Service"
 	
@@ -269,6 +274,7 @@ DocumentCollectionViewDelegate {
 		onServiceStatusChanged: {
 			if (serviceId !== undefined && serviceId !== null && serviceId !== ""){
 				container.liveStatuses[serviceId] = status
+				container.serviceStatusReceived(serviceId, status)
 			}
 
 			// Updating (a version is being installed): no popup, the commands of the selection
@@ -306,8 +312,17 @@ DocumentCollectionViewDelegate {
 			container.updateSelectionCommands()
 		}
 
-		onStartServiceFailed: container.finishOperation()
-		onStopServiceFailed: container.finishOperation()
+		onServiceStarted: container.serviceRequestFinished(serviceId, "start", true)
+		onServiceStopped: container.serviceRequestFinished(serviceId, "stop", true)
+
+		onStartServiceFailed: {
+			container.finishOperation()
+			container.serviceRequestFinished(serviceId, "start", false)
+		}
+		onStopServiceFailed: {
+			container.finishOperation()
+			container.serviceRequestFinished(serviceId, "stop", false)
+		}
 	}
 }
 

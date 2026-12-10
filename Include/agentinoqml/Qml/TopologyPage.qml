@@ -52,9 +52,223 @@ ViewBase {
 	property real originY: 0;
 	//for scrollBars
 	
+	// Popup of the operation of one service, driven by the commands delegate (its statuses). While the
+	// services are processed one after another (runServiceSteps) the popup shows the progress of the
+	// whole run; the state of the delegate is kept and shown again when the run is finished.
+	property bool delegateOperationInProgress: false
+	property string delegateOperationText: ""
+
 	function setServiceOperation(inProgress, description){
-		serviceOperationInProgress = inProgress
-		serviceOperationText = description
+		delegateOperationInProgress = inProgress
+		delegateOperationText = description
+		if (topologyPage.serviceStepIndex < 0){
+			serviceOperationInProgress = inProgress
+			serviceOperationText = description
+		}
+	}
+
+	// --- Start / Stop / Restart of the selected services ---
+
+	// Selected services the commands apply to: notRunning (Start; with Restart they are started) and
+	// running (Stop, Restart). Empty if a group or an agent is selected; services of a disconnected agent
+	// and services being updated are skipped. Items: {id, agentId, name}.
+	function getServiceCommandTargets(){
+		let result = {"notRunning": [], "running": []}
+		let items = topologyPage.selectedNodes()
+		for (let i = 0; i < items.length; ++i){
+			if (topologyPage.isCompositeNode(items[i]))
+				return {"notRunning": [], "running": []}
+		}
+		for (let i = 0; i < items.length; ++i){
+			let item = items[i]
+			if (item.m_agentOnline === false)
+				continue
+			let status = topologyPage.normalizeServiceStatus(item.m_status)
+			let target = {"id": "" + item.m_id, "agentId": item.m_agentId ? "" + item.m_agentId : "", "name": "" + item.m_mainText}
+			if (status === "RUNNING"){
+				result.running.push(target)
+			}
+			// A failed / crashed service can be started again (as in the services list).
+			else if (status === "NOT_RUNNING" || status === "RUNNING_IMPOSSIBLE"){
+				result.notRunning.push(target)
+			}
+		}
+		return result
+	}
+
+	function makeServiceSteps(targets, action){
+		let steps = []
+		for (let i = 0; i < targets.length; ++i){
+			steps.push({"id": targets[i].id, "agentId": targets[i].agentId, "name": targets[i].name, "action": action})
+		}
+		return steps
+	}
+
+	// Start: the services that are not running; Stop: the running ones; Restart: the running services
+	// are stopped and started again, the others are only started.
+	function requestServiceCommand(commandId){
+		let targets = topologyPage.getServiceCommandTargets()
+		let steps = []
+		if (commandId === "Start"){
+			steps = topologyPage.makeServiceSteps(targets.notRunning, "start")
+		}
+		else if (commandId === "Stop"){
+			steps = topologyPage.makeServiceSteps(targets.running, "stop")
+		}
+		else if (commandId === "Restart" && targets.running.length > 0){
+			steps = topologyPage.makeServiceSteps(targets.running, "restart").concat(topologyPage.makeServiceSteps(targets.notRunning, "start"))
+		}
+		topologyPage.runServiceSteps(steps)
+	}
+
+	// Services are processed one after another: every request is sent with the agent of its service
+	// (getServiceStepHeaders). A step ends with the answer of its request; a restart stops the service,
+	// waits until it is stopped, then starts it.
+	property var serviceSteps: []
+	property int serviceStepIndex: -1
+	// "start", "stop", "restartStop" (stopping, then waiting for the stopped status), "restartStart"
+	property string serviceStepPhase: ""
+	// Services whose step did not finish in time.
+	property var serviceStepTimeouts: []
+
+	function runServiceSteps(steps){
+		if (steps.length === 0 || topologyPage.serviceStepIndex >= 0 || !topologyPage.commandsDelegate)
+			return
+		topologyPage.serviceSteps = steps
+		topologyPage.serviceStepTimeouts = []
+		topologyPage.serviceStepIndex = 0
+		topologyPage.updateCommandStates()
+		topologyPage.startServiceStep()
+	}
+
+	function currentServiceStep(){
+		let index = topologyPage.serviceStepIndex
+		return index >= 0 && index < topologyPage.serviceSteps.length ? topologyPage.serviceSteps[index] : null
+	}
+
+	function getServiceStepHeaders(){
+		let step = topologyPage.currentServiceStep()
+		if (!step)
+			return null
+		let headers = {"serviceid": step.id}
+		if (step.agentId !== ""){
+			headers["clientid"] = step.agentId
+		}
+		return headers
+	}
+
+	function showServiceStepProgress(){
+		let step = topologyPage.currentServiceStep()
+		if (!step)
+			return
+		let text = step.action === "restart" ? qsTr("Restarting service %1...").arg(step.name)
+				 : step.action === "stop" ? qsTr("Stopping service %1...").arg(step.name)
+				 : qsTr("Starting service %1...").arg(step.name)
+		if (topologyPage.serviceSteps.length > 1){
+			text += " (" + (topologyPage.serviceStepIndex + 1) + "/" + topologyPage.serviceSteps.length + ")"
+		}
+		topologyPage.serviceOperationInProgress = true
+		topologyPage.serviceOperationText = text
+	}
+
+	function startServiceStep(){
+		let step = topologyPage.currentServiceStep()
+		if (!step){
+			topologyPage.finishServiceSteps()
+			return
+		}
+		topologyPage.showServiceStepProgress()
+		serviceStepTimer.restart()
+		if (step.action === "start"){
+			topologyPage.serviceStepPhase = "start"
+			topologyPage.commandsDelegate.startService(step.id)
+		}
+		else{
+			topologyPage.serviceStepPhase = step.action === "restart" ? "restartStop" : "stop"
+			topologyPage.commandsDelegate.stopService(step.id)
+		}
+	}
+
+	function finishServiceStep(){
+		serviceStepTimer.stop()
+		topologyPage.serviceStepPhase = ""
+		topologyPage.serviceStepIndex = topologyPage.serviceStepIndex + 1
+		// Not inside the handler of the answer that finished the step.
+		Qt.callLater(topologyPage.startServiceStep)
+	}
+
+	function finishServiceSteps(){
+		serviceStepTimer.stop()
+		topologyPage.serviceSteps = []
+		topologyPage.serviceStepIndex = -1
+		topologyPage.serviceStepPhase = ""
+		topologyPage.serviceOperationInProgress = topologyPage.delegateOperationInProgress
+		topologyPage.serviceOperationText = topologyPage.delegateOperationText
+		topologyPage.updateCommandStates()
+		if (topologyPage.serviceStepTimeouts.length > 0){
+			ModalDialogManager.showErrorDialog(qsTr("The operation did not finish in time for the services:") + "\n"
+					+ topologyPage.serviceStepTimeouts.join("\n"))
+		}
+	}
+
+	// Answer of a Start/Stop request (failed requests are reported by the request itself).
+	function handleServiceRequestFinished(serviceId, kind, ok){
+		let step = topologyPage.currentServiceStep()
+		if (!step || step.id !== serviceId)
+			return
+		let phase = topologyPage.serviceStepPhase
+		if ((phase === "start" || phase === "restartStart") && kind === "start"){
+			topologyPage.finishServiceStep()
+		}
+		else if (phase === "stop" && kind === "stop"){
+			topologyPage.finishServiceStep()
+		}
+		// Restart: the service is started when it is stopped (the answer may still say STOPPING).
+		else if (phase === "restartStop" && kind === "stop" && !ok){
+			topologyPage.finishServiceStep()
+		}
+	}
+
+	function handleServiceStatusReceived(serviceId, status){
+		let step = topologyPage.currentServiceStep()
+		if (!step || step.id !== serviceId || topologyPage.serviceStepPhase !== "restartStop")
+			return
+		let normalizedStatus = topologyPage.normalizeServiceStatus(status)
+		if (normalizedStatus === "NOT_RUNNING" || normalizedStatus === "RUNNING_IMPOSSIBLE"){
+			topologyPage.serviceStepPhase = "restartStart"
+			// Not inside the handler of the status.
+			Qt.callLater(topologyPage.startRestartedService)
+		}
+		// E.g. the agent was disconnected: the service is not started.
+		else if (normalizedStatus === "UNDEFINED"){
+			topologyPage.finishServiceStep()
+		}
+	}
+
+	// Second half of a restart: the stopped service is started (with its own time limit).
+	function startRestartedService(){
+		let step = topologyPage.currentServiceStep()
+		if (!step || topologyPage.serviceStepPhase !== "restartStart")
+			return
+		serviceStepTimer.restart()
+		topologyPage.commandsDelegate.startService(step.id)
+	}
+
+	Timer {
+		id: serviceStepTimer
+
+		// A start or stop of a service may take a while (a restart waits for both).
+		interval: 60000
+		repeat: false
+		onTriggered: {
+			let step = topologyPage.currentServiceStep()
+			if (!step)
+				return
+			let timeouts = topologyPage.serviceStepTimeouts.slice()
+			timeouts.push(step.name)
+			topologyPage.serviceStepTimeouts = timeouts
+			topologyPage.finishServiceStep()
+		}
 	}
 
 	// Topology.Service.status is SDL enum wire format (RUNNING / NOT_RUNNING / ...).
@@ -525,13 +739,18 @@ ViewBase {
 		let serviceSelected = item !== null && !isComposite
 		let agentOnline = item !== null && item.m_agentOnline !== false
 		let status = serviceSelected ? topologyPage.normalizeServiceStatus(item.m_status) : ""
-		let canStartStop = serviceSelected && agentOnline
 		// A version is being installed on the service: the installer stops and starts it itself, so it is
 		// neither started, stopped, renamed nor deleted until the update is finished.
 		let isUpdating = serviceSelected && status === "UPDATING"
 
-		topologyPage.setCommandState("Start", canStartStop && status === "NOT_RUNNING")
-		topologyPage.setCommandState("Stop", canStartStop && status === "RUNNING")
+		// Start / Stop / Restart apply to all selected services (none while a group or an agent is selected):
+		// Start is shown while any of them is not running, Stop and Restart while any of them is running.
+		// All are hidden while the services are being processed.
+		let serviceTargets = topologyPage.getServiceCommandTargets()
+		let serviceStepsIdle = topologyPage.serviceStepIndex < 0
+		topologyPage.setCommandState("Start", serviceStepsIdle && serviceTargets.notRunning.length > 0)
+		topologyPage.setCommandState("Stop", serviceStepsIdle && serviceTargets.running.length > 0)
+		topologyPage.setCommandState("Restart", serviceStepsIdle && serviceTargets.running.length > 0)
 		// Groups are renamed on the server; services through their agent, which must be online.
 		// Agents are renamed in the agent editor.
 		topologyPage.setCommandState("Rename", item !== null && (isComposite ? topologyPage.isGroupNode(item.m_id) : agentOnline && !isUpdating))
@@ -582,7 +801,8 @@ ViewBase {
 			{"id": "RemoveFromGroup", "name": qsTr("Move to parent"), "icon": "Icons/Unlink"},
 			{"id": "Ungroup", "name": qsTr("Ungroup"), "icon": "Icons/FolderOpened"},
 			{"id": "Start", "name": qsTr("Start service"), "icon": "Icons/Play"},
-			{"id": "Stop", "name": qsTr("Stop service"), "icon": "Icons/Stop"}
+			{"id": "Stop", "name": qsTr("Stop service"), "icon": "Icons/Stop"},
+			{"id": "Restart", "name": qsTr("Restart service"), "icon": "Icons/Restore"}
 		]
 
 		topologyPage.contextMenuModel.clear()
@@ -1155,7 +1375,8 @@ ViewBase {
 			item.m_status = "UNDEFINED"
 			item.m_icon1 = "Icons/Alert"
 			item.m_icon2 = "Icons/Warning"
-			if (index === scheme.selectedIndex){
+			// The commands depend on all selected services.
+			if (index === scheme.selectedIndex || scheme.isObjectSelected(index)){
 				topologyPage.updateCommandStates()
 			}
 			scheme.requestPaint()
@@ -1182,7 +1403,8 @@ ViewBase {
 		}
 
 		// STARTING / STOPPING / UPDATING enable neither Start nor Stop (UPDATING also disables Rename and Remove service).
-		if (index === scheme.selectedIndex){
+		// The commands depend on all selected services.
+		if (index === scheme.selectedIndex || scheme.isObjectSelected(index)){
 			topologyPage.updateCommandStates()
 		}
 
@@ -1277,6 +1499,10 @@ ViewBase {
 					else if (commandId === "Ungroup"){
 						topologyPage.requestUngroup()
 					}
+					// Start / Stop come through onStart / onStop of the base delegate.
+					else if (commandId === "Restart"){
+						topologyPage.requestServiceCommand("Restart")
+					}
 					else if (commandId === "Rename"){
 						topologyPage.requestRename()
 					}
@@ -1313,18 +1539,21 @@ ViewBase {
 				}
 			}
 			
+			// Applied to all selected services (see requestServiceCommand).
 			function onStart(){
-				let item = topologyPage.selectedNode()
-				if (item && !topologyPage.isCompositeNode(item)){
-					startService(item.m_id);
-				}
+				topologyPage.requestServiceCommand("Start")
 			}
-			
+
 			function onStop(){
-				let item = topologyPage.selectedNode()
-				if (item && !topologyPage.isCompositeNode(item)){
-					stopService(item.m_id);
-				}
+				topologyPage.requestServiceCommand("Stop")
+			}
+
+			onServiceRequestFinished: {
+				topologyPage.handleServiceRequestFinished(serviceId, kind, ok)
+			}
+
+			onServiceStatusReceived: {
+				topologyPage.handleServiceStatusReceived(serviceId, status)
 			}
 			
 			function onNew(){
@@ -1356,8 +1585,11 @@ ViewBase {
 				topologyPage.requestRemoveSelected()
 			}
 
+			// While the selected services are started / stopped one after another, the request goes to
+			// the agent of the processed service (several services may be selected on different agents).
 			function getHeaders(){
-				return topologyPage.getHeaders();
+				let stepHeaders = topologyPage.getServiceStepHeaders()
+				return stepHeaders !== null ? stepHeaders : topologyPage.getHeaders();
 			}
 
 			Component {
@@ -1757,6 +1989,10 @@ ViewBase {
 			// Test instrumentation: SchemeView carries no objectName of its own, so the diagram would
 			// otherwise be unaddressable. Inert.
 			objectName: "TopologySchemeView"
+
+			// Ctrl+A selects all tiles of the shown level (the group, the agent or the view root); not
+			// while a dialog is open (a text field of the dialog selects its text).
+			selectAllEnabled: ModalDialogManager.count === 0 && topologyPage.visible
 
 			maximumObjectWidth: 360
 			objectFontSize: Style.fontSizeXL
