@@ -28,6 +28,10 @@
         <Element ComponentName="ServerTokenIssuer" X="700" Y="900" Note=""/>
         <Element ComponentName="ServiceControllerProxy" X="200" Y="800" Note=""/>
         <Element ComponentName="ServiceStatusSubscriberController" X="700" Y="800" Note=""/>
+        <Element ComponentName="ServiceAutoUpdateController" X="1400" Y="825" Note=""/>
+        <Element ComponentName="ServiceAutoUpdateScheduler" X="1400" Y="925" Note=""/>
+        <Element ComponentName="ServiceAutoUpdates" X="1400" Y="625" Note=""/>
+        <Element ComponentName="ServiceAutoUpdatesPersistence" X="1400" Y="725" Note=""/>
         <Element ComponentName="ServiceVersionCollection" X="1200" Y="625" Note=""/>
         <Element ComponentName="ServiceVersionCollectionPersistence" X="1200" Y="725" Note=""/>
         <Element ComponentName="ServiceVersionFolders" X="625" Y="625" Note=""/>

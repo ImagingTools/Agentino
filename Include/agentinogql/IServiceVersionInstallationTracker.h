@@ -18,8 +18,9 @@ namespace agentinogql
 
 /**
 	The installations of the versions of the services started by "Install" of the versions page
-	(InstallServiceVersion of Updates.sdl) and their states: running until the agent reports the result
-	(ReportServiceVersionInstallation) or the agent does not answer.
+	(InstallServiceVersion of Updates.sdl) or by the automatic update of a service, and their states: running until
+	the agent reports the result (ReportServiceVersionInstallation) or the agent does not answer. The versions page
+	lists the installations of its service type (ServiceVersionInstallationsList, GetInstallations).
 
 	The server handles the requests with a set of handlers per worker thread: the tracker is one component
 	of the server shared by them, so all its methods are thread-safe.
@@ -143,6 +144,15 @@ public:
 	{
 		QByteArray installationId;
 		QString version;
+		// The service type and the operating system family of the version
+		QByteArray serviceTypeId;
+		QString operatingSystem;
+		// Started by the automatic update of the service (IServiceAutoUpdateRunner), not by "Install"
+		bool automatic = false;
+		// Name of the user who started the installation with "Install"; empty if not known or automatic
+		QString userName;
+		// Time the installation was started (UTC)
+		QDateTime startTime;
 		QList<ServiceInstallation> services;
 		// The events of the installation on all its services, in the order they happened
 		QList<LogEntry> log;
@@ -150,15 +160,24 @@ public:
 
 	/**
 		Create an installation; all its services are running.
+		\param installation	the version, its service type and family, who started the installation and its services;
+							the ID, the start time and the log are set by the tracker.
 		\return ID of the installation.
 	*/
-	virtual QByteArray CreateInstallation(const QString& version, const QList<ServiceInstallation>& services) = 0;
+	virtual QByteArray CreateInstallation(const Installation& installation) = 0;
 
 	/**
 		Get the installation. A service that has been running longer than allowed is failed.
 		\return false if the installation does not exist (any more).
 	*/
 	virtual bool GetInstallation(const QByteArray& installationId, Installation& installation) const = 0;
+
+	/**
+		Get the installations of the versions of the service type kept by the tracker (see "Installation history" of the
+		versions page), the latest first. A service that has been running longer than allowed is failed.
+		\param operatingSystem	the family of the versions; empty for all of them.
+	*/
+	virtual QList<Installation> GetInstallations(const QByteArray& serviceTypeId, const QString& operatingSystem) const = 0;
 
 	/**
 		End the installation on a service of an agent. An ended installation is not changed again.

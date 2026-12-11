@@ -3346,6 +3346,14 @@
         <source>Outdated</source>
         <translation>已过时</translation>
     </message>
+    <message>
+        <source>Auto-update of %1 is on, next update: %2 (server time)</source>
+        <translation>%1 的自动更新已开启，下次更新：%2（服务器时间）</translation>
+    </message>
+    <message>
+        <source>Auto-update of %1 is off</source>
+        <translation>%1 的自动更新已关闭</translation>
+    </message>
 </context>
 <context>
     <name>ServiceVersionsView</name>
@@ -3682,6 +3690,128 @@
     <message>
         <source>Loading...</source>
         <translation>加载中...</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceAutoUpdateDialog</name>
+    <message>
+        <source>Auto-update</source>
+        <translation>自动更新</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>应用</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>时间</translation>
+    </message>
+    <message>
+        <source>Apply to all</source>
+        <translation>应用到全部</translation>
+    </message>
+    <message>
+        <source>Period, days</source>
+        <translation>周期（天）</translation>
+    </message>
+    <message>
+        <source>Next update: %1 (server time)</source>
+        <translation>下次更新：%1（服务器时间）</translation>
+    </message>
+    <message>
+        <source>At this time (server time) the server installs the latest version of the service added for %1 on the selected agents running an older version.</source>
+        <translation>在此时间（服务器时间），服务器会将为 %1 添加的服务最新版本安装到运行旧版本的所选代理上。</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>其他</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>全选</translation>
+    </message>
+    <message>
+        <source>%1 of %2 selected</source>
+        <translation>已选择 %1 / %2</translation>
+    </message>
+    <message>
+        <source>No approved agents with this service</source>
+        <translation>没有包含此服务的已批准代理</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>加载中...</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionInstallationHistory</name>
+    <message>
+        <source>Installation history</source>
+        <translation>安装历史</translation>
+    </message>
+    <message>
+        <source>Double-click an installation to follow it. The installations of the last 24 hours are kept until the server is restarted.</source>
+        <translation>双击安装以跟踪其进度。最近24小时的安装记录会保留到服务器重启为止。</translation>
+    </message>
+    <message>
+        <source>Started</source>
+        <translation>开始时间</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>版本</translation>
+    </message>
+    <message>
+        <source>Operating system</source>
+        <translation>操作系统</translation>
+    </message>
+    <message>
+        <source>Started by</source>
+        <translation>启动者</translation>
+    </message>
+    <message>
+        <source>Services</source>
+        <translation>服务</translation>
+    </message>
+    <message>
+        <source>Result</source>
+        <translation>结果</translation>
+    </message>
+    <message>
+        <source>Auto-update</source>
+        <translation>自动更新</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>安装</translation>
+    </message>
+    <message>
+        <source>Running: %1 of %2 finished</source>
+        <translation>进行中：已完成 %1/%2</translation>
+    </message>
+    <message>
+        <source>Failed on %1 of %2</source>
+        <translation>失败 %1/%2</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>已取消</translation>
+    </message>
+    <message>
+        <source>Succeeded on %1 of %2, cancelled on %3</source>
+        <translation>成功 %1/%2，取消 %3</translation>
+    </message>
+    <message>
+        <source>Succeeded</source>
+        <translation>成功</translation>
+    </message>
+    <message>
+        <source>No installations in the last 24 hours</source>
+        <translation>最近24小时内没有安装</translation>
     </message>
 </context>
 </TS>

@@ -20,7 +20,8 @@ type ServiceUpdateItem {
 	# family of the request; for all the families if it is empty or absent. The versions are compared part by part,
 	# numerically where both parts are numbers ("1.10" > "1.9"). Empty if no version is added.
 	latestVersion: String
-	# Services of this type are updated automatically; not provided yet
+	# The services of this type on some agents of the operating system family of the request are updated automatically
+	# (GetServiceAutoUpdate / SetServiceAutoUpdate); false for all the families or the agents of unknown operating system
 	autoUpdate: Boolean
 	# The versions the services of this type run (reported by the agents) compared with the latest version added for
 	# the operating system family of their agent (of all the families for an agent that did not report it):
@@ -279,6 +280,41 @@ input ServiceVersionInstallationInput {
 	installationId: ID!
 }
 
+# The installations of the versions of a service type ("Installation history" of the versions page): those started
+# by "Install" and by the automatic update, kept by the server for a day after they were started (in memory: until the
+# server is restarted). A double click on one opens its tab (GetServiceVersionInstallation).
+input ServiceVersionInstallationListInput {
+	serviceTypeId: ID!
+	# Only the installations of the versions for this family (absent or empty: of all of them)
+	operatingSystem: String
+}
+
+# An installation of a version on the services of the agents, as the list of the installations shows it.
+type ServiceVersionInstallationSummary {
+	installationId: ID!
+	version: String
+	# Operating system family of the version
+	operatingSystem: String
+	# Started by the automatic update of the service ("Auto-update" of the "Update" page), not by "Install"
+	automatic: Boolean
+	# Name of the user who started the installation with "Install"; empty if not known or automatic
+	userName: String
+	# Time the installation was started in UTC, ISO 8601 with milliseconds ("2026-12-09T10:15:30.125Z")
+	startTime: String
+	# The services the installation was started on, and how many of them are still running, have succeeded, have
+	# failed and were cancelled (see ServiceVersionInstallation.state)
+	serviceCount: Int
+	runningCount: Int
+	succeededCount: Int
+	failedCount: Int
+	cancelledCount: Int
+}
+
+type ServiceVersionInstallationList {
+	# The latest first
+	items: [ServiceVersionInstallationSummary]
+}
+
 # Cancel the installation on the services of an agent (the button of its row in the tab of the installation). The
 # server asks the agent to cancel the update of each of them (CancelServiceVersionUpdate of Services.sdl): it can
 # while the update waits for its turn or the archives are downloaded or unpacked (the stages "Download" and
@@ -325,6 +361,75 @@ input ServiceVersionInstallationStageInput {
 	progress: Int
 }
 
+# An agent the services of a type can be updated automatically on (ServiceAutoUpdate.agents), with its own time of day
+# and period of the update.
+type ServiceAutoUpdateAgent {
+	id: ID!
+	name: String
+	# The services of the type on the agent are updated automatically
+	selected: Boolean
+	# Time of day of the update on the agent, "HH:mm" in the local time of the server; for an agent not selected the
+	# common time of the service type (ServiceAutoUpdate.time)
+	time: String
+	# The update on the agent is made every periodDays days; for an agent not selected the common period
+	periodDays: Int
+	# Time of the next update on the agent in the local time of the server, "yyyy-MM-dd HH:mm"; empty if it is not selected
+	nextRunTime: String
+}
+
+# "Auto-update" of the "Update" page: the server updates the services of a type on the chosen agents of an operating
+# system family on its own. At the time of day of the update of an agent, every periodDays days of the agent, it looks
+# for the latest version of the service type added for the family and installs it (as InstallServiceVersion does) on
+# every service of the type of the agent that runs an older version; a service of unknown version or running the
+# latest one (or a later one) is not updated. The agents whose time has come together are updated by one installation.
+# An update the server missed by more than an hour (it was not running) is not made later: the next one is made at its
+# time.
+type ServiceAutoUpdate {
+	serviceTypeId: ID
+	# Operating system family (one of AgentOperatingSystemList.names)
+	operatingSystem: String
+	# At least one agent is chosen: the services are updated automatically
+	enabled: Boolean
+	# The common time of day of the update of the service type, "HH:mm" in the local time of the server ("02:00" if it
+	# is not set): the default of the agents
+	time: String
+	# The common period in days (1 if it is not set): the default of the agents
+	periodDays: Int
+	# The earliest of the next updates of the chosen agents, "yyyy-MM-dd HH:mm" in the local time of the server; empty if
+	# it is not enabled
+	nextRunTime: String
+	# The approved agents of the family having a service of the type, and the chosen agents that still exist,
+	# in the order of their names
+	agents: [ServiceAutoUpdateAgent]
+}
+
+input ServiceAutoUpdateInput {
+	serviceTypeId: ID!
+	# Operating system family (one of AgentOperatingSystemList.names)
+	operatingSystem: String!
+}
+
+# An agent whose services of the type are updated automatically, with its time of day and period of the update.
+input ServiceAutoUpdateAgentInput {
+	id: ID!
+	# Time of day of the update, "HH:mm" (or "H:mm") in the local time of the server; absent: the common time
+	time: String
+	# The update is made every periodDays days: 1 - 365; absent: the common period
+	periodDays: Int
+}
+
+input SetServiceAutoUpdateInput {
+	serviceTypeId: ID!
+	# Operating system family (one of AgentOperatingSystemList.names)
+	operatingSystem: String!
+	# The common time of day of the update, "HH:mm" (or "H:mm") in the local time of the server: the default of the agents
+	time: String
+	# The common period in days: 1 - 365
+	periodDays: Int
+	# The agents whose services of the type are updated automatically; none: the automatic update is turned off
+	agents: [ServiceAutoUpdateAgentInput]
+}
+
 type Query {
 	ServiceUpdatesList (input: ServiceUpdateListInput): ServiceUpdateListPayload!
 	AgentOperatingSystemsList: AgentOperatingSystemList!
@@ -334,8 +439,12 @@ type Query {
 	ServiceVersionUpdatesList (input: ServiceVersionUpdateListInput): ServiceVersionUpdateList!
 	# The state of the installation on every service it was started on (installations: started ones only)
 	GetServiceVersionInstallation (input: ServiceVersionInstallationInput): InstallServiceVersionPayload!
+	# The installations of the versions of a service type kept by the server, the latest first
+	ServiceVersionInstallationsList (input: ServiceVersionInstallationListInput): ServiceVersionInstallationList!
 	# The information of a version from the file version.info of its archive (a row of the versions page is selected)
 	GetServiceVersionManifest (input: ServiceVersionManifestInput): ServiceVersionManifest!
+	# The automatic update of a service type for an operating system family and the agents it can be set for
+	GetServiceAutoUpdate (input: ServiceAutoUpdateInput): ServiceAutoUpdate!
 }
 
 type Mutation {
@@ -354,6 +463,8 @@ type Mutation {
 	# Sent by an agent when the installation of a version on its service begins a stage, and when the progress of
 	# the stage changes (header "clientid")
 	ReportServiceVersionInstallationStage (input: ServiceVersionInstallationStageInput): ServiceVersionInstallationReportResponse!
+	# Set the automatic update of a service type for an operating system family; answers it as GetServiceAutoUpdate
+	SetServiceAutoUpdate (input: SetServiceAutoUpdateInput): ServiceAutoUpdate!
 }
 
 collectionSchema {

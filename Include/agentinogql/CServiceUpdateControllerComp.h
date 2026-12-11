@@ -5,6 +5,7 @@
 // Qt includes
 #include <QtCore/QMap>
 #include <QtCore/QObject>
+#include <QtCore/QSet>
 #include <QtCore/QStringList>
 
 // ImtCore includes
@@ -16,11 +17,13 @@
 #include <imtrest/IHttpFileResolver.h>
 
 // Agentino includes
+#include <agentinodata/IServiceAutoUpdates.h>
 #include <agentinodata/IServiceManager.h>
 #include <agentinodata/IServiceVersionFolders.h>
 #include <agentinodata/IServiceVersionInfo.h>
 #include <agentinodata/IServiceVersionUpdates.h>
 #include <agentinogql/IEnrollmentController.h>
+#include <agentinogql/IServiceAutoUpdateRunner.h>
 #include <agentinogql/IServiceVersionInstallationTracker.h>
 #include <GeneratedFiles/agentinosdl/SDL/1.0/CPP/Updates_fwd.h>
 
@@ -64,17 +67,27 @@ namespace agentinogql
 	handlers of all worker threads): its ID is sent to the agents with UpdateServiceVersion, the agent
 	reports the stages of the update (ReportServiceVersionInstallationStage: download, stop, unpack, copy,
 	start) and its result (ReportServiceVersionInstallation) with it, the web client asks for the state of the
-	installation (GetServiceVersionInstallation) until it has ended on every service.
+	installation (GetServiceVersionInstallation) until it has ended on every service. The versions page lists the
+	installations of its service type kept by the tracker, by "Install" and by the automatic update
+	(ServiceVersionInstallationsList, "Installation history").
 
 	The information of a version (GetServiceVersionManifest) is read from the file version.info of the
 	archive of the version, without unpacking the archive (CVersionInfoFile).
+
+	Automatic updates of the services ("Auto-update" of the "Update" page, GetServiceAutoUpdate / SetServiceAutoUpdate):
+	per service type and operating system family the agents whose services of the type the server updates on its own,
+	the time of day and the period (ServiceAutoUpdates). When the time comes the scheduler
+	(CServiceAutoUpdateSchedulerComp) calls RunServiceAutoUpdate of an instance of this component created once for the
+	server: the latest version of the service type added for the family is installed on every service of the type of
+	the chosen agents that runs an older version, as "Install" does.
 
 	The schema lives in Sdl/agentino/1.0/Updates.sdl.
 */
 class CServiceUpdateControllerComp:
 			public QObject,
 			public sdl::V1_0::agentino::CUpdatesGqlHandlerCompBase,
-			virtual public imtrest::IHttpFileResolver
+			virtual public imtrest::IHttpFileResolver,
+			virtual public IServiceAutoUpdateRunner
 {
 	Q_OBJECT
 public:
@@ -82,6 +95,7 @@ public:
 
 	I_BEGIN_COMPONENT(CServiceUpdateControllerComp);
 		I_REGISTER_INTERFACE(imtrest::IHttpFileResolver);
+		I_REGISTER_INTERFACE(IServiceAutoUpdateRunner);
 		I_ASSIGN(m_agentCollectionCompPtr, "AgentCollection", "Agent collection", true, "AgentCollection");
 		I_ASSIGN(m_serviceManagerCompPtr, "ServiceManager", "Per-agent service collections", true, "ServiceManager");
 		I_ASSIGN(m_enrollmentControllerCompPtr, "EnrollmentController", "Enrollment records holding the operating systems reported by the agents", false, "EnrollmentStore");
@@ -94,6 +108,7 @@ public:
 		I_ASSIGN(m_serverConnectionCompPtr, "ServerConnectionInterface", "Addresses of the server: the URLs of the archives of the versions are made of its HTTP address (without it the agents get the path of a URL only)", false, "ServerConnectionInterface");
 		I_ASSIGN(m_fileCommandIdAttrPtr, "FileCommandId", "HTTP path the archives of the versions are sent at: the command of the file servlet without '/*'", true, "Agentino/ServiceVersions");
 		I_ASSIGN(m_installationTrackerCompPtr, "InstallationTracker", "States of the installations of the versions, shared by the handlers of all threads (GetServiceVersionInstallation, ReportServiceVersionInstallation)", false, "InstallationTracker");
+		I_ASSIGN(m_serviceAutoUpdatesCompPtr, "ServiceAutoUpdates", "Automatic updates of the services (GetServiceAutoUpdate / SetServiceAutoUpdate, the column 'Auto-update' of the 'Update' page)", false, "ServiceAutoUpdates");
 	I_END_COMPONENT;
 
 	/**
@@ -105,6 +120,13 @@ public:
 
 	// reimplemented (imtrest::IHttpFileResolver)
 	virtual imtrest::IProtocolEngine::StatusCode ResolveFile(const imtrest::CHttpRequest& request, FileDescription& file) const override;
+
+	// reimplemented (agentinogql::IServiceAutoUpdateRunner)
+	virtual bool RunServiceAutoUpdate(
+				const QByteArray& serviceTypeId,
+				const QString& operatingSystem,
+				const QByteArrayList& agentIds,
+				QString& errorMessage) const override;
 
 protected:
 	// reimplemented (sdl::V1_0::agentino::CUpdatesGqlHandlerCompBase)
@@ -144,6 +166,10 @@ protected:
 				const sdl::V1_0::agentino::CGetServiceVersionInstallationGqlRequest& getServiceVersionInstallationRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
 				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceVersionInstallationList OnServiceVersionInstallationsList(
+				const sdl::V1_0::agentino::CServiceVersionInstallationsListGqlRequest& serviceVersionInstallationsListRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
 	virtual sdl::V1_0::agentino::CServiceVersionManifest OnGetServiceVersionManifest(
 				const sdl::V1_0::agentino::CGetServiceVersionManifestGqlRequest& getServiceVersionManifestRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
@@ -156,16 +182,85 @@ protected:
 				const sdl::V1_0::agentino::CReportServiceVersionInstallationStageGqlRequest& reportServiceVersionInstallationStageRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
 				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceAutoUpdate OnGetServiceAutoUpdate(
+				const sdl::V1_0::agentino::CGetServiceAutoUpdateGqlRequest& getServiceAutoUpdateRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceAutoUpdate OnSetServiceAutoUpdate(
+				const sdl::V1_0::agentino::CSetServiceAutoUpdateGqlRequest& setServiceAutoUpdateRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
 
 private:
 	/**
-		A service of an agent: ID and name.
+		A service of an agent: ID, name and the version it runs (reported by the agent; empty if not known).
 	*/
 	struct AgentService
 	{
 		QByteArray id;
 		QString name;
+		QString version;
 	};
+
+	/**
+		The services to install a version on: by agent ID, the IDs of its services (StartInstallation).
+	*/
+	typedef QMap<QByteArray, QSet<QByteArray>> ServiceFilter;
+
+	/**
+		Start the installation of the version on the services of its type of the agents ("Install" of the versions page,
+		an automatic update): the server sends UpdateServiceVersion to the agents, the installation tracker keeps the
+		installation. The payload has the installation on every service of the agents, the reason for the services it was
+		not started on.
+		\param serviceFilterPtr	if set, only these services of the agents are updated; otherwise all their services of
+								the type of the version.
+		\param automatic		the installation is started by the automatic update of the service, not by "Install".
+		\param userName			name of the user who started the installation with "Install"; empty if not known.
+		\return	false if the installation could not be started at all (errorMessage); the services it was not started on
+				do not count.
+	*/
+	bool StartInstallation(
+				const QByteArray& versionId,
+				const QByteArrayList& agentIds,
+				const ServiceFilter* serviceFilterPtr,
+				bool automatic,
+				const QString& userName,
+				sdl::V1_0::agentino::CInstallServiceVersionPayload& payload,
+				QString& errorMessage) const;
+
+	/**
+		Get the name of the user who sent the request (its ID if it has no name); empty if not known.
+	*/
+	static QString GetRequestUserName(const ::imtgql::CGqlRequest& gqlRequest);
+
+	/**
+		Get the ID of the latest of the versions of the service type added for the operating system family (compared as
+		GetLatestVersions does). Empty if no version is added.
+		\param version	the version of it.
+	*/
+	QByteArray GetLatestVersionId(const QByteArray& serviceTypeId, const QString& operatingSystem, QString& version) const;
+
+	/**
+		Get the automatic update of the service type for the operating system family as the schema has it, with the
+		agents it can be set for (see ServiceAutoUpdate of Updates.sdl).
+	*/
+	sdl::V1_0::agentino::CServiceAutoUpdate GetServiceAutoUpdate(const QByteArray& serviceTypeId, const QString& operatingSystem) const;
+
+	/**
+		Whether the services of the type on some agents of the operating system family are updated automatically.
+	*/
+	bool IsAutoUpdateEnabled(const QString& serviceTypeId, const QString& operatingSystem) const;
+
+	/**
+		Get the time of day "HH:mm" / "H:mm" in minutes after midnight.
+		\return	false if it is not a time of day.
+	*/
+	static bool ParseTimeOfDay(const QString& time, int& timeMinutes);
+
+	/**
+		Get the time of day in minutes after midnight as "HH:mm".
+	*/
+	static QString FormatTimeOfDay(int timeMinutes);
 
 	/**
 		Get the family of the operating system reported by the agent. Empty if the agent did not report it.
@@ -375,6 +470,7 @@ protected:
 	I_REF(imtcom::IServerConnectionInterface, m_serverConnectionCompPtr);
 	I_ATTR(QByteArray, m_fileCommandIdAttrPtr);
 	I_REF(IServiceVersionInstallationTracker, m_installationTrackerCompPtr);
+	I_REF(agentinodata::IServiceAutoUpdates, m_serviceAutoUpdatesCompPtr);
 };
 
 

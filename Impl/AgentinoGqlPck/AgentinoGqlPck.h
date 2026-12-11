@@ -23,6 +23,7 @@
 #include <agentinogql/CAgentChangeObserverComp.h>
 #include <agentinogql/CTopologyControllerComp.h>
 #include <agentinogql/CServiceUpdateControllerComp.h>
+#include <agentinogql/CServiceAutoUpdateSchedulerComp.h>
 #include <agentinogql/CServiceVersionInstallationTrackerComp.h>
 #include <agentinogql/CServiceVersionCollectionControllerComp.h>
 #include <agentinogql/CServiceCollectionSubscriberControllerComp.h>
@@ -58,6 +59,7 @@ typedef agentinogql::CAgentCollectionControllerComp AgentCollectionController;
 typedef icomp::TModelCompWrap<agentinogql::CAgentChangeObserverComp> AgentChangeObserver;
 typedef agentinogql::CTopologyControllerComp TopologyController;
 typedef agentinogql::CServiceUpdateControllerComp ServiceUpdateController;
+typedef agentinogql::CServiceAutoUpdateSchedulerComp ServiceAutoUpdateScheduler;
 typedef icomp::TModelCompWrap<agentinogql::CServiceVersionInstallationTrackerComp> ServiceVersionInstallationTracker;
 typedef agentinogql::CServiceVersionCollectionControllerComp ServiceVersionCollectionController;
 typedef agentinogql::CServiceCollectionSubscriberControllerComp ServiceCollectionSubscriberController;

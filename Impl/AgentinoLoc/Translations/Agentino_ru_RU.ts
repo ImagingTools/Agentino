@@ -1539,6 +1539,14 @@
         <source>Outdated</source>
         <translation>Устаревшая</translation>
     </message>
+    <message>
+        <source>Auto-update of %1 is on, next update: %2 (server time)</source>
+        <translation>Автообновление %1 включено, следующее обновление: %2 (время сервера)</translation>
+    </message>
+    <message>
+        <source>Auto-update of %1 is off</source>
+        <translation>Автообновление %1 выключено</translation>
+    </message>
 </context>
 <context>
     <name>ServiceVersionsView</name>
@@ -1875,6 +1883,128 @@
     <message>
         <source>Loading...</source>
         <translation>Загрузка...</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceAutoUpdateDialog</name>
+    <message>
+        <source>Auto-update</source>
+        <translation>Автообновление</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Применить</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Время</translation>
+    </message>
+    <message>
+        <source>Apply to all</source>
+        <translation>Применить ко всем</translation>
+    </message>
+    <message>
+        <source>Period, days</source>
+        <translation>Период, дней</translation>
+    </message>
+    <message>
+        <source>Next update: %1 (server time)</source>
+        <translation>Следующее обновление: %1 (время сервера)</translation>
+    </message>
+    <message>
+        <source>At this time (server time) the server installs the latest version of the service added for %1 on the selected agents running an older version.</source>
+        <translation>В это время (время сервера) сервер устанавливает последнюю версию сервиса, добавленную для %1, на выбранные агенты, где работает более старая версия.</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>Другие</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>Выбрать все</translation>
+    </message>
+    <message>
+        <source>%1 of %2 selected</source>
+        <translation>Выбрано %1 из %2</translation>
+    </message>
+    <message>
+        <source>No approved agents with this service</source>
+        <translation>Нет одобренных агентов с этим сервисом</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Загрузка...</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionInstallationHistory</name>
+    <message>
+        <source>Installation history</source>
+        <translation>История установок</translation>
+    </message>
+    <message>
+        <source>Double-click an installation to follow it. The installations of the last 24 hours are kept until the server is restarted.</source>
+        <translation>Дважды щёлкните по установке, чтобы следить за ней. Установки за последние 24 часа хранятся до перезапуска сервера.</translation>
+    </message>
+    <message>
+        <source>Started</source>
+        <translation>Начало</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Версия</translation>
+    </message>
+    <message>
+        <source>Operating system</source>
+        <translation>Операционная система</translation>
+    </message>
+    <message>
+        <source>Started by</source>
+        <translation>Кем запущена</translation>
+    </message>
+    <message>
+        <source>Services</source>
+        <translation>Сервисы</translation>
+    </message>
+    <message>
+        <source>Result</source>
+        <translation>Результат</translation>
+    </message>
+    <message>
+        <source>Auto-update</source>
+        <translation>Автообновление</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Установить</translation>
+    </message>
+    <message>
+        <source>Running: %1 of %2 finished</source>
+        <translation>Выполняется: завершено %1 из %2</translation>
+    </message>
+    <message>
+        <source>Failed on %1 of %2</source>
+        <translation>Ошибка на %1 из %2</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>Отменена</translation>
+    </message>
+    <message>
+        <source>Succeeded on %1 of %2, cancelled on %3</source>
+        <translation>Успешно на %1 из %2, отменена на %3</translation>
+    </message>
+    <message>
+        <source>Succeeded</source>
+        <translation>Успешно</translation>
+    </message>
+    <message>
+        <source>No installations in the last 24 hours</source>
+        <translation>Нет установок за последние 24 часа</translation>
     </message>
 </context>
 <context>

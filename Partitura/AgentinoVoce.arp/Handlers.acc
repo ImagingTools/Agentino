@@ -331,6 +331,9 @@
                     <AttributeInfo Id="ServerConnectionInterface" Type="Reference" ExportId="ServerConnectionInterface">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="ServiceAutoUpdates" Type="Reference" ExportId="ServiceAutoUpdates">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="ServiceVersionFileSystem" Type="Reference" ExportId="ServiceVersionFileSystem">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>

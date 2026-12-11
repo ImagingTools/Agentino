@@ -2,6 +2,9 @@
 #include <agentinogql/CServiceVersionInstallationTrackerComp.h>
 
 
+// STL includes
+#include <algorithm>
+
 // Qt includes
 #include <QtCore/QMutexLocker>
 #include <QtCore/QUuid>
@@ -20,13 +23,17 @@ static const qint64 s_keepTime = 24 * 60 * 60;
 
 // reimplemented (IServiceVersionInstallationTracker)
 
-QByteArray CServiceVersionInstallationTrackerComp::CreateInstallation(const QString& version, const QList<ServiceInstallation>& services)
+QByteArray CServiceVersionInstallationTrackerComp::CreateInstallation(const Installation& installation)
 {
 	InstallationRecord record;
+	record.installation = installation;
 	record.installation.installationId = QUuid::createUuid().toByteArray(QUuid::WithoutBraces);
-	record.installation.version = version;
-	record.installation.services = services;
+	record.installation.log.clear();
 	record.startTime = QDateTime::currentDateTimeUtc();
+	record.installation.startTime = record.startTime;
+	if (record.installation.automatic){
+		record.installation.userName.clear();
+	}
 
 	for (ServiceInstallation& service : record.installation.services){
 		service.state = IS_RUNNING;
@@ -76,6 +83,47 @@ bool CServiceVersionInstallationTrackerComp::GetInstallation(const QByteArray& i
 	installation = iter->installation;
 
 	return true;
+}
+
+
+QList<IServiceVersionInstallationTracker::Installation> CServiceVersionInstallationTrackerComp::GetInstallations(
+			const QByteArray& serviceTypeId,
+			const QString& operatingSystem) const
+{
+	QList<Installation> retVal;
+
+	{
+		QMutexLocker locker(&m_mutex);
+
+		const QDateTime now = QDateTime::currentDateTimeUtc();
+
+		for (auto iter = m_installations.begin(); iter != m_installations.end(); ++iter){
+			// The installations older than the time they are kept are not listed (they are forgotten at the next one).
+			if (iter->startTime.secsTo(now) > s_keepTime){
+				continue;
+			}
+
+			const Installation& installation = iter->installation;
+			if (installation.serviceTypeId != serviceTypeId){
+				continue;
+			}
+
+			if (!operatingSystem.isEmpty() && installation.operatingSystem.compare(operatingSystem, Qt::CaseInsensitive) != 0){
+				continue;
+			}
+
+			CheckTimeout(*iter);
+
+			retVal << iter->installation;
+		}
+	}
+
+	// The latest first
+	std::stable_sort(retVal.begin(), retVal.end(), [](const Installation& installation1, const Installation& installation2){
+		return installation2.startTime < installation1.startTime;
+	});
+
+	return retVal;
 }
 
 
