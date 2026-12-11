@@ -39,6 +39,8 @@
                                 <Value>Server/ServiceVersionCollectionFileAutoPersistence</Value>
                                 <Value>Server/ServiceVersionFoldersFileAutoPersistence</Value>
                                 <Value>Server/ServiceVersionUpdatesFileAutoPersistence</Value>
+                                <Value>Server/ServiceAutoUpdatesFileAutoPersistence</Value>
+                                <Value>Server/ServiceAutoUpdateScheduler</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>

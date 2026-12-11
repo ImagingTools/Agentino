@@ -3382,6 +3382,14 @@
         <source>Outdated</source>
         <translation>Outdated</translation>
     </message>
+    <message>
+        <source>Auto-update of %1 is on, next update: %2 (server time)</source>
+        <translation>Auto-update of %1 is on, next update: %2 (server time)</translation>
+    </message>
+    <message>
+        <source>Auto-update of %1 is off</source>
+        <translation>Auto-update of %1 is off</translation>
+    </message>
 </context>
 <context>
     <name>ServiceVersionsView</name>
@@ -3718,6 +3726,128 @@
     <message>
         <source>Loading...</source>
         <translation>Loading...</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceAutoUpdateDialog</name>
+    <message>
+        <source>Auto-update</source>
+        <translation>Auto-update</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Apply</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Time</translation>
+    </message>
+    <message>
+        <source>Apply to all</source>
+        <translation>Apply to all</translation>
+    </message>
+    <message>
+        <source>Period, days</source>
+        <translation>Period, days</translation>
+    </message>
+    <message>
+        <source>Next update: %1 (server time)</source>
+        <translation>Next update: %1 (server time)</translation>
+    </message>
+    <message>
+        <source>At this time (server time) the server installs the latest version of the service added for %1 on the selected agents running an older version.</source>
+        <translation>At this time (server time) the server installs the latest version of the service added for %1 on the selected agents running an older version.</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>Other</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>Select all</translation>
+    </message>
+    <message>
+        <source>%1 of %2 selected</source>
+        <translation>%1 of %2 selected</translation>
+    </message>
+    <message>
+        <source>No approved agents with this service</source>
+        <translation>No approved agents with this service</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Loading...</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionInstallationHistory</name>
+    <message>
+        <source>Installation history</source>
+        <translation>Installation history</translation>
+    </message>
+    <message>
+        <source>Double-click an installation to follow it. The installations of the last 24 hours are kept until the server is restarted.</source>
+        <translation>Double-click an installation to follow it. The installations of the last 24 hours are kept until the server is restarted.</translation>
+    </message>
+    <message>
+        <source>Started</source>
+        <translation>Started</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Version</translation>
+    </message>
+    <message>
+        <source>Operating system</source>
+        <translation>Operating system</translation>
+    </message>
+    <message>
+        <source>Started by</source>
+        <translation>Started by</translation>
+    </message>
+    <message>
+        <source>Services</source>
+        <translation>Services</translation>
+    </message>
+    <message>
+        <source>Result</source>
+        <translation>Result</translation>
+    </message>
+    <message>
+        <source>Auto-update</source>
+        <translation>Auto-update</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Install</translation>
+    </message>
+    <message>
+        <source>Running: %1 of %2 finished</source>
+        <translation>Running: %1 of %2 finished</translation>
+    </message>
+    <message>
+        <source>Failed on %1 of %2</source>
+        <translation>Failed on %1 of %2</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>Cancelled</translation>
+    </message>
+    <message>
+        <source>Succeeded on %1 of %2, cancelled on %3</source>
+        <translation>Succeeded on %1 of %2, cancelled on %3</translation>
+    </message>
+    <message>
+        <source>Succeeded</source>
+        <translation>Succeeded</translation>
+    </message>
+    <message>
+        <source>No installations in the last 24 hours</source>
+        <translation>No installations in the last 24 hours</translation>
     </message>
 </context>
 </TS>

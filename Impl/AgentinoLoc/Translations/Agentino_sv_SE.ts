@@ -3382,6 +3382,14 @@
         <source>Outdated</source>
         <translation>Föråldrad</translation>
     </message>
+    <message>
+        <source>Auto-update of %1 is on, next update: %2 (server time)</source>
+        <translation>Automatisk uppdatering av %1 är på, nästa uppdatering: %2 (servertid)</translation>
+    </message>
+    <message>
+        <source>Auto-update of %1 is off</source>
+        <translation>Automatisk uppdatering av %1 är av</translation>
+    </message>
 </context>
 <context>
     <name>ServiceVersionsView</name>
@@ -3718,6 +3726,128 @@
     <message>
         <source>Loading...</source>
         <translation>Laddar...</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceAutoUpdateDialog</name>
+    <message>
+        <source>Auto-update</source>
+        <translation>Automatisk uppdatering</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Verkställ</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Tid</translation>
+    </message>
+    <message>
+        <source>Apply to all</source>
+        <translation>Tillämpa på alla</translation>
+    </message>
+    <message>
+        <source>Period, days</source>
+        <translation>Intervall, dagar</translation>
+    </message>
+    <message>
+        <source>Next update: %1 (server time)</source>
+        <translation>Nästa uppdatering: %1 (servertid)</translation>
+    </message>
+    <message>
+        <source>At this time (server time) the server installs the latest version of the service added for %1 on the selected agents running an older version.</source>
+        <translation>Vid denna tid (servertid) installerar servern den senaste versionen av tjänsten som lagts till för %1 på de valda agenterna som kör en äldre version.</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>Övriga</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>Markera alla</translation>
+    </message>
+    <message>
+        <source>%1 of %2 selected</source>
+        <translation>%1 av %2 markerade</translation>
+    </message>
+    <message>
+        <source>No approved agents with this service</source>
+        <translation>Inga godkända agenter med denna tjänst</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>Laddar...</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionInstallationHistory</name>
+    <message>
+        <source>Installation history</source>
+        <translation>Installationshistorik</translation>
+    </message>
+    <message>
+        <source>Double-click an installation to follow it. The installations of the last 24 hours are kept until the server is restarted.</source>
+        <translation>Dubbelklicka på en installation för att följa den. Installationerna från de senaste 24 timmarna sparas tills servern startas om.</translation>
+    </message>
+    <message>
+        <source>Started</source>
+        <translation>Startad</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Version</translation>
+    </message>
+    <message>
+        <source>Operating system</source>
+        <translation>Operativsystem</translation>
+    </message>
+    <message>
+        <source>Started by</source>
+        <translation>Startad av</translation>
+    </message>
+    <message>
+        <source>Services</source>
+        <translation>Tjänster</translation>
+    </message>
+    <message>
+        <source>Result</source>
+        <translation>Resultat</translation>
+    </message>
+    <message>
+        <source>Auto-update</source>
+        <translation>Automatisk uppdatering</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Installera</translation>
+    </message>
+    <message>
+        <source>Running: %1 of %2 finished</source>
+        <translation>Pågår: %1 av %2 klara</translation>
+    </message>
+    <message>
+        <source>Failed on %1 of %2</source>
+        <translation>Misslyckades på %1 av %2</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>Avbruten</translation>
+    </message>
+    <message>
+        <source>Succeeded on %1 of %2, cancelled on %3</source>
+        <translation>Lyckades på %1 av %2, avbröts på %3</translation>
+    </message>
+    <message>
+        <source>Succeeded</source>
+        <translation>Lyckades</translation>
+    </message>
+    <message>
+        <source>No installations in the last 24 hours</source>
+        <translation>Inga installationer de senaste 24 timmarna</translation>
     </message>
 </context>
 </TS>

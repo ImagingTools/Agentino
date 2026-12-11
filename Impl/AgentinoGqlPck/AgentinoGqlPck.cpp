@@ -90,6 +90,11 @@ I_EXPORT_COMPONENT(
 			"Service Update Controller");
 
 I_EXPORT_COMPONENT(
+			ServiceAutoUpdateScheduler,
+			"Makes the automatic updates of the services when their time comes (Update page, column Auto-update)",
+			"Service Auto Update Scheduler Automatic");
+
+I_EXPORT_COMPONENT(
 			ServiceVersionInstallationTracker,
 			"Installations of the versions of the services on the agents and their states (Update page)",
 			"Service Version Installation Tracker Update Install");

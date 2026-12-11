@@ -31,6 +31,9 @@ import "ServiceVersionInfo.js" as VersionInfo
 // the archives, starts the service, removes the archives and reports the stages and the result to the
 // server. The tab of the installation (ServiceVersionInstallationView), opened and shown at once, follows
 // it on the agents stage by stage until it has ended on all of them (GetServiceVersionInstallation).
+// "Installation history" under the table (ServiceVersionInstallationHistory) lists the installations of the versions
+// of the service type the server keeps, those started by "Install" and by the automatic update of the service; a double
+// click opens the tab of an installation.
 ViewBase {
 	id: serviceVersionsView
 
@@ -72,6 +75,10 @@ ViewBase {
 	onDocumentIdChanged: {
 		versionsCollectionView.doUpdateGui()
 		serviceVersionsView.loadServiceFolder()
+
+		// From the document ID itself: see loadServiceFolder.
+		installationHistory.load(serviceVersionsView.getServiceTypeIdOf(serviceVersionsView.documentId),
+								 serviceVersionsView.getOperatingSystemOf(serviceVersionsView.documentId))
 	}
 
 	// The folder belongs to one operating system family: none for "Unknown".
@@ -532,6 +539,9 @@ ViewBase {
 	}
 
 	function showInstallationResult(installationId, version, installations){
+		// The new installation is listed in "Installation history".
+		installationHistory.reload()
+
 		let startedCount = 0
 		let count = installations && installations.count !== undefined ? installations.count : 0
 		for (let i = 0; i < count; ++i){
@@ -597,6 +607,7 @@ ViewBase {
 
 		function onServiceVersionInstalled(){
 			serviceVersionsView.refreshInstallations()
+			installationHistory.reload()
 		}
 	}
 
@@ -663,7 +674,7 @@ ViewBase {
 
 		anchors.left: parent.left
 		anchors.top: parent.top
-		anchors.bottom: parent.bottom
+		anchors.bottom: installationHistorySeparator.top
 		anchors.right: metaInfoSeparator.left
 
 		collectionId: "ServiceVersions"
@@ -780,6 +791,40 @@ ViewBase {
 			}
 
 			manifestRequestSender.finished(-1)
+		}
+	}
+
+	Rectangle {
+		id: installationHistorySeparator
+
+		anchors.left: parent.left
+		anchors.right: metaInfoSeparator.left
+		anchors.bottom: installationHistory.top
+
+		height: 1
+		color: Style.borderColor
+		opacity: 0.5
+	}
+
+	// The installations of the versions of the service type, by "Install" and by the automatic update; a double click
+	// opens the tab of an installation.
+	ServiceVersionInstallationHistory {
+		id: installationHistory
+
+		objectName: "ServiceVersionInstallationHistory"
+
+		anchors.left: parent.left
+		anchors.right: metaInfoSeparator.left
+		anchors.bottom: parent.bottom
+
+		// The title, the headers and about five installations
+		height: Style.sizeHintXXS + Style.marginXXL
+
+		serviceTypeId: serviceVersionsView.serviceTypeId
+		operatingSystem: serviceVersionsView.operatingSystem
+
+		onInstallationOpened: {
+			serviceVersionsView.openInstallationTab(installationId, version)
 		}
 	}
 

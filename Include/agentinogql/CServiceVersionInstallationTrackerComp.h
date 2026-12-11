@@ -39,8 +39,9 @@ public:
 	I_END_COMPONENT;
 
 	// reimplemented (IServiceVersionInstallationTracker)
-	virtual QByteArray CreateInstallation(const QString& version, const QList<ServiceInstallation>& services) override;
+	virtual QByteArray CreateInstallation(const Installation& installation) override;
 	virtual bool GetInstallation(const QByteArray& installationId, Installation& installation) const override;
+	virtual QList<Installation> GetInstallations(const QByteArray& serviceTypeId, const QString& operatingSystem) const override;
 	virtual bool FinishServiceInstallation(
 				const QByteArray& installationId,
 				const QByteArray& agentId,

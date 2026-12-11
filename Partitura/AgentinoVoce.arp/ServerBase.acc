@@ -135,6 +135,9 @@
                     <AttributeInfo Id="ServerConnectionInterface" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ServerSettings/ServerConnectionInterface"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="ServiceAutoUpdates" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceAutoUpdates"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="ServiceCompositeInfo" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="Repositories/ServiceCompositeInfo"/>
                     </AttributeInfo>
@@ -439,6 +442,120 @@
                     </AttributeInfo>
                     <AttributeInfo Id="RuntimeStatus" Type="Reference" ExportId="RuntimeStatus">
                         <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="VersionInfo" Type="Reference" ExportId="VersionInfo">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="ServiceAutoUpdateController" PackageId="AgentinoGqlPck" ComponentId="ServiceUpdateController">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="AgentCollection" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="Repositories/AgentCollection"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="AsyncApiClient" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="SubscriptionManager"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="CommandIds" Type="Id[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>ServiceAutoUpdate</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="EnrollmentController" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="EnrollmentManager"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="InstallationTracker" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionInstallationTracker"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServerConnectionInterface" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/ServerConnectionInterface"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceAutoUpdates" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceAutoUpdates"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceManager" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="Repositories/AgentServiceManager"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionCollection" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionCollection"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionDownloadLinks" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionFileSystem/FileSystem"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionFileSystem" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionFileSystem/FileSystem"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionFolders" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionFolders"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceVersionUpdates" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceVersionUpdates"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="TracingConfiguration" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/TracingConfiguration"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="TranslationManager" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="AgentinoLocalization"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="ServiceAutoUpdateScheduler" PackageId="AgentinoGqlPck" ComponentId="ServiceAutoUpdateScheduler">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="AutoUpdateRunner" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceAutoUpdateController"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="CheckInterval" Type="Integer" ExportId="">
+                        <Data IsEnabled="true" Value="30"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="MissedUpdateTolerance" Type="Integer" ExportId="">
+                        <Data IsEnabled="true" Value="60"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceAutoUpdates" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceAutoUpdates"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="ServiceAutoUpdates" PackageId="AgentinoDataPck" ComponentId="ServiceAutoUpdates">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap/>
+            </Data>
+        </Element>
+        <Element Id="ServiceAutoUpdatesPersistence" PackageId="ImtCoreVoce" ComponentId="FileAutoPersistence">
+            <Data IsEnabled="true" Flags="1">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="ApplicationInfo" Type="Reference" ExportId="ApplicationInfo">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="DefaultPath" Type="String" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceAutoUpdates.xml"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="LocationType" Type="Integer" ExportId="">
+                        <Data IsEnabled="true" Value="105"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Object" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceAutoUpdates"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RuntimeStatus" Type="Reference" ExportId="RuntimeStatus">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="StoreOnChange" Type="Boolean" ExportId="">
+                        <Data IsEnabled="true" Value="true"/>
                     </AttributeInfo>
                     <AttributeInfo Id="VersionInfo" Type="Reference" ExportId="VersionInfo">
                         <Data IsEnabled="false"/>
@@ -1373,6 +1490,8 @@
         <Component ExportedId="HttpServerFramework" ComponentId="HttpServerFramework"/>
         <Component ExportedId="ServerSettings" ComponentId="ServerSettings"/>
         <Component ExportedId="ServerSettingsFileAutoPersistence" ComponentId="ServerSettings/AutoPersistence"/>
+        <Component ExportedId="ServiceAutoUpdateScheduler" ComponentId="ServiceAutoUpdateScheduler"/>
+        <Component ExportedId="ServiceAutoUpdatesFileAutoPersistence" ComponentId="ServiceAutoUpdatesPersistence"/>
         <Component ExportedId="ServiceManager" ComponentId="Repositories/AgentServiceManager"/>
         <Component ExportedId="ServiceVersionCollectionFileAutoPersistence" ComponentId="ServiceVersionCollectionPersistence"/>
         <Component ExportedId="ServiceVersionFoldersFileAutoPersistence" ComponentId="ServiceVersionFoldersPersistence"/>

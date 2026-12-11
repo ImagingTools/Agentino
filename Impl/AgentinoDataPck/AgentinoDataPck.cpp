@@ -95,6 +95,11 @@ I_EXPORT_COMPONENT(
 			"New versions of the services: the folders of the versions looked into for new folders when they change (the disk of this server is watched, the version repository tells its changes by a subscription)",
 			"Service Version Updates New Folders");
 
+I_EXPORT_COMPONENT(
+			ServiceAutoUpdates,
+			"Automatic updates of the services: per service type and operating system family, the agents, the time of day and the period in days",
+			"Service Auto Update Automatic Schedule");
+
 
 
 } // namespace AgentinoDataPck

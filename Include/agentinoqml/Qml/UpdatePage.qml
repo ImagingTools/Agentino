@@ -13,7 +13,12 @@ import agentinoUpdatesSdl 1.0
 // (Windows / Linux / macOS / Other, Unknown for the agents that did not report one); there is no item
 // for all of them: the first item is selected once the families are known.
 // "Latest version" is the latest of the versions of the service added on its versions page (for the selected family,
-// for all of them under "Unknown"); "Auto-update" is not provided by the server yet, so the column stays empty.
+// for all of them under "Unknown").
+// "Auto-update": a check box, checked if the server updates the services of the type on some agents of the selected
+// family on its own. A click opens ServiceAutoUpdateDialog: the agents, each with its own time of day and period in days,
+// and the time and the period of the service, the defaults of its agents (02:00 and every day by default); "Apply" sends
+// them to the server (SetServiceAutoUpdate). The automatic updates are set
+// for an operating system family: the check box is inactive under "Unknown".
 // "Status" (the last column): "Latest" if all the services of the type run the latest version of the family of their
 // agent, "Outdated" if some of them runs an older one, nothing otherwise.
 // A double click on a service opens the versions page of the service (ServiceVersionsView.qml) in a new tab;
@@ -401,7 +406,114 @@ ViewBase {
 	}
 
 
-	// "Auto-update" cell: the StateOk icon for true, nothing for false or no value.
+	// Opens the automatic update of the service type for the selected operating system family (the check box of the
+	// column "Auto-update"); not for "Unknown": the versions are built for a family.
+	function openAutoUpdateDialog(serviceTypeId, serviceName){
+		if (updatePage.selectedOperatingSystem === "" || serviceTypeId === ""){
+			return
+		}
+
+		ModalDialogManager.openDialog(autoUpdateDialogComp, {
+			"serviceTypeId": serviceTypeId,
+			"serviceName": serviceName,
+			"operatingSystem": updatePage.selectedOperatingSystem
+		})
+	}
+
+	// time, periodDays: the time of day ("HH:mm") and the period of the service, the defaults of its agents;
+	// agents: [{id, time, periodDays}], the agents updated on their own time and period (none: the automatic update is off).
+	function setAutoUpdate(serviceTypeId, serviceName, operatingSystem, time, periodDays, agents){
+		// SDL-generated lists only accept the generated list objects (emplace...()/create...ArrayElement()/addElement()),
+		// so the input is made anew for each request.
+		if (updatePage.setAutoUpdateInput){
+			updatePage.setAutoUpdateInput.destroy()
+		}
+
+		let input = setAutoUpdateInputComp.createObject(updatePage)
+		input.m_serviceTypeId = serviceTypeId
+		input.m_operatingSystem = operatingSystem
+		input.m_time = time
+		input.m_periodDays = periodDays
+
+		input.emplaceAgents()
+		for (let i = 0; i < agents.length; ++i){
+			let agent = input.createAgentsArrayElement()
+			agent.m_id = agents[i].id
+			agent.m_time = agents[i].time
+			agent.m_periodDays = agents[i].periodDays
+			input.m_agents.addElement(agent)
+		}
+
+		updatePage.setAutoUpdateInput = input
+
+		setAutoUpdateRequestSender.requestedServiceName = serviceName
+		setAutoUpdateRequestSender.send(input)
+	}
+
+	// The input of the last request (SetServiceAutoUpdate)
+	property var setAutoUpdateInput: null
+
+	property Component setAutoUpdateInputComp: Component { SetServiceAutoUpdateInput {} }
+
+	Component {
+		id: autoUpdateDialogComp
+
+		ServiceAutoUpdateDialog {
+			onAutoUpdateApplied: {
+				updatePage.setAutoUpdate(serviceTypeId, serviceName, operatingSystem, time, periodDays, agents)
+			}
+		}
+	}
+
+	GqlSdlRequestSender {
+		id: setAutoUpdateRequestSender
+
+		// Name of the service the request is sent for: shown in the message about the result
+		property string requestedServiceName: ""
+
+		requestType: 1
+		// Wire name (same as AgentinoUpdatesSdlCommandIds) - a string literal so JQML
+		// never starts a send with an unresolved singleton property.
+		gqlCommandId: "SetServiceAutoUpdate"
+
+		function getRequestedFields(){
+			let payloadFields = Gql.GqlObject("payload")
+			payloadFields.InsertField("enabled")
+			payloadFields.InsertField("time")
+			payloadFields.InsertField("periodDays")
+			payloadFields.InsertField("nextRunTime")
+
+			return payloadFields
+		}
+
+		sdlObjectComp: Component {
+			ServiceAutoUpdate {
+				onFinished: {
+					let name = setAutoUpdateRequestSender.requestedServiceName
+					if (m_enabled === true){
+						PopupManager.addSuccessMessage(qsTr("Auto-update of %1 is on, next update: %2 (server time)")
+													   .arg(name).arg(m_nextRunTime ? String(m_nextRunTime) : ""), true)
+					}
+					else{
+						PopupManager.addSuccessMessage(qsTr("Auto-update of %1 is off").arg(name), true)
+					}
+
+					updatePage.loadServices()
+				}
+			}
+		}
+
+		// status -1 = error: the check box shows the state of the server.
+		onFinished: {
+			if (status < 0){
+				updatePage.loadServices()
+			}
+		}
+	}
+
+	// "Auto-update" cell: a check box, checked if the services of the type are updated automatically. A click opens
+	// the dialog of the automatic update (the check box is changed by the answer of the server, not by the click);
+	// inactive under "Unknown".
 	Component {
 		id: autoUpdateCellComp
 
@@ -409,24 +521,48 @@ ViewBase {
 			id: autoUpdateCell
 
 			property bool autoUpdate: false
+			// ID and name of the service type of the row
+			property string serviceTypeId: ""
+			property string serviceName: ""
+			readonly property bool editable: updatePage.selectedOperatingSystem !== "" && autoUpdateCell.serviceTypeId !== ""
 
-			Image {
+			CheckBox {
+				id: autoUpdateCheckBox
+
+				objectName: "UpdateAutoUpdateCheckBox"
+
 				anchors.left: parent.left
 				anchors.leftMargin: Style.marginL
 				anchors.verticalCenter: parent.verticalCenter
 
-				width: Style.iconSizeS
-				height: width
-				fillMode: Image.PreserveAspectFit
-				sourceSize.width: width
-				sourceSize.height: height
+				activeFocusOnTab: false
+				isActive: autoUpdateCell.editable
+				checkState: autoUpdateCell.autoUpdate ? Qt.Checked : Qt.Unchecked
+			}
 
-				visible: autoUpdateCell.autoUpdate
-				source: autoUpdateCell.autoUpdate ? "qrc:/" + Style.getIconPath("Icons/StateOk", Icon.State.On, Icon.Mode.Normal) : ""
+			// Above the check box: the click opens the dialog instead of toggling it.
+			MouseArea {
+				anchors.fill: parent
+				z: 1
+
+				enabled: autoUpdateCell.editable
+				cursorShape: Qt.PointingHandCursor
+
+				onClicked: {
+					updatePage.openAutoUpdateDialog(autoUpdateCell.serviceTypeId, autoUpdateCell.serviceName)
+				}
+
+				// The double click opens the versions page elsewhere in the row, not here.
+				onDoubleClicked: {}
 			}
 
 			onReused: {
 				autoUpdateCell.autoUpdate = autoUpdateCell.getValue() === true
+
+				let dataModel = autoUpdateCell.rowDelegate ? autoUpdateCell.rowDelegate.dataModel : null
+				let item = dataModel && dataModel.item ? dataModel.item : null
+				autoUpdateCell.serviceTypeId = item && item.m_id ? String(item.m_id) : ""
+				autoUpdateCell.serviceName = item && item.m_name ? String(item.m_name) : autoUpdateCell.serviceTypeId
 			}
 		}
 	}

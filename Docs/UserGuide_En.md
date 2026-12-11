@@ -162,8 +162,9 @@ The main window consists of:
     **Latest version** (the latest of the versions added on the versions page
     of the service, for the selected operating system family; for all the
     families under **Unknown**; the versions are compared part by part, numbers
-    as numbers: 1.10 is later than 1.9), **Auto-update** (a check mark when
-    the service type is updated automatically; not filled in yet) and
+    as numbers: 1.10 is later than 1.9), **Auto-update** (a check box,
+    checked when the server updates the services of the type on the agents of
+    the selected operating system family on its own, see below) and
     **Status**. **Status** compares the versions the agents report with the
     latest version of the operating system family of the agent (for an agent
     without one - with the latest of all the families): **Latest** - all the
@@ -369,6 +370,25 @@ The main window consists of:
     was cancelled on every agent, the tab says that the installation of the
     version was cancelled.
 
+    **Installation history.** Under the table of the versions the list
+    **Installation history** shows the installations of the versions of the
+    service started by **Install** and by the automatic update, the latest
+    first (on the page of all the operating system families the
+    installations of all of them, with the column **Operating system**).
+    Each shows when it was started (**Started**), the version (**Version**),
+    who started it (**Started by**: the name of the user, **Install** if the
+    user is not known, or **Auto-update**), the number of the services it
+    was started on (**Services**) and the result (**Result**): *Running: N
+    of M finished* while it goes on, *Succeeded*, *Failed on N of M*,
+    *Cancelled* or *Succeeded on N of M, cancelled on K*. A double click on
+    an installation opens its tab with the progress, the same tab that
+    **Install** opens. The list is refreshed on its own: at once when an
+    installation starts or ends on a service (also one started by the
+    automatic update), and every 5 seconds while an installation is
+    running, otherwise every 30 seconds. The
+    server keeps the installations in memory for 24 hours after they were
+    started; after a restart of the server the list is empty.
+
     The installation tab is closed like any other tab. The agent reports the
     stages and the result to the server and the result to its log; an agent
     that has not reported the result within an hour counts as not updated. If the update fails the downloaded archive is removed and a service stopped
@@ -385,7 +405,46 @@ The main window consists of:
     result, the service shows its status again and the commands are
     available; if the agent has not reported the result within an hour, the
     lock is released and the status is refreshed at its next change or when
-    the page is opened. Requires the *View Services* right.
+    the page is opened.
+
+    **Automatic update.** A click on the check box in the **Auto-update**
+    column opens the dialog of the automatic update of the service for the
+    operating system family selected in the panel (under **Unknown** the check
+    box is inactive: the versions are built for a family). Next to the name of
+    the service the common time of the update of the service **Time** (hours
+    and minutes in steps of 5 minutes, 02:00 by default, server time) and its
+    period **Period, days** (every how many days, 1-30, every day by default)
+    are set; below them are the approved agents of the family having a service of the type,
+    with check boxes and **Select all**, as in the **Install** dialog (an
+    agent chosen earlier stays in the list even if it no longer fits, so it
+    can be unchecked). Each agent has its own time and period of the update
+    next to its name; by default an agent has the time and the period of the
+    service, and **Apply to all** next to the settings of the service gives
+    them to all the agents of the list. The time of the earliest update is
+    shown under the settings of the service, the time of the next update of a
+    chosen agent under its name. **Apply** saves the setting on the server
+    (the file `ServiceAutoUpdates.xml` in the data folder of the server); the
+    check box in the table is checked if at least one agent is chosen, and
+    without agents the automatic update is turned off. At the time set for an
+    agent the server finds the latest version of the service added for the
+    operating system family and starts its installation on its own (as
+    **Install** does) on the service of the agent if it runs an older version
+    (the agents with the same time are updated by one installation); a
+    service running the latest or a later version, and a service whose
+    version is not known, are not updated. The progress and the result of
+    such an installation go to the log of the server; no installation tab is
+    opened on its own, but the installation is listed in **Installation
+    history** of the versions page of the service, where a double click
+    opens its tab. The next update of an agent is scheduled the number of
+    days set for it later at the same time. If the server was not running at
+    the scheduled time, the update is made only if the server started no more
+    than an hour later (the attribute `MissedUpdateTolerance` of the
+    component `ServiceAutoUpdateScheduler`, in minutes); otherwise it is
+    skipped (with a warning in the log) until the next time. A time skipped
+    by the change to daylight saving time (e.g. 02:00-03:00) is moved an hour
+    later.
+
+    Requires the *View Services* right.
 * **The command panel** (toolbar) above the work area: New, Edit, Remove,
   Start, Stop, Approve, etc. The set of commands depends on the page, and
   their availability depends on the selected item and its state.

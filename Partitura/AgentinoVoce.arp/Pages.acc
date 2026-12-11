@@ -78,6 +78,9 @@
                     <AttributeInfo Id="ServerConnectionInterface" Type="Reference" ExportId="ServerConnectionInterface">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="ServiceAutoUpdates" Type="Reference" ExportId="ServiceAutoUpdates">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="ServiceVersionFileSystem" Type="Reference" ExportId="ServiceVersionFileSystem">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
@@ -594,11 +597,14 @@
                                             <Value>InstallServiceVersion</Value>
                                             <Value>CancelServiceVersionInstallation</Value>
                                             <Value>GetServiceVersionInstallation</Value>
+                                            <Value>ServiceVersionInstallationsList</Value>
                                             <Value>ReportServiceVersionInstallation</Value>
                                             <Value>ReportServiceVersionInstallationStage</Value>
                                             <Value>GetServiceVersionManifest</Value>
                                             <Value>ServiceVersionUpdatesList</Value>
                                             <Value>SetServiceVersionUpdatesViewed</Value>
+                                            <Value>GetServiceAutoUpdate</Value>
+                                            <Value>SetServiceAutoUpdate</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -612,6 +618,9 @@
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
                                 <AttributeInfo Id="ServerConnectionInterface" Type="Reference" ExportId="ServerConnectionInterface">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="ServiceAutoUpdates" Type="Reference" ExportId="ServiceAutoUpdates">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
                                 <AttributeInfo Id="ServiceManager" Type="Reference" ExportId="ServiceManager">

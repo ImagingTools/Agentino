@@ -33,6 +33,7 @@
                                 <Value>Server/ServiceVersionCollectionFileAutoPersistence</Value>
                                 <Value>Server/ServiceVersionFoldersFileAutoPersistence</Value>
                                 <Value>Server/ServiceVersionUpdatesFileAutoPersistence</Value>
+                                <Value>Server/ServiceAutoUpdatesFileAutoPersistence</Value>
                                 <Value>Server</Value>
                                 <Value>Server/AgentCollection</Value>
                                 <Value>Server/DatabaseEngine</Value>
@@ -40,6 +41,7 @@
                                 <Value>Server/HttpServerFramework</Value>
                                 <Value>Server/WebSocketServerFramework</Value>
                                 <Value>Server/AgentChangeObserver</Value>
+                                <Value>Server/ServiceAutoUpdateScheduler</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>

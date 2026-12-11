@@ -3346,6 +3346,14 @@
         <source>Outdated</source>
         <translation>旧バージョン</translation>
     </message>
+    <message>
+        <source>Auto-update of %1 is on, next update: %2 (server time)</source>
+        <translation>%1 の自動更新が有効です。次回の更新: %2（サーバー時刻）</translation>
+    </message>
+    <message>
+        <source>Auto-update of %1 is off</source>
+        <translation>%1 の自動更新は無効です</translation>
+    </message>
 </context>
 <context>
     <name>ServiceVersionsView</name>
@@ -3682,6 +3690,128 @@
     <message>
         <source>Loading...</source>
         <translation>読み込み中...</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceAutoUpdateDialog</name>
+    <message>
+        <source>Auto-update</source>
+        <translation>自動更新</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>適用</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>時刻</translation>
+    </message>
+    <message>
+        <source>Apply to all</source>
+        <translation>すべてに適用</translation>
+    </message>
+    <message>
+        <source>Period, days</source>
+        <translation>間隔（日）</translation>
+    </message>
+    <message>
+        <source>Next update: %1 (server time)</source>
+        <translation>次回の更新: %1（サーバー時刻）</translation>
+    </message>
+    <message>
+        <source>At this time (server time) the server installs the latest version of the service added for %1 on the selected agents running an older version.</source>
+        <translation>この時刻（サーバー時刻）に、サーバーは %1 用に追加されたサービスの最新バージョンを、古いバージョンを実行している選択されたエージェントにインストールします。</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>その他</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>すべて選択</translation>
+    </message>
+    <message>
+        <source>%1 of %2 selected</source>
+        <translation>%2 件中 %1 件を選択</translation>
+    </message>
+    <message>
+        <source>No approved agents with this service</source>
+        <translation>このサービスを持つ承認済みエージェントはありません</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>読み込み中...</translation>
+    </message>
+</context>
+<context>
+    <name>ServiceVersionInstallationHistory</name>
+    <message>
+        <source>Installation history</source>
+        <translation>インストール履歴</translation>
+    </message>
+    <message>
+        <source>Double-click an installation to follow it. The installations of the last 24 hours are kept until the server is restarted.</source>
+        <translation>インストールをダブルクリックすると進行状況を表示します。過去24時間のインストールはサーバーの再起動まで保持されます。</translation>
+    </message>
+    <message>
+        <source>Started</source>
+        <translation>開始</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>バージョン</translation>
+    </message>
+    <message>
+        <source>Operating system</source>
+        <translation>オペレーティングシステム</translation>
+    </message>
+    <message>
+        <source>Started by</source>
+        <translation>開始者</translation>
+    </message>
+    <message>
+        <source>Services</source>
+        <translation>サービス</translation>
+    </message>
+    <message>
+        <source>Result</source>
+        <translation>結果</translation>
+    </message>
+    <message>
+        <source>Auto-update</source>
+        <translation>自動更新</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>インストール</translation>
+    </message>
+    <message>
+        <source>Running: %1 of %2 finished</source>
+        <translation>実行中: %2 件中 %1 件完了</translation>
+    </message>
+    <message>
+        <source>Failed on %1 of %2</source>
+        <translation>%2 件中 %1 件で失敗</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>キャンセル済み</translation>
+    </message>
+    <message>
+        <source>Succeeded on %1 of %2, cancelled on %3</source>
+        <translation>%2 件中 %1 件成功、%3 件キャンセル</translation>
+    </message>
+    <message>
+        <source>Succeeded</source>
+        <translation>成功</translation>
+    </message>
+    <message>
+        <source>No installations in the last 24 hours</source>
+        <translation>過去24時間のインストールはありません</translation>
     </message>
 </context>
 </TS>

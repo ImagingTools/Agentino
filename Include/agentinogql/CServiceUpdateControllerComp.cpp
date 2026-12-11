@@ -4,6 +4,9 @@
 #include <GeneratedFiles/agentinosdl/SDL/1.0/CPP/Services.h>
 
 
+// STL includes
+#include <algorithm>
+
 // Qt includes
 #include <QtCore/QDir>
 #include <QtCore/QFileInfo>
@@ -124,6 +127,131 @@ imtrest::IProtocolEngine::StatusCode CServiceUpdateControllerComp::ResolveFile(c
 }
 
 
+// reimplemented (agentinogql::IServiceAutoUpdateRunner)
+
+bool CServiceUpdateControllerComp::RunServiceAutoUpdate(
+			const QByteArray& serviceTypeId,
+			const QString& operatingSystem,
+			const QByteArrayList& agentIds,
+			QString& errorMessage) const
+{
+	if (!m_agentCollectionCompPtr.IsValid() || !m_serviceManagerCompPtr.IsValid() || !m_serviceVersionCollectionCompPtr.IsValid() || !m_asyncApiClientCompPtr.IsValid()){
+		errorMessage = QStringLiteral("Component references 'AgentCollection', 'ServiceManager', 'ServiceVersionCollection' or 'AsyncApiClient' were not set");
+
+		return false;
+	}
+
+	const QString serviceType = QString::fromUtf8(serviceTypeId);
+
+	QString latestVersion;
+	const QByteArray latestVersionId = GetLatestVersionId(serviceTypeId, operatingSystem, latestVersion);
+	if (latestVersionId.isEmpty()){
+		errorMessage = QStringLiteral("No version of the service '%1' is added for %2").arg(serviceType, operatingSystem);
+
+		return false;
+	}
+
+	const imtbase::ICollectionInfo::Ids existingAgentIds = m_agentCollectionCompPtr->GetElementIds();
+
+	// The services running an older version than the latest one; a service of unknown version is not updated: it might
+	// run the latest version or a later one already.
+	ServiceFilter serviceFilter;
+	QByteArrayList targetAgentIds;
+	for (const QByteArray& agentId : agentIds){
+		if (!existingAgentIds.contains(agentId)){
+			SendWarningMessage(
+						0,
+						QStringLiteral("Automatic update of the service '%1' (%2): the agent '%3' does not exist").arg(serviceType, operatingSystem, QString::fromUtf8(agentId)),
+						"CServiceUpdateControllerComp");
+
+			continue;
+		}
+
+		const QString agentName = m_agentCollectionCompPtr->GetElementInfo(agentId, imtbase::ICollectionInfo::EIT_NAME).toString();
+		const QString agentText = agentName.isEmpty() ? QString::fromUtf8(agentId) : agentName;
+
+		const QList<AgentService> services = GetAgentServicesOfType(agentId, serviceType);
+		for (const AgentService& service : services){
+			if (service.version.isEmpty()){
+				SendWarningMessage(
+							0,
+							QStringLiteral("Automatic update of the service '%1' on the agent '%2' is skipped: the version it runs is not known")
+										.arg(service.name, agentText),
+							"CServiceUpdateControllerComp");
+
+				continue;
+			}
+
+			if (CServiceVersionCollectionControllerComp::CompareVersions(latestVersion, service.version) <= 0){
+				continue;
+			}
+
+			serviceFilter[agentId].insert(service.id);
+		}
+
+		if (serviceFilter.contains(agentId)){
+			targetAgentIds << agentId;
+		}
+	}
+
+	if (targetAgentIds.isEmpty()){
+		SendInfoMessage(
+					0,
+					QStringLiteral("Automatic update of the service '%1' (%2): the services of the chosen agents run the latest version '%3' or the version is not known")
+								.arg(serviceType, operatingSystem, latestVersion),
+					"CServiceUpdateControllerComp");
+
+		return true;
+	}
+
+	SendInfoMessage(
+				0,
+				QStringLiteral("Automatic update of the service '%1' (%2) to the version '%3' on %4 agent(s)")
+							.arg(serviceType, operatingSystem, latestVersion)
+							.arg(targetAgentIds.count()),
+				"CServiceUpdateControllerComp");
+
+	// The installation goes on as one started by "Install": the result is in the log and the installation tracker.
+	sdl::V1_0::agentino::CInstallServiceVersionPayload payload;
+	if (!StartInstallation(latestVersionId, targetAgentIds, &serviceFilter, true, QString(), payload, errorMessage)){
+		return false;
+	}
+
+	// The installation is listed in "Installation history" of the versions page of the service.
+	if (payload.installationId.has_value() && !payload.installationId->isEmpty()){
+		SendInfoMessage(
+					0,
+					QStringLiteral("Automatic update of the service '%1' (%2) to the version '%3': installation '%4'")
+								.arg(serviceType, operatingSystem, latestVersion, QString::fromUtf8(*payload.installationId)),
+					"CServiceUpdateControllerComp");
+	}
+
+	// Nobody sees the answer: why the installation was not started on a service (the agent is not approved any more,
+	// runs on another operating system, the service is being updated ...) goes to the log.
+	const QList<sdl::V1_0::agentino::CServiceVersionInstallation> installations = payload.installations.has_value()
+				? payload.installations->ToList()
+				: QList<sdl::V1_0::agentino::CServiceVersionInstallation>();
+	for (const sdl::V1_0::agentino::CServiceVersionInstallation& installation : installations){
+		if (installation.started.has_value() && *installation.started){
+			continue;
+		}
+
+		const QString message = installation.message.has_value() ? *installation.message : QString();
+
+		SendWarningMessage(
+					0,
+					QStringLiteral("Automatic update of the service '%1' to the version '%2' is not started on the agent '%3': %4")
+								.arg(installation.serviceName.has_value() ? *installation.serviceName : serviceType,
+									 latestVersion,
+									 installation.agentName.has_value() ? *installation.agentName : QString(),
+									 message),
+					"CServiceUpdateControllerComp");
+	}
+
+	return true;
+}
+
+
 // protected methods
 
 // reimplemented (sdl::V1_0::agentino::CUpdatesGqlHandlerCompBase)
@@ -163,7 +291,8 @@ sdl::V1_0::agentino::CServiceUpdateListPayload CServiceUpdateControllerComp::OnS
 		// Empty if no version of the service type is added for the family
 		item.latestVersion = latestVersions.value(iter.key());
 		item.status = GetServiceTypeStatus(iter.value());
-		// item.autoUpdate is not provided yet: left unset, the page shows no icon.
+		// The automatic updates are set for an operating system family: not for all of them or the unknown one.
+		item.autoUpdate = !operatingSystemFamily.isEmpty() && IsAutoUpdateEnabled(iter.key(), operatingSystemFamily);
 
 		items << item;
 	}
@@ -379,7 +508,7 @@ sdl::V1_0::agentino::CServiceVersionUpdateList CServiceUpdateControllerComp::OnS
 
 sdl::V1_0::agentino::CInstallServiceVersionPayload CServiceUpdateControllerComp::OnInstallServiceVersion(
 			const sdl::V1_0::agentino::CInstallServiceVersionGqlRequest& installServiceVersionRequest,
-			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			const ::imtgql::CGqlRequest& gqlRequest,
 			QString& errorMessage) const
 {
 	sdl::V1_0::agentino::CInstallServiceVersionPayload payload;
@@ -404,190 +533,173 @@ sdl::V1_0::agentino::CInstallServiceVersionPayload CServiceUpdateControllerComp:
 		}
 	}
 
-	imtbase::IObjectCollection::DataPtr versionDataPtr;
-	const agentinodata::IServiceVersionInfo* versionInfoPtr = nullptr;
-	if (!versionId.isEmpty() && m_serviceVersionCollectionCompPtr->GetObjectData(versionId, versionDataPtr)){
-		versionInfoPtr = dynamic_cast<const agentinodata::IServiceVersionInfo*>(versionDataPtr.GetPtr());
-	}
+	StartInstallation(versionId, agentIds, nullptr, false, GetRequestUserName(gqlRequest), payload, errorMessage);
 
-	if (versionInfoPtr == nullptr){
-		errorMessage = QStringLiteral("Unable to install the service version. Error: The version '%1' does not exist").arg(QString::fromUtf8(versionId));
+	return payload;
+}
+
+
+sdl::V1_0::agentino::CServiceAutoUpdate CServiceUpdateControllerComp::OnGetServiceAutoUpdate(
+			const sdl::V1_0::agentino::CGetServiceAutoUpdateGqlRequest& getServiceAutoUpdateRequest,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& errorMessage) const
+{
+	if (!m_serviceAutoUpdatesCompPtr.IsValid() || !m_agentCollectionCompPtr.IsValid()){
+		errorMessage = QStringLiteral("Unable to get the automatic update of the service. Error: Component references 'ServiceAutoUpdates' or 'AgentCollection' were not set");
 		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
 
-		return payload;
+		return sdl::V1_0::agentino::CServiceAutoUpdate();
 	}
 
-	const QString serviceTypeId = QString::fromUtf8(versionInfoPtr->GetServiceTypeId());
-	const QString operatingSystem = versionInfoPtr->GetOperatingSystem();
-	const QString version = versionInfoPtr->GetVersion();
-	const QString path = GetCleanPath(versionInfoPtr->GetPath());
+	const sdl::V1_0::agentino::GetServiceAutoUpdateRequestArguments arguments = getServiceAutoUpdateRequest.GetRequestedArguments();
 
-	if (path.isEmpty()){
-		errorMessage = QStringLiteral("Unable to install the service version '%1'. Error: The folder of the version is not set").arg(version);
+	QByteArray serviceTypeId;
+	QString operatingSystem;
+	if (arguments.input.has_value()){
+		if (arguments.input->serviceTypeId.has_value()){
+			serviceTypeId = *arguments.input->serviceTypeId;
+		}
+		if (arguments.input->operatingSystem.has_value()){
+			operatingSystem = arguments.input->operatingSystem->trimmed();
+		}
+	}
+
+	if (serviceTypeId.isEmpty() || operatingSystem.isEmpty()){
+		errorMessage = QStringLiteral("Unable to get the automatic update of the service. Error: The service type or the operating system is not set");
 		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
 
-		return payload;
+		return sdl::V1_0::agentino::CServiceAutoUpdate();
 	}
 
-	// The archives of the folder of the version: on the disk of this server, otherwise in the version repository.
-	QStringList archiveFileNames;
-	if (IsServerFolder(path)){
-		archiveFileNames = GetServerArchiveFileNames(path);
+	return GetServiceAutoUpdate(serviceTypeId, operatingSystem);
+}
+
+
+sdl::V1_0::agentino::CServiceAutoUpdate CServiceUpdateControllerComp::OnSetServiceAutoUpdate(
+			const sdl::V1_0::agentino::CSetServiceAutoUpdateGqlRequest& setServiceAutoUpdateRequest,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& errorMessage) const
+{
+	if (!m_serviceAutoUpdatesCompPtr.IsValid() || !m_agentCollectionCompPtr.IsValid()){
+		errorMessage = QStringLiteral("Unable to set the automatic update of the service. Error: Component references 'ServiceAutoUpdates' or 'AgentCollection' were not set");
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return sdl::V1_0::agentino::CServiceAutoUpdate();
 	}
-	else{
-		QString repositoryError;
-		if (!GetRepositoryArchiveFileNames(path, archiveFileNames, repositoryError)){
-			errorMessage = QStringLiteral("Unable to install the service version '%1'. Error: %2").arg(version, repositoryError);
+
+	const sdl::V1_0::agentino::SetServiceAutoUpdateRequestArguments arguments = setServiceAutoUpdateRequest.GetRequestedArguments();
+
+	agentinodata::IServiceAutoUpdates::AutoUpdate autoUpdate;
+	QString time;
+	bool isPeriodSet = false;
+	QList<sdl::V1_0::agentino::CServiceAutoUpdateAgentInput> agentInputs;
+	if (arguments.input.has_value()){
+		if (arguments.input->serviceTypeId.has_value()){
+			autoUpdate.serviceTypeId = *arguments.input->serviceTypeId;
+		}
+		if (arguments.input->operatingSystem.has_value()){
+			autoUpdate.operatingSystem = arguments.input->operatingSystem->trimmed();
+		}
+		if (arguments.input->time.has_value()){
+			time = arguments.input->time->trimmed();
+		}
+		if (arguments.input->periodDays.has_value()){
+			autoUpdate.periodDays = *arguments.input->periodDays;
+			isPeriodSet = true;
+		}
+		if (arguments.input->agents.has_value()){
+			agentInputs = arguments.input->agents->ToList();
+		}
+	}
+
+	if (autoUpdate.serviceTypeId.isEmpty() || autoUpdate.operatingSystem.isEmpty()){
+		errorMessage = QStringLiteral("Unable to set the automatic update of the service. Error: The service type or the operating system is not set");
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return sdl::V1_0::agentino::CServiceAutoUpdate();
+	}
+
+	// The common time and period: the defaults of the agents (2:00 every day if they are not given).
+	if (!time.isEmpty() && !ParseTimeOfDay(time, autoUpdate.timeMinutes)){
+		errorMessage = QStringLiteral("Unable to set the automatic update of the service. Error: '%1' is not a time of day (HH:mm)").arg(time);
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return sdl::V1_0::agentino::CServiceAutoUpdate();
+	}
+
+	if (isPeriodSet && (autoUpdate.periodDays < 1 || autoUpdate.periodDays > 365)){
+		errorMessage = QStringLiteral("Unable to set the automatic update of the service. Error: The period must be 1 - 365 days, not %1").arg(autoUpdate.periodDays);
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return sdl::V1_0::agentino::CServiceAutoUpdate();
+	}
+
+	// The agents that do not exist (any more) are dropped: an automatic update without agents is turned off.
+	const imtbase::ICollectionInfo::Ids existingAgentIds = m_agentCollectionCompPtr->GetElementIds();
+	for (const sdl::V1_0::agentino::CServiceAutoUpdateAgentInput& agentInput : std::as_const(agentInputs)){
+		agentinodata::IServiceAutoUpdates::AgentAutoUpdate agent;
+		if (agentInput.id.has_value()){
+			agent.agentId = *agentInput.id;
+		}
+
+		if (agent.agentId.isEmpty() || !existingAgentIds.contains(agent.agentId)){
+			continue;
+		}
+
+		agent.timeMinutes = autoUpdate.timeMinutes;
+		agent.periodDays = autoUpdate.periodDays;
+
+		const QString agentTime = agentInput.time.has_value() ? agentInput.time->trimmed() : QString();
+		if (!agentTime.isEmpty() && !ParseTimeOfDay(agentTime, agent.timeMinutes)){
+			errorMessage = QStringLiteral("Unable to set the automatic update of the service. Error: '%1' is not a time of day (HH:mm) for the agent '%2'")
+						.arg(agentTime, QString::fromUtf8(agent.agentId));
 			SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
 
-			return payload;
-		}
-	}
-
-	// The agents download the archives of the version over HTTP: from this server, which redirects them to the
-	// version repository for a version of the repository (see ResolveFile).
-	const QStringList archiveUrls = GetArchiveUrls(versionId, archiveFileNames);
-	if (archiveUrls.isEmpty()){
-		errorMessage = QStringLiteral("Unable to install the service version '%1'. Error: The folder '%2' of the version has no archive (*.zip)")
-					.arg(version, CServiceVersionPaths::GetDisplayPath(path));
-		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
-
-		return payload;
-	}
-
-	if (agentIds.isEmpty()){
-		errorMessage = QStringLiteral("Unable to install the service version '%1'. Error: No agent was chosen").arg(version);
-		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
-
-		return payload;
-	}
-
-	const imtbase::ICollectionInfo::Ids existingAgentIds = m_agentCollectionCompPtr->GetElementIds();
-
-	QList<sdl::V1_0::agentino::CServiceVersionInstallation> installations;
-	// The installations to start: indexes in installations
-	QList<int> targetIndexes;
-
-	for (const QByteArray& agentId : agentIds){
-		sdl::V1_0::agentino::CServiceVersionInstallation agentInstallation;
-		agentInstallation.agentId = agentId;
-		agentInstallation.started = false;
-
-		if (!existingAgentIds.contains(agentId)){
-			agentInstallation.agentName = QString::fromUtf8(agentId);
-			agentInstallation.message = QStringLiteral("The agent does not exist");
-			installations << agentInstallation;
-
-			continue;
+			return sdl::V1_0::agentino::CServiceAutoUpdate();
 		}
 
-		const QString agentName = m_agentCollectionCompPtr->GetElementInfo(agentId, imtbase::ICollectionInfo::EIT_NAME).toString();
-		agentInstallation.agentName = agentName.isEmpty() ? QString::fromUtf8(agentId) : agentName;
+		if (agentInput.periodDays.has_value()){
+			agent.periodDays = *agentInput.periodDays;
+			if (agent.periodDays < 1 || agent.periodDays > 365){
+				errorMessage = QStringLiteral("Unable to set the automatic update of the service. Error: The period must be 1 - 365 days, not %1 for the agent '%2'")
+							.arg(agent.periodDays)
+							.arg(QString::fromUtf8(agent.agentId));
+				SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
 
-		if (m_enrollmentControllerCompPtr.IsValid() && m_enrollmentControllerCompPtr->Get(agentId).status != EnrollmentStatus::Approved){
-			agentInstallation.message = QStringLiteral("The agent is not approved");
-			installations << agentInstallation;
-
-			continue;
-		}
-
-		// A version is built for one operating system family: it is installed on the agents of that family only.
-		const QString agentOperatingSystem = GetAgentOperatingSystemFamily(agentId);
-		if (!operatingSystem.isEmpty() && agentOperatingSystem != operatingSystem){
-			agentInstallation.message = agentOperatingSystem.isEmpty()
-						? QStringLiteral("The version is built for %1, the agent did not report its operating system").arg(operatingSystem)
-						: QStringLiteral("The version is built for %1, the agent runs on %2").arg(operatingSystem, agentOperatingSystem);
-			installations << agentInstallation;
-
-			continue;
-		}
-
-		const QList<AgentService> services = GetAgentServicesOfType(agentId, serviceTypeId);
-		if (services.isEmpty()){
-			agentInstallation.message = QStringLiteral("The agent has no service '%1'").arg(serviceTypeId);
-			installations << agentInstallation;
-
-			continue;
-		}
-
-		// Every service of the type on the agent is updated.
-		for (const AgentService& service : services){
-			sdl::V1_0::agentino::CServiceVersionInstallation installation = agentInstallation;
-			installation.serviceId = service.id;
-			installation.serviceName = service.name;
-
-			// Another installation is running on the service: they would replace the same files.
-			if (m_installationTrackerCompPtr.IsValid() && m_installationTrackerCompPtr->IsServiceUpdating(agentId, service.id)){
-				installation.message = QStringLiteral("The service '%1' is being updated already").arg(service.name);
-				installations << installation;
-
-				continue;
+				return sdl::V1_0::agentino::CServiceAutoUpdate();
 			}
-
-			targetIndexes << installations.count();
-			installations << installation;
 		}
+
+		autoUpdate.agents << agent;
 	}
 
-	// The installation is tracked: the agents report its result with its ID, the web client asks for its state.
-	QByteArray installationId;
-	if (!targetIndexes.isEmpty() && m_installationTrackerCompPtr.IsValid()){
-		QList<IServiceVersionInstallationTracker::ServiceInstallation> trackedServices;
-		for (int index : std::as_const(targetIndexes)){
-			const sdl::V1_0::agentino::CServiceVersionInstallation& installation = installations[index];
+	// The model is stored by its auto persistence on the change; the scheduler reads it when the time comes.
+	m_serviceAutoUpdatesCompPtr->SetAutoUpdate(autoUpdate);
 
-			IServiceVersionInstallationTracker::ServiceInstallation trackedService;
-			trackedService.agentId = *installation.agentId;
-			trackedService.agentName = *installation.agentName;
-			trackedService.serviceId = *installation.serviceId;
-			trackedService.serviceName = *installation.serviceName;
+	const sdl::V1_0::agentino::CServiceAutoUpdate payload = GetServiceAutoUpdate(autoUpdate.serviceTypeId, autoUpdate.operatingSystem);
 
-			trackedServices << trackedService;
-		}
-
-		installationId = m_installationTrackerCompPtr->CreateInstallation(version, trackedServices);
+	if (autoUpdate.agents.isEmpty()){
+		SendInfoMessage(
+					0,
+					QStringLiteral("The automatic update of the service '%1' (%2) is turned off")
+								.arg(QString::fromUtf8(autoUpdate.serviceTypeId), autoUpdate.operatingSystem),
+					"CServiceUpdateControllerComp");
 	}
-
-	for (int index : std::as_const(targetIndexes)){
-		sdl::V1_0::agentino::CServiceVersionInstallation& installation = installations[index];
-		const QByteArray agentId = *installation.agentId;
-		const QByteArray serviceId = *installation.serviceId;
-		const QString agentName = *installation.agentName;
-		const QString serviceName = *installation.serviceName;
-
-		QString sendError;
-		if (SendUpdateServiceVersionRequest(agentId, serviceId, version, archiveUrls, installationId, sendError)){
-			installation.started = true;
-			installation.state = GetInstallationStateName(IServiceVersionInstallationTracker::IS_RUNNING);
-
-			SendInfoMessage(
-						0,
-						QStringLiteral("Installation of the version '%1' of the service '%2' started on the agent '%3', archives: %4")
-									.arg(version, serviceName, agentName, archiveUrls.join(QStringLiteral(", "))),
-						"CServiceUpdateControllerComp");
+	else{
+		QStringList agentTexts;
+		for (const agentinodata::IServiceAutoUpdates::AgentAutoUpdate& agent : std::as_const(autoUpdate.agents)){
+			agentTexts << QStringLiteral("%1 at %2 every %3 day(s)")
+						.arg(QString::fromUtf8(agent.agentId), FormatTimeOfDay(agent.timeMinutes))
+						.arg(agent.periodDays);
 		}
-		else{
-			installation.message = sendError;
 
-			if (!installationId.isEmpty()){
-				m_installationTrackerCompPtr->FinishServiceInstallation(installationId, agentId, serviceId, false, sendError);
-			}
-
-			SendErrorMessage(
-						0,
-						QStringLiteral("Unable to install the version '%1' of the service '%2' on the agent '%3'. Error: %4")
-									.arg(version, serviceName, agentName, sendError),
-						"CServiceUpdateControllerComp");
-		}
+		SendInfoMessage(
+					0,
+					QStringLiteral("The automatic update of the service '%1' (%2) is set: %3; next update %4")
+								.arg(QString::fromUtf8(autoUpdate.serviceTypeId), autoUpdate.operatingSystem, agentTexts.join(QStringLiteral(", ")))
+								.arg(payload.nextRunTime.has_value() ? *payload.nextRunTime : QString()),
+					"CServiceUpdateControllerComp");
 	}
-
-	payload.installationId = installationId;
-	payload.version = version;
-	payload.path = CServiceVersionPaths::GetDisplayPath(path);
-	payload.urls.Emplace();
-	payload.urls->FromList(archiveUrls);
-	payload.installations.Emplace();
-	payload.installations->FromList(installations);
 
 	return payload;
 }
@@ -662,6 +774,86 @@ sdl::V1_0::agentino::CInstallServiceVersionPayload CServiceUpdateControllerComp:
 	payload.installations->FromList(installations);
 	payload.logEntries.Emplace();
 	payload.logEntries->FromList(logEntries);
+
+	return payload;
+}
+
+
+sdl::V1_0::agentino::CServiceVersionInstallationList CServiceUpdateControllerComp::OnServiceVersionInstallationsList(
+			const sdl::V1_0::agentino::CServiceVersionInstallationsListGqlRequest& serviceVersionInstallationsListRequest,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::CServiceVersionInstallationList payload;
+
+	if (!m_installationTrackerCompPtr.IsValid()){
+		errorMessage = QStringLiteral("Unable to get the installations of the service versions. Error: Component reference 'InstallationTracker' was not set");
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return payload;
+	}
+
+	const sdl::V1_0::agentino::ServiceVersionInstallationsListRequestArguments arguments = serviceVersionInstallationsListRequest.GetRequestedArguments();
+
+	QByteArray serviceTypeId;
+	QString operatingSystem;
+	if (arguments.input.has_value()){
+		if (arguments.input->serviceTypeId.has_value()){
+			serviceTypeId = *arguments.input->serviceTypeId;
+		}
+		if (arguments.input->operatingSystem.has_value()){
+			operatingSystem = arguments.input->operatingSystem->trimmed();
+		}
+	}
+
+	QList<sdl::V1_0::agentino::CServiceVersionInstallationSummary> items;
+
+	if (!serviceTypeId.isEmpty()){
+		const QList<IServiceVersionInstallationTracker::Installation> installations = m_installationTrackerCompPtr->GetInstallations(serviceTypeId, operatingSystem);
+		for (const IServiceVersionInstallationTracker::Installation& installation : installations){
+			int runningCount = 0;
+			int succeededCount = 0;
+			int failedCount = 0;
+			int cancelledCount = 0;
+			for (const IServiceVersionInstallationTracker::ServiceInstallation& service : installation.services){
+				switch (service.state){
+				case IServiceVersionInstallationTracker::IS_RUNNING:
+					runningCount++;
+					break;
+
+				case IServiceVersionInstallationTracker::IS_SUCCEEDED:
+					succeededCount++;
+					break;
+
+				case IServiceVersionInstallationTracker::IS_FAILED:
+					failedCount++;
+					break;
+
+				case IServiceVersionInstallationTracker::IS_CANCELLED:
+					cancelledCount++;
+					break;
+				}
+			}
+
+			sdl::V1_0::agentino::CServiceVersionInstallationSummary item;
+			item.installationId = installation.installationId;
+			item.version = installation.version;
+			item.operatingSystem = installation.operatingSystem;
+			item.automatic = installation.automatic;
+			item.userName = installation.userName;
+			item.startTime = installation.startTime.toUTC().toString(Qt::ISODateWithMs);
+			item.serviceCount = int(installation.services.count());
+			item.runningCount = runningCount;
+			item.succeededCount = succeededCount;
+			item.failedCount = failedCount;
+			item.cancelledCount = cancelledCount;
+
+			items << item;
+		}
+	}
+
+	payload.items.Emplace();
+	payload.items->FromList(items);
 
 	return payload;
 }
@@ -1054,6 +1246,214 @@ QString CServiceUpdateControllerComp::GetOperatingSystemFamily(const QString& op
 
 // private methods
 
+bool CServiceUpdateControllerComp::StartInstallation(
+			const QByteArray& versionId,
+			const QByteArrayList& agentIds,
+			const ServiceFilter* serviceFilterPtr,
+			bool automatic,
+			const QString& userName,
+			sdl::V1_0::agentino::CInstallServiceVersionPayload& payload,
+			QString& errorMessage) const
+{
+	imtbase::IObjectCollection::DataPtr versionDataPtr;
+	const agentinodata::IServiceVersionInfo* versionInfoPtr = nullptr;
+	if (!versionId.isEmpty() && m_serviceVersionCollectionCompPtr->GetObjectData(versionId, versionDataPtr)){
+		versionInfoPtr = dynamic_cast<const agentinodata::IServiceVersionInfo*>(versionDataPtr.GetPtr());
+	}
+
+	if (versionInfoPtr == nullptr){
+		errorMessage = QStringLiteral("Unable to install the service version. Error: The version '%1' does not exist").arg(QString::fromUtf8(versionId));
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return false;
+	}
+
+	const QString serviceTypeId = QString::fromUtf8(versionInfoPtr->GetServiceTypeId());
+	const QString operatingSystem = versionInfoPtr->GetOperatingSystem();
+	const QString version = versionInfoPtr->GetVersion();
+	const QString path = GetCleanPath(versionInfoPtr->GetPath());
+
+	if (path.isEmpty()){
+		errorMessage = QStringLiteral("Unable to install the service version '%1'. Error: The folder of the version is not set").arg(version);
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return false;
+	}
+
+	// The archives of the folder of the version: on the disk of this server, otherwise in the version repository.
+	QStringList archiveFileNames;
+	if (IsServerFolder(path)){
+		archiveFileNames = GetServerArchiveFileNames(path);
+	}
+	else{
+		QString repositoryError;
+		if (!GetRepositoryArchiveFileNames(path, archiveFileNames, repositoryError)){
+			errorMessage = QStringLiteral("Unable to install the service version '%1'. Error: %2").arg(version, repositoryError);
+			SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+			return false;
+		}
+	}
+
+	// The agents download the archives of the version over HTTP: from this server, which redirects them to the
+	// version repository for a version of the repository (see ResolveFile).
+	const QStringList archiveUrls = GetArchiveUrls(versionId, archiveFileNames);
+	if (archiveUrls.isEmpty()){
+		errorMessage = QStringLiteral("Unable to install the service version '%1'. Error: The folder '%2' of the version has no archive (*.zip)")
+					.arg(version, CServiceVersionPaths::GetDisplayPath(path));
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return false;
+	}
+
+	if (agentIds.isEmpty()){
+		errorMessage = QStringLiteral("Unable to install the service version '%1'. Error: No agent was chosen").arg(version);
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return false;
+	}
+
+	const imtbase::ICollectionInfo::Ids existingAgentIds = m_agentCollectionCompPtr->GetElementIds();
+
+	QList<sdl::V1_0::agentino::CServiceVersionInstallation> installations;
+	// The installations to start: indexes in installations
+	QList<int> targetIndexes;
+
+	for (const QByteArray& agentId : agentIds){
+		sdl::V1_0::agentino::CServiceVersionInstallation agentInstallation;
+		agentInstallation.agentId = agentId;
+		agentInstallation.started = false;
+
+		if (!existingAgentIds.contains(agentId)){
+			agentInstallation.agentName = QString::fromUtf8(agentId);
+			agentInstallation.message = QStringLiteral("The agent does not exist");
+			installations << agentInstallation;
+
+			continue;
+		}
+
+		const QString agentName = m_agentCollectionCompPtr->GetElementInfo(agentId, imtbase::ICollectionInfo::EIT_NAME).toString();
+		agentInstallation.agentName = agentName.isEmpty() ? QString::fromUtf8(agentId) : agentName;
+
+		if (m_enrollmentControllerCompPtr.IsValid() && m_enrollmentControllerCompPtr->Get(agentId).status != EnrollmentStatus::Approved){
+			agentInstallation.message = QStringLiteral("The agent is not approved");
+			installations << agentInstallation;
+
+			continue;
+		}
+
+		// A version is built for one operating system family: it is installed on the agents of that family only.
+		const QString agentOperatingSystem = GetAgentOperatingSystemFamily(agentId);
+		if (!operatingSystem.isEmpty() && agentOperatingSystem != operatingSystem){
+			agentInstallation.message = agentOperatingSystem.isEmpty()
+						? QStringLiteral("The version is built for %1, the agent did not report its operating system").arg(operatingSystem)
+						: QStringLiteral("The version is built for %1, the agent runs on %2").arg(operatingSystem, agentOperatingSystem);
+			installations << agentInstallation;
+
+			continue;
+		}
+
+		const QList<AgentService> services = GetAgentServicesOfType(agentId, serviceTypeId);
+		if (services.isEmpty()){
+			agentInstallation.message = QStringLiteral("The agent has no service '%1'").arg(serviceTypeId);
+			installations << agentInstallation;
+
+			continue;
+		}
+
+		// Every service of the type on the agent is updated (only the chosen ones if they are given).
+		for (const AgentService& service : services){
+			if (serviceFilterPtr != nullptr && !serviceFilterPtr->value(agentId).contains(service.id)){
+				continue;
+			}
+
+			sdl::V1_0::agentino::CServiceVersionInstallation installation = agentInstallation;
+			installation.serviceId = service.id;
+			installation.serviceName = service.name;
+
+			// Another installation is running on the service: they would replace the same files.
+			if (m_installationTrackerCompPtr.IsValid() && m_installationTrackerCompPtr->IsServiceUpdating(agentId, service.id)){
+				installation.message = QStringLiteral("The service '%1' is being updated already").arg(service.name);
+				installations << installation;
+
+				continue;
+			}
+
+			targetIndexes << installations.count();
+			installations << installation;
+		}
+	}
+
+	// The installation is tracked: the agents report its result with its ID, the web client asks for its state.
+	QByteArray installationId;
+	if (!targetIndexes.isEmpty() && m_installationTrackerCompPtr.IsValid()){
+		IServiceVersionInstallationTracker::Installation trackedInstallation;
+		trackedInstallation.version = version;
+		trackedInstallation.serviceTypeId = versionInfoPtr->GetServiceTypeId();
+		trackedInstallation.operatingSystem = operatingSystem;
+		trackedInstallation.automatic = automatic;
+		trackedInstallation.userName = userName;
+
+		for (int index : std::as_const(targetIndexes)){
+			const sdl::V1_0::agentino::CServiceVersionInstallation& installation = installations[index];
+
+			IServiceVersionInstallationTracker::ServiceInstallation trackedService;
+			trackedService.agentId = *installation.agentId;
+			trackedService.agentName = *installation.agentName;
+			trackedService.serviceId = *installation.serviceId;
+			trackedService.serviceName = *installation.serviceName;
+
+			trackedInstallation.services << trackedService;
+		}
+
+		installationId = m_installationTrackerCompPtr->CreateInstallation(trackedInstallation);
+	}
+
+	for (int index : std::as_const(targetIndexes)){
+		sdl::V1_0::agentino::CServiceVersionInstallation& installation = installations[index];
+		const QByteArray agentId = *installation.agentId;
+		const QByteArray serviceId = *installation.serviceId;
+		const QString agentName = *installation.agentName;
+		const QString serviceName = *installation.serviceName;
+
+		QString sendError;
+		if (SendUpdateServiceVersionRequest(agentId, serviceId, version, archiveUrls, installationId, sendError)){
+			installation.started = true;
+			installation.state = GetInstallationStateName(IServiceVersionInstallationTracker::IS_RUNNING);
+
+			SendInfoMessage(
+						0,
+						QStringLiteral("Installation of the version '%1' of the service '%2' started on the agent '%3', archives: %4")
+									.arg(version, serviceName, agentName, archiveUrls.join(QStringLiteral(", "))),
+						"CServiceUpdateControllerComp");
+		}
+		else{
+			installation.message = sendError;
+
+			if (!installationId.isEmpty()){
+				m_installationTrackerCompPtr->FinishServiceInstallation(installationId, agentId, serviceId, false, sendError);
+			}
+
+			SendErrorMessage(
+						0,
+						QStringLiteral("Unable to install the version '%1' of the service '%2' on the agent '%3'. Error: %4")
+									.arg(version, serviceName, agentName, sendError),
+						"CServiceUpdateControllerComp");
+		}
+	}
+
+	payload.installationId = installationId;
+	payload.version = version;
+	payload.path = CServiceVersionPaths::GetDisplayPath(path);
+	payload.urls.Emplace();
+	payload.urls->FromList(archiveUrls);
+	payload.installations.Emplace();
+	payload.installations->FromList(installations);
+
+	return true;
+}
+
+
 QString CServiceUpdateControllerComp::GetAgentOperatingSystemFamily(const QByteArray& agentId) const
 {
 	// The agent reports its OS with every announce; the enrollment store keeps the latest value.
@@ -1269,12 +1669,146 @@ QList<CServiceUpdateControllerComp::AgentService> CServiceUpdateControllerComp::
 			AgentService service;
 			service.id = serviceId;
 			service.name = serviceInfoPtr->GetServiceName().isEmpty() ? QString::fromUtf8(serviceId) : serviceInfoPtr->GetServiceName();
+			service.version = serviceInfoPtr->GetServiceVersion().trimmed();
 
 			retVal << service;
 		}
 	}
 
 	return retVal;
+}
+
+
+QByteArray CServiceUpdateControllerComp::GetLatestVersionId(const QByteArray& serviceTypeId, const QString& operatingSystem, QString& version) const
+{
+	QByteArray retVal;
+	version.clear();
+
+	if (!m_serviceVersionCollectionCompPtr.IsValid() || serviceTypeId.isEmpty() || operatingSystem.isEmpty()){
+		return retVal;
+	}
+
+	const imtbase::ICollectionInfo::Ids versionIds = m_serviceVersionCollectionCompPtr->GetElementIds();
+	for (const imtbase::ICollectionInfo::Id& versionId : versionIds){
+		imtbase::IObjectCollection::DataPtr versionDataPtr;
+		if (!m_serviceVersionCollectionCompPtr->GetObjectData(versionId, versionDataPtr)){
+			continue;
+		}
+
+		const agentinodata::IServiceVersionInfo* versionInfoPtr = dynamic_cast<const agentinodata::IServiceVersionInfo*>(versionDataPtr.GetPtr());
+		if (versionInfoPtr == nullptr){
+			continue;
+		}
+
+		// The same versions as GetLatestVersions takes for the family.
+		if (versionInfoPtr->GetServiceTypeId() != serviceTypeId || versionInfoPtr->GetOperatingSystem().compare(operatingSystem, Qt::CaseInsensitive) != 0){
+			continue;
+		}
+
+		const QString versionText = versionInfoPtr->GetVersion().trimmed();
+		if (versionText.isEmpty()){
+			continue;
+		}
+
+		if (retVal.isEmpty() || CServiceVersionCollectionControllerComp::CompareVersions(versionText, version) > 0){
+			retVal = versionId;
+			version = versionText;
+		}
+	}
+
+	return retVal;
+}
+
+
+sdl::V1_0::agentino::CServiceAutoUpdate CServiceUpdateControllerComp::GetServiceAutoUpdate(const QByteArray& serviceTypeId, const QString& operatingSystem) const
+{
+	sdl::V1_0::agentino::CServiceAutoUpdate payload;
+	payload.serviceTypeId = serviceTypeId;
+	payload.operatingSystem = operatingSystem;
+
+	agentinodata::IServiceAutoUpdates::AutoUpdate autoUpdate;
+	const bool isSet = m_serviceAutoUpdatesCompPtr.IsValid()
+				&& m_serviceAutoUpdatesCompPtr->GetAutoUpdate(serviceTypeId, operatingSystem, autoUpdate)
+				&& !autoUpdate.agents.isEmpty();
+	if (!isSet){
+		// The defaults of the dialog: every day at 2:00
+		autoUpdate = agentinodata::IServiceAutoUpdates::AutoUpdate();
+	}
+
+	// The chosen agents by ID; the earliest of their next updates
+	QMap<QByteArray, agentinodata::IServiceAutoUpdates::AgentAutoUpdate> selectedAgents;
+	QDateTime nextRunTime;
+	for (const agentinodata::IServiceAutoUpdates::AgentAutoUpdate& agent : std::as_const(autoUpdate.agents)){
+		selectedAgents.insert(agent.agentId, agent);
+
+		if (agent.nextRunTime.isValid() && (!nextRunTime.isValid() || agent.nextRunTime < nextRunTime)){
+			nextRunTime = agent.nextRunTime;
+		}
+	}
+
+	payload.enabled = isSet;
+	payload.time = FormatTimeOfDay(autoUpdate.timeMinutes);
+	payload.periodDays = autoUpdate.periodDays;
+	payload.nextRunTime = nextRunTime.isValid() ? nextRunTime.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm")) : QString();
+
+	// The approved agents of the family having a service of the type (those the version can be installed on), and the
+	// chosen agents that still exist (e.g. not approved any more): the user can remove them.
+	QList<sdl::V1_0::agentino::CServiceAutoUpdateAgent> agents;
+
+	if (m_agentCollectionCompPtr.IsValid()){
+		const QString serviceType = QString::fromUtf8(serviceTypeId);
+
+		const imtbase::ICollectionInfo::Ids agentIds = m_agentCollectionCompPtr->GetElementIds();
+		for (const imtbase::ICollectionInfo::Id& agentId : agentIds){
+			QMap<QByteArray, agentinodata::IServiceAutoUpdates::AgentAutoUpdate>::ConstIterator selectedIter = selectedAgents.constFind(agentId);
+			const bool selected = selectedIter != selectedAgents.constEnd();
+			if (!selected){
+				if (m_enrollmentControllerCompPtr.IsValid() && m_enrollmentControllerCompPtr->Get(agentId).status != EnrollmentStatus::Approved){
+					continue;
+				}
+
+				if (GetAgentOperatingSystemFamily(agentId) != operatingSystem || GetAgentServicesOfType(agentId, serviceType).isEmpty()){
+					continue;
+				}
+			}
+
+			const QString agentName = m_agentCollectionCompPtr->GetElementInfo(agentId, imtbase::ICollectionInfo::EIT_NAME).toString();
+
+			sdl::V1_0::agentino::CServiceAutoUpdateAgent agent;
+			agent.id = agentId;
+			agent.name = agentName.isEmpty() ? QString::fromUtf8(agentId) : agentName;
+			agent.selected = selected;
+			// An agent not chosen has the common time and period of the service type.
+			agent.time = FormatTimeOfDay(selected ? selectedIter->timeMinutes : autoUpdate.timeMinutes);
+			agent.periodDays = selected ? selectedIter->periodDays : autoUpdate.periodDays;
+			agent.nextRunTime = selected && selectedIter->nextRunTime.isValid()
+						? selectedIter->nextRunTime.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm"))
+						: QString();
+
+			agents << agent;
+		}
+	}
+
+	std::sort(agents.begin(), agents.end(), [](const sdl::V1_0::agentino::CServiceAutoUpdateAgent& agent1, const sdl::V1_0::agentino::CServiceAutoUpdateAgent& agent2){
+		return QString::localeAwareCompare(*agent1.name, *agent2.name) < 0;
+	});
+
+	payload.agents.Emplace();
+	payload.agents->FromList(agents);
+
+	return payload;
+}
+
+
+bool CServiceUpdateControllerComp::IsAutoUpdateEnabled(const QString& serviceTypeId, const QString& operatingSystem) const
+{
+	if (!m_serviceAutoUpdatesCompPtr.IsValid()){
+		return false;
+	}
+
+	agentinodata::IServiceAutoUpdates::AutoUpdate autoUpdate;
+
+	return m_serviceAutoUpdatesCompPtr->GetAutoUpdate(serviceTypeId.toUtf8(), operatingSystem, autoUpdate) && !autoUpdate.agents.isEmpty();
 }
 
 
@@ -1780,6 +2314,49 @@ QString CServiceUpdateControllerComp::GetLogEventTypeName(IServiceVersionInstall
 	default:
 		return QStringLiteral("Started");
 	}
+}
+
+
+bool CServiceUpdateControllerComp::ParseTimeOfDay(const QString& time, int& timeMinutes)
+{
+	const QStringList parts = time.trimmed().split(QLatin1Char(':'));
+	if (parts.count() != 2 || parts[0].isEmpty() || parts[0].length() > 2 || parts[1].length() != 2){
+		return false;
+	}
+
+	bool isHoursValid = false;
+	bool isMinutesValid = false;
+	const int hours = parts[0].toInt(&isHoursValid);
+	const int minutes = parts[1].toInt(&isMinutesValid);
+	if (!isHoursValid || !isMinutesValid || hours < 0 || hours > 23 || minutes < 0 || minutes > 59){
+		return false;
+	}
+
+	timeMinutes = hours * 60 + minutes;
+
+	return true;
+}
+
+
+QString CServiceUpdateControllerComp::FormatTimeOfDay(int timeMinutes)
+{
+	return QStringLiteral("%1:%2").arg(timeMinutes / 60, 2, 10, QLatin1Char('0')).arg(timeMinutes % 60, 2, 10, QLatin1Char('0'));
+}
+
+
+QString CServiceUpdateControllerComp::GetRequestUserName(const ::imtgql::CGqlRequest& gqlRequest)
+{
+	const imtgql::IGqlContext* gqlContextPtr = gqlRequest.GetRequestContext();
+	if (gqlContextPtr == nullptr){
+		return QString();
+	}
+
+	const imtauth::IUserInfo* userInfoPtr = gqlContextPtr->GetUserInfo();
+	if (userInfoPtr != nullptr && !userInfoPtr->GetName().isEmpty()){
+		return userInfoPtr->GetName();
+	}
+
+	return QString::fromUtf8(gqlContextPtr->GetUserId());
 }
 
 
