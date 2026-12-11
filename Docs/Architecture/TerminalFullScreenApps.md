@@ -208,7 +208,7 @@ the terminal; for the checks of the next stages `mc` is better run as a normal u
 - **What the engine does not give** to a `MouseArea`: the modifiers (always 0) and the wheel (the signal is declared and never emitted). So the pane keeps
   the modifiers of the last key event (`keyModifiers`) for the mouse, and takes the wheel from a `WheelHandler`.
 - **Selection**: when the program did not ask for the mouse, or Shift is held, the pointer selects cells of the grid view along the lines (`selectionColumns`,
-  highlighted by `rowHtml`), Ctrl+C with a selection (and Ctrl+Shift+C) copies its text (`selectionText`, the blanks at the end of each row dropped), without a
+  highlighted by `rowHtml`), Ctrl+C with a selection (and Ctrl+Shift+C) copies its text (a modifier pressed alone, as Ctrl before the C, sends nothing to the program and keeps the selection) (`selectionText`, the blanks at the end of each row dropped), without a
   selection Ctrl+C goes to the program as before. Ctrl+V and Shift+Insert paste in the grid view too.
 - **Paste**: `encodePaste` makes the new lines Enter and, when the program asked for the bracketed paste (`?2004`), wraps the text in `ESC [ 200 ~ ... ESC [ 201 ~`
   (the escape characters of the text are dropped).
@@ -227,7 +227,8 @@ cannot get the mouse through ConPTY, with any terminal; on a Linux agent the pty
 emulator by `feedTerminal`, as a Linux pty would give them. The cell of a click on the main screen (`terminalCell` for a program like mc.exe) is not checked with a
 program: it follows from the line height of the scrollback view.
 
-Not done: the cursor blink; the selection and copy of the scrollback view in the web build (the engine does not select in rich text); the whole pane for a
+Not done: the cursor blink; the selection and copy of the scrollback view in the web build (the engine does not select in rich text; done later, see
+the selection of the scrollback view); the whole pane for a
 program that draws the main screen; the keypad in the application mode.
 
 ## Stage 4: done
@@ -342,6 +343,46 @@ click sent the press and the release (`ESC[<0;13;8M`, `ESC[<0;13;8m`), a drag se
 `terminalBg`, `terminalSelection`, `terminalError` and `terminalSystem` of the pane, used by the grid view, the scrollback view, the translator of the colors of the plain shell (`ansiToHtml`, its
 16 colors are those of the emulator) and the overlays on the screen. The theme colors are left to the parts around the screen (the status bar, the popups). Before, the text of a plain shell was
 the color of the theme (dark gray for the light theme) on the black screen, which looked dim.
+
+## The selection of the scrollback view
+
+The engine of the web build does not select in rich text, so the scrollback view (the shell, outside of a program that owns the screen) had no selection and
+Ctrl+C always went to the shell. The pane now selects there on its own, as a terminal does, in both clients (the native selection of the `TextEdit` is off):
+
+- The plain text of every line is kept beside its rich text (`scrollbackLines` for the lines of `outputModel`, `primaryLines` for the rows of the screen
+  below them). The view wraps a line longer than its width (`WrapAnywhere`) into rows of `floor(width / charWidth)` cells; `wrappedRows` in the emulator gives
+  these rows, and a selection is `{r1, c1, r2, c2}` of them, as the one of the grid.
+- A drag selects the cells along the rows (the view scrolls while the pointer is above or below it), a double click selects a word (`wrappedWordSelection`),
+  a click without a drag takes the selection away. With a program that has the mouse, Shift gives the selection back here too.
+- The highlight is a half transparent layer over the text (three rectangles: the first row, the rows between, the last row), as in Windows Terminal.
+- Ctrl+C with a selection copies it (`wrappedSelectionText`: a wrapped line is copied whole, the blanks at the end of a line dropped) and takes it away;
+  without a selection Ctrl+C is the interrupt as before. Ctrl+Shift+C only copies; Ctrl+Insert copies a selection and goes to the program without one. The right button copies the selection, or pastes when
+  there is none (the console of Windows). Typing takes the selection away; so does a change of the width and the trimming of the oldest lines.
+- Tests: the rows of wrapped lines, the copied text (wrapped lines, empty lines, blanks, a selection made upwards, rows past the end) and the word.
+
+## The clipboard of a program (OSC 52)
+
+A selection that a program makes with its own keys (a block of `mcedit` marked with Shift and the arrows, the visual mode of vim) is not a selection of the
+terminal: the terminal sees only the cells drawn in other colors. Such a text gets to the clipboard of the user only when the program gives it to the terminal,
+and the way of the terminals for it is OSC 52 (`ESC ] 52 ; c ; <base64> BEL` or `ST`):
+
+- The emulator decodes the base64 (UTF-8) and keeps the text (`takeClipboard`); the pane puts the last one on the clipboard ("Copied by the program").
+  A query (`?`) is not answered (the program would read the clipboard of the user), an empty text is ignored. An OSC up to 1 MiB is kept, a longer one is dropped.
+- Ctrl+Insert without a selection of the terminal goes to the program (in `mcedit` it is the copy of a block to the clipboard file of mc).
+- `mc` does not write OSC 52 by itself: it copies the block to its clipboard file and runs the command of `clipboard_store` in `[Misc]` of `~/.config/mc/ini`. On a
+  Linux agent the command can write OSC 52 to the terminal, for example
+  `clipboard_store=sh -c 'printf "\033]52;c;%s\a" "$(base64 -w0 ~/.cache/mc/mcedit/mcedit.clip)" > /dev/tty'`.
+  Not checked on a Linux agent yet.
+- Checked on Windows with `mc.exe` 4.8.31 (the win32 port) in a ConPTY (`node-pty`), with the keys that the pane sends:
+  - ConPTY passes OSC 52 of a console program through, in both forms (BEL and ST), and the emulator takes the text from that stream.
+  - In `mcedit` Shift and the arrows mark a block (`[B---]` in the status line), Ctrl+Insert (`ESC [ 2 ; 5 ~`) reaches mc and copies the block to its clipboard file
+    (`%LOCALAPPDATA%\Midnight Commander\mcedit\mcedit.clip`). The clipboard of Windows does not change and no OSC 52 is written.
+  - `clipboard_store` does not work in this port: without `SHELL` mc runs the command with `cmd.exe`, which fails on the `2>/dev/null` that mc appends
+    ("the system cannot find the path specified"); with `SHELL` set to the `busybox` that comes with mc the command arrives garbled and is not run.
+  - So a block that `mc.exe` marks with its keys does not get to the clipboard of the user. On a Windows agent the text is copied with the selection of
+    the terminal (the mouse, then Ctrl+C or the right button): ConPTY does not give the mouse to `mc.exe`, so the pointer selects in the grid view.
+- In the web build the browser lets a page write the clipboard only for a while after an action of the user; the text of the program comes back right after
+  its key (Ctrl+Insert), within that time.
 
 ## The desktop (Qt) client
 

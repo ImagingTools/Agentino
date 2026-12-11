@@ -10,6 +10,7 @@
 //   resize(t, cols, rows)            the grid changes its size and keeps what it can
 //   encodeKey(t, key)                the bytes that a key of the keyboard sends to the pty (see below)
 //   t.owned                          true while a program owns the screen: the alternate screen, or a program that draws the main one (see updateOwnership)
+//   takeClipboard(t)                 the texts that the program put on the clipboard (OSC 52)
 //   encodeMouse, encodePaste, encodeFocus   the bytes of a mouse event, of a paste and of the focus when the program asked for them
 //   selectionText, selectionColumns  the text of a rectangle-free (line by line) selection of the grid and its columns in a row
 //
@@ -50,6 +51,9 @@ var S_OSC = 4;
 var S_STRING = 5; // DCS, APC, PM and SOS: skipped up to the string terminator
 var S_STRING_ESC = 6; // an ESC in a string: "\" ends it
 var S_OSC_ESC = 7;
+
+// The longest OSC that is kept: a text that a program puts on the clipboard (OSC 52, base64) can be long. A longer one is dropped.
+var OSC_MAX_LENGTH = 1048576;
 
 // ── colors ──────────────────────────────────────────────────────────────────
 
@@ -135,12 +139,15 @@ function create(cols, rows){
 		scrolledOut: 0,
 		version: 0,
 		replies: [],
+		// The texts that the program gave to the clipboard (OSC 52), see takeClipboard.
+		clipboard: [],
 		onScrollOut: null,
 		// the parser
 		state: S_GROUND,
 		params: "",
 		intermediates: "",
 		osc: "",
+		oscOverflow: false,
 		high: 0,
 		// the modes
 		autoWrap: true,
@@ -261,6 +268,13 @@ function resize(t, cols, rows){
 function takeReplies(t){
 	var out = t.replies.join("");
 	t.replies = [];
+	return out;
+}
+
+// The texts that the program put on the clipboard with OSC 52 since the last call, in their order (the last one is what the clipboard holds).
+function takeClipboard(t){
+	var out = t.clipboard;
+	t.clipboard = [];
 	return out;
 }
 
@@ -1019,7 +1033,72 @@ function oscEnd(t){
 	if (code === "0" || code === "2"){
 		t.title = semi >= 0 ? text.substring(semi + 1) : "";
 	}
+	else if (code === "52" && semi >= 0 && !t.oscOverflow){
+		// OSC 52 ; Pc ; Pd: the program puts Pd (base64) on the clipboard (mc with clipboard_store, vim, tmux). A query ("?") is not answered:
+		// the program would read the clipboard of the user. An empty Pd (clear the clipboard) is ignored.
+		var rest = text.substring(semi + 1);
+		var semi2 = rest.indexOf(";");
+		var data = semi2 >= 0 ? rest.substring(semi2 + 1) : "";
+		if (data.length > 0 && data !== "?"){
+			var decoded = decodeBase64Utf8(data);
+			if (decoded !== null && decoded.length > 0){
+				t.clipboard.push(decoded);
+			}
+		}
+	}
 	t.osc = "";
+	t.oscOverflow = false;
+}
+
+var BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+// The text of base64 that holds UTF-8, or null when it is not base64. A broken sequence of UTF-8 gives U+FFFD.
+function decodeBase64Utf8(data){
+	var clean = String(data).replace(/[\s=]/g, "");
+	var bytes = [];
+	var buffer = 0;
+	var bits = 0;
+	for (var i = 0; i < clean.length; ++i){
+		var value = BASE64_ALPHABET.indexOf(clean.charAt(i));
+		if (value < 0){
+			return null;
+		}
+		buffer = ((buffer << 6) | value) & 0xffffff;
+		bits += 6;
+		if (bits >= 8){
+			bits -= 8;
+			bytes.push((buffer >> bits) & 0xff);
+		}
+	}
+	var text = "";
+	var k = 0;
+	while (k < bytes.length){
+		var b = bytes[k];
+		var need = b < 0x80 ? 0 : (b >= 0xc2 && b < 0xe0) ? 1 : (b >= 0xe0 && b < 0xf0) ? 2 : (b >= 0xf0 && b < 0xf5) ? 3 : -1;
+		var cp = need < 0 ? 0 : (need === 0 ? b : b & (0x3f >> need));
+		var ok = need >= 0 && k + need < bytes.length;
+		for (var j = 1; ok && j <= need; ++j){
+			var c = bytes[k + j];
+			if ((c & 0xc0) !== 0x80){
+				ok = false;
+			}
+			cp = (cp << 6) | (c & 0x3f);
+		}
+		if (!ok){
+			text += "\ufffd";
+			++k;
+			continue;
+		}
+		k += need + 1;
+		if (cp >= 0x10000){
+			cp -= 0x10000;
+			text += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff));
+		}
+		else{
+			text += String.fromCharCode(cp);
+		}
+	}
+	return text;
 }
 
 // Feeds the output of the pty; the sequences that a chunk cuts go on with the next chunk.
@@ -1099,6 +1178,7 @@ function feed(t, text){
 			else if (ch === "]"){
 				t.state = S_OSC;
 				t.osc = "";
+				t.oscOverflow = false;
 			}
 			else if (ch === "P" || ch === "_" || ch === "^" || ch === "X"){
 				t.state = S_STRING;
@@ -1149,8 +1229,11 @@ function feed(t, text){
 				t.state = S_GROUND;
 				oscEnd(t);
 			}
-			else if (t.osc.length < 4096){
+			else if (t.osc.length < OSC_MAX_LENGTH){
 				t.osc += ch;
+			}
+			else{
+				t.oscOverflow = true;
 			}
 			break;
 		case S_OSC_ESC:
@@ -1601,4 +1684,70 @@ function selectionText(t, sel){
 		lines.push(text.replace(/ +$/, ""));
 	}
 	return lines.join("\n");
+}
+
+// ── the selection of the scrollback ─────────────────────────────────────────
+// The scrollback view shows lines of plain text wrapped at cols characters (a line longer than the view goes on in the next rows). A selection there is
+// {r1, c1, r2, c2} of these rows, as the one of the grid; a line that goes on in the next row is not cut by a new line when it is copied.
+
+// The rows of the view: {line, start, end, last} for each, the index of the line, the part of it in this row and whether the line ends in this row.
+function wrappedRows(lines, cols){
+	var rows = [];
+	var width = Math.max(1, cols);
+	for (var i = 0; i < lines.length; ++i){
+		var length = String(lines[i]).length;
+		var count = Math.max(1, Math.ceil(length / width));
+		for (var k = 0; k < count; ++k){
+			rows.push({line: i, start: k * width, end: Math.min(length, (k + 1) * width), last: k === count - 1});
+		}
+	}
+	return rows;
+}
+
+// The text of a selection of the scrollback: the blanks at the end of each line dropped, the rows of one line joined without a new line.
+function wrappedSelectionText(lines, cols, sel){
+	var rows = wrappedRows(lines, cols);
+	var s = orderedSelection(sel);
+	var text = "";
+	for (var r = Math.max(0, s.r1); r <= s.r2 && r < rows.length; ++r){
+		var row = rows[r];
+		var line = String(lines[row.line]);
+		var from = row.start + (r === s.r1 ? s.c1 : 0);
+		var to = r === s.r2 ? Math.min(row.end, row.start + s.c2 + 1) : row.end;
+		var piece = from < to ? line.substring(from, to) : "";
+		// The blanks at the end are dropped when only blanks follow them in the line.
+		if (/^ *$/.test(line.substring(to))){
+			piece = piece.replace(/ +$/, "");
+		}
+		text += piece;
+		if (row.last && r < s.r2 && r + 1 < rows.length){
+			text += "\n";
+		}
+	}
+	return text;
+}
+
+// The selection of the word (the characters that are not blanks) under a cell of the scrollback, or null when the cell is a blank. A word goes on
+// across the rows of its line.
+function wrappedWordSelection(lines, cols, row, col){
+	var rows = wrappedRows(lines, cols);
+	if (row < 0 || row >= rows.length){
+		return null;
+	}
+	var width = Math.max(1, cols);
+	var text = String(lines[rows[row].line]);
+	var offset = rows[row].start + col;
+	if (offset >= text.length || /\s/.test(text.charAt(offset))){
+		return null;
+	}
+	var from = offset;
+	while (from > 0 && !/\s/.test(text.charAt(from - 1))){
+		--from;
+	}
+	var to = offset;
+	while (to + 1 < text.length && !/\s/.test(text.charAt(to + 1))){
+		++to;
+	}
+	var firstRow = row - Math.floor(rows[row].start / width);
+	return {r1: firstRow + Math.floor(from / width), c1: from % width, r2: firstRow + Math.floor(to / width), c2: to % width};
 }
