@@ -172,11 +172,6 @@ For custom setups, you can manually create an SBOM:
 - PURL: pkg:generic/cmake
 - Purpose: Build system generator
 
-**QMake (Optional - for QMake builds)**
-- Part of Qt distribution
-- License: Same as Qt
-- Purpose: Qt-based build system
-
 **Doxygen (Optional - for documentation)**
 - License: GPL-2.0
 - Purpose: API documentation generation

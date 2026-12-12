@@ -74,7 +74,6 @@ Agentino/
 │
 ├── Build/               # Build configurations
 │   ├── CMake/          # CMake build files (primary)
-│   ├── QMake/          # QMake project files (alternative)
 │   └── VC*/            # Visual Studio configurations
 │
 ├── Config/              # Configuration files
@@ -192,21 +191,6 @@ cmake --build . --config Release
 
 # Install (optional)
 cmake --install . --prefix /path/to/install
-```
-
-### Build with QMake (Alternative)
-
-```bash
-cd Build/QMake
-
-# Generate Makefiles
-qmake AgentinoAll.pro
-
-# Build
-make
-
-# Or on Windows with nmake
-nmake
 ```
 
 ### Build Options
