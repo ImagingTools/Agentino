@@ -75,6 +75,9 @@
                     <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="SecurityAuditLog" Type="Reference" ExportId="SecurityAuditLog">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="ServerConnectionInterface" Type="Reference" ExportId="ServerConnectionInterface">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
@@ -605,6 +608,8 @@
                                             <Value>SetServiceVersionUpdatesViewed</Value>
                                             <Value>GetServiceAutoUpdate</Value>
                                             <Value>SetServiceAutoUpdate</Value>
+                                            <Value>AgentServiceVersionsList</Value>
+                                            <Value>SetServiceVersionApproved</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -615,6 +620,9 @@
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
                                 <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="SecurityAuditLog" Type="Reference" ExportId="SecurityAuditLog">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
                                 <AttributeInfo Id="ServerConnectionInterface" Type="Reference" ExportId="ServerConnectionInterface">

@@ -20,6 +20,7 @@
                 <Element ComponentName="Add" X="200" Y="250" Note=""/>
                 <Element ComponentName="Install" X="950" Y="250" Note=""/>
                 <Element ComponentName="SetServiceFolder" X="1300" Y="250" Note=""/>
+                <Element ComponentName="Approve" X="1650" Y="250" Note=""/>
                 <Element ComponentName="Remove" X="575" Y="250" Note=""/>
             </PositionMap>
             <EmbeddedRegistries/>

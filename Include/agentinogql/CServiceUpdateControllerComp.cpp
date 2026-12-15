@@ -19,6 +19,7 @@
 #include <imtrest/CHttpRequest.h>
 
 // Agentino includes
+#include <agentinodata/CServiceVersionInfo.h>
 #include <agentinodata/IServiceInfo.h>
 #include <agentinogql/CServiceVersionCollectionControllerComp.h>
 #include <agentinogql/CServiceVersionPaths.h>
@@ -144,17 +145,18 @@ bool CServiceUpdateControllerComp::RunServiceAutoUpdate(
 	const QString serviceType = QString::fromUtf8(serviceTypeId);
 
 	QString latestVersion;
-	const QByteArray latestVersionId = GetLatestVersionId(serviceTypeId, operatingSystem, latestVersion);
+	// The services are updated to an approved (checked) version only.
+	const QByteArray latestVersionId = GetLatestApprovedVersionId(serviceTypeId, operatingSystem, latestVersion);
 	if (latestVersionId.isEmpty()){
-		errorMessage = QStringLiteral("No version of the service '%1' is added for %2").arg(serviceType, operatingSystem);
+		errorMessage = QStringLiteral("No approved version of the service '%1' is added for %2").arg(serviceType, operatingSystem);
 
 		return false;
 	}
 
 	const imtbase::ICollectionInfo::Ids existingAgentIds = m_agentCollectionCompPtr->GetElementIds();
 
-	// The services running an older version than the latest one; a service of unknown version is not updated: it might
-	// run the latest version or a later one already.
+	// The services running an older version than the latest approved one; a service of unknown version is not updated:
+	// it might run that version or a later one already.
 	ServiceFilter serviceFilter;
 	QByteArrayList targetAgentIds;
 	for (const QByteArray& agentId : agentIds){
@@ -197,7 +199,7 @@ bool CServiceUpdateControllerComp::RunServiceAutoUpdate(
 	if (targetAgentIds.isEmpty()){
 		SendInfoMessage(
 					0,
-					QStringLiteral("Automatic update of the service '%1' (%2): the services of the chosen agents run the latest version '%3' or the version is not known")
+					QStringLiteral("Automatic update of the service '%1' (%2): the services of the chosen agents run the latest approved version '%3' or a later one, or the version is not known")
 								.arg(serviceType, operatingSystem, latestVersion),
 					"CServiceUpdateControllerComp");
 
@@ -1246,6 +1248,134 @@ QString CServiceUpdateControllerComp::GetOperatingSystemFamily(const QString& op
 
 // private methods
 
+sdl::V1_0::agentino::CAgentServiceVersionList CServiceUpdateControllerComp::OnAgentServiceVersionsList(
+			const sdl::V1_0::agentino::CAgentServiceVersionsListGqlRequest& agentServiceVersionsListRequest,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::CAgentServiceVersionList payload;
+
+	if (!m_agentCollectionCompPtr.IsValid() || !m_serviceManagerCompPtr.IsValid()){
+		errorMessage = QStringLiteral("Unable to get the versions of the services on the agents. Error: Component references 'AgentCollection' or 'ServiceManager' were not set");
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return payload;
+	}
+
+	const sdl::V1_0::agentino::AgentServiceVersionsListRequestArguments arguments = agentServiceVersionsListRequest.GetRequestedArguments();
+
+	QString serviceTypeId;
+	if (arguments.input.has_value() && arguments.input->serviceTypeId.has_value()){
+		serviceTypeId = QString::fromUtf8(*arguments.input->serviceTypeId);
+	}
+
+	QList<sdl::V1_0::agentino::CAgentServiceVersion> items;
+
+	if (!serviceTypeId.isEmpty()){
+		const imtbase::ICollectionInfo::Ids agentIds = m_agentCollectionCompPtr->GetElementIds();
+		for (const QByteArray& agentId : agentIds){
+			const QList<AgentService> services = GetAgentServicesOfType(agentId, serviceTypeId);
+			for (const AgentService& service : services){
+				sdl::V1_0::agentino::CAgentServiceVersion item;
+				item.agentId = agentId;
+				item.serviceId = service.id;
+				item.serviceName = service.name;
+				item.version = service.version;
+
+				items << item;
+			}
+		}
+	}
+
+	payload.items.Emplace();
+	payload.items->FromList(items);
+
+	return payload;
+}
+
+
+sdl::V1_0::agentino::CServiceVersionApproval CServiceUpdateControllerComp::OnSetServiceVersionApproved(
+			const sdl::V1_0::agentino::CSetServiceVersionApprovedGqlRequest& setServiceVersionApprovedRequest,
+			const ::imtgql::CGqlRequest& gqlRequest,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::CServiceVersionApproval payload;
+
+	if (!m_serviceVersionCollectionCompPtr.IsValid()){
+		errorMessage = QStringLiteral("Unable to approve the service version. Error: Component reference 'ServiceVersionCollection' was not set");
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return payload;
+	}
+
+	const sdl::V1_0::agentino::SetServiceVersionApprovedRequestArguments arguments = setServiceVersionApprovedRequest.GetRequestedArguments();
+
+	QByteArray versionId;
+	bool approved = false;
+	if (arguments.input.has_value()){
+		if (arguments.input->versionId.has_value()){
+			versionId = *arguments.input->versionId;
+		}
+		if (arguments.input->approved.has_value()){
+			approved = *arguments.input->approved;
+		}
+	}
+
+	imtbase::IObjectCollection::DataPtr versionDataPtr;
+	const agentinodata::IServiceVersionInfo* versionInfoPtr = nullptr;
+	if (!versionId.isEmpty() && m_serviceVersionCollectionCompPtr->GetObjectData(versionId, versionDataPtr)){
+		versionInfoPtr = dynamic_cast<const agentinodata::IServiceVersionInfo*>(versionDataPtr.GetPtr());
+	}
+
+	if (versionInfoPtr == nullptr){
+		errorMessage = QStringLiteral("Unable to approve the service version. Error: The version '%1' does not exist").arg(QString::fromUtf8(versionId));
+		SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+		return payload;
+	}
+
+	const QString version = versionInfoPtr->GetVersion();
+	const QString serviceType = QString::fromUtf8(versionInfoPtr->GetServiceTypeId());
+	const QString operatingSystem = versionInfoPtr->GetOperatingSystem();
+
+	if (versionInfoPtr->IsApproved() != approved){
+		agentinodata::CServiceVersionInfo newVersionInfo;
+		newVersionInfo.CopyFrom(*versionInfoPtr);
+		newVersionInfo.SetApproved(approved);
+
+		if (!m_serviceVersionCollectionCompPtr->SetObjectData(versionId, newVersionInfo)){
+			errorMessage = QStringLiteral("Unable to approve the version '%1' of the service '%2'. Error: The version could not be saved")
+						.arg(version, serviceType);
+			SendErrorMessage(0, errorMessage, "CServiceUpdateControllerComp");
+
+			ReportVersionApprovalAudit(gqlRequest, versionId, *versionInfoPtr, approved, false);
+
+			return payload;
+		}
+
+		ReportVersionApprovalAudit(gqlRequest, versionId, *versionInfoPtr, approved, true);
+
+		const QString userName = GetRequestUserName(gqlRequest);
+
+		SendInfoMessage(
+					0,
+					QStringLiteral("The version '%1' of the service '%2' (%3) is %4%5")
+								.arg(version,
+									 serviceType,
+									 operatingSystem,
+									 approved ? QStringLiteral("approved") : QStringLiteral("rejected"),
+									 userName.isEmpty() ? QString() : QStringLiteral(" by '%1'").arg(userName)),
+					"CServiceUpdateControllerComp");
+	}
+
+	payload.versionId = versionId;
+	payload.version = version;
+	payload.approved = approved;
+
+	return payload;
+}
+
+
 bool CServiceUpdateControllerComp::StartInstallation(
 			const QByteArray& versionId,
 			const QByteArrayList& agentIds,
@@ -1679,7 +1809,7 @@ QList<CServiceUpdateControllerComp::AgentService> CServiceUpdateControllerComp::
 }
 
 
-QByteArray CServiceUpdateControllerComp::GetLatestVersionId(const QByteArray& serviceTypeId, const QString& operatingSystem, QString& version) const
+QByteArray CServiceUpdateControllerComp::GetLatestApprovedVersionId(const QByteArray& serviceTypeId, const QString& operatingSystem, QString& version) const
 {
 	QByteArray retVal;
 	version.clear();
@@ -1700,8 +1830,12 @@ QByteArray CServiceUpdateControllerComp::GetLatestVersionId(const QByteArray& se
 			continue;
 		}
 
-		// The same versions as GetLatestVersions takes for the family.
+		// The same versions as GetLatestVersions takes for the family, the approved ones only.
 		if (versionInfoPtr->GetServiceTypeId() != serviceTypeId || versionInfoPtr->GetOperatingSystem().compare(operatingSystem, Qt::CaseInsensitive) != 0){
+			continue;
+		}
+
+		if (!versionInfoPtr->IsApproved()){
 			continue;
 		}
 
@@ -2357,6 +2491,55 @@ QString CServiceUpdateControllerComp::GetRequestUserName(const ::imtgql::CGqlReq
 	}
 
 	return QString::fromUtf8(gqlContextPtr->GetUserId());
+}
+
+
+QByteArray CServiceUpdateControllerComp::GetRequestUserId(const ::imtgql::CGqlRequest& gqlRequest)
+{
+	const imtgql::IGqlContext* gqlContextPtr = gqlRequest.GetRequestContext();
+	if (gqlContextPtr == nullptr){
+		return QByteArray();
+	}
+
+	// The login of the user, as in the other events of the audit log
+	const imtauth::IUserInfo* userInfoPtr = gqlContextPtr->GetUserInfo();
+	if (userInfoPtr != nullptr && !userInfoPtr->GetId().isEmpty()){
+		return userInfoPtr->GetId();
+	}
+
+	return gqlContextPtr->GetUserId();
+}
+
+
+void CServiceUpdateControllerComp::ReportVersionApprovalAudit(
+			const ::imtgql::CGqlRequest& gqlRequest,
+			const QByteArray& versionId,
+			const agentinodata::IServiceVersionInfo& versionInfo,
+			bool approved,
+			bool isSaved) const
+{
+	if (!m_securityAuditLogCompPtr.IsValid()){
+		return;
+	}
+
+	// The time of the event is written by the audit log itself (UTC).
+	imtauth::ISecurityAuditLog::Event event;
+	event.eventId = approved ? QByteArrayLiteral("ServiceVersionApproved") : QByteArrayLiteral("ServiceVersionRejected");
+	event.outcome = isSaved ? imtauth::ISecurityAuditLog::O_SUCCESS : imtauth::ISecurityAuditLog::O_FAILURE;
+	event.actorId = GetRequestUserId(gqlRequest);
+	event.subjectId = versionId;
+
+	const QString userName = GetRequestUserName(gqlRequest);
+	event.details = QStringLiteral("Version '%1' of the service '%2' (%3) %4%5")
+				.arg(versionInfo.GetVersion(),
+					 QString::fromUtf8(versionInfo.GetServiceTypeId()),
+					 versionInfo.GetOperatingSystem(),
+					 isSaved
+						? (approved ? QStringLiteral("approved") : QStringLiteral("rejected"))
+						: (approved ? QStringLiteral("not approved: it could not be saved") : QStringLiteral("not rejected: it could not be saved")),
+					 userName.isEmpty() ? QString() : QStringLiteral(" by '%1'").arg(userName));
+
+	m_securityAuditLogCompPtr->ReportSecurityEvent(event);
 }
 
 

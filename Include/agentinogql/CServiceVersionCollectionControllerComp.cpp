@@ -174,6 +174,10 @@ bool CServiceVersionCollectionControllerComp::CreateRepresentationFromObject(
 					&& IsLatestVersion(versionInfoPtr->GetServiceTypeId(), versionInfoPtr->GetOperatingSystem(), versionInfoPtr->GetVersion());
 	}
 
+	if (requestInfo.items.isApprovedRequested){
+		representationObject.approved = (versionInfoPtr != nullptr) && versionInfoPtr->IsApproved();
+	}
+
 	return true;
 }
 

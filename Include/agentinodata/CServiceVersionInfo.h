@@ -20,6 +20,7 @@ public:
 	virtual void SetVersion(const QString& version);
 	virtual void SetPath(const QString& path);
 	virtual void SetUploadDate(const QDateTime& uploadDate);
+	virtual void SetApproved(bool approved);
 
 	// reimplemented (agentinodata::IServiceVersionInfo)
 	virtual QByteArray GetServiceTypeId() const override;
@@ -27,6 +28,7 @@ public:
 	virtual QString GetVersion() const override;
 	virtual QString GetPath() const override;
 	virtual QDateTime GetUploadDate() const override;
+	virtual bool IsApproved() const override;
 
 	// reimplemented (iser::ISerializable)
 	virtual bool Serialize(iser::IArchive& archive) override;
@@ -44,6 +46,7 @@ protected:
 	QString m_version;
 	QString m_path;
 	QDateTime m_uploadDate;
+	bool m_approved;
 };
 
 

@@ -16,6 +16,7 @@ namespace agentinodata
 // public methods
 
 CServiceVersionInfo::CServiceVersionInfo()
+	:m_approved(false)
 {
 }
 
@@ -70,6 +71,16 @@ void CServiceVersionInfo::SetUploadDate(const QDateTime& uploadDate)
 }
 
 
+void CServiceVersionInfo::SetApproved(bool approved)
+{
+	if (m_approved != approved){
+		istd::CChangeNotifier changeNotifier(this);
+
+		m_approved = approved;
+	}
+}
+
+
 // reimplemented (agentinodata::IServiceVersionInfo)
 
 QByteArray CServiceVersionInfo::GetServiceTypeId() const
@@ -99,6 +110,12 @@ QString CServiceVersionInfo::GetPath() const
 QDateTime CServiceVersionInfo::GetUploadDate() const
 {
 	return m_uploadDate;
+}
+
+
+bool CServiceVersionInfo::IsApproved() const
+{
+	return m_approved;
 }
 
 
@@ -136,6 +153,27 @@ bool CServiceVersionInfo::Serialize(iser::IArchive& archive)
 	retVal = retVal && iser::CPrimitiveTypesSerializer::SerializeDateTime(archive, m_uploadDate);
 	retVal = retVal && archive.EndTag(uploadDateTag);
 
+	// The versions stored before the approval was introduced have no tag "Approved": they are read as not approved.
+	// The tag is closed whenever it was opened (an XML archive reads a leaf from an attribute: the tag is opened,
+	// the missing attribute is not read), so the archive stays at the right place.
+	iser::CArchiveTag approvedTag("Approved", "The version is approved (checked): the automatic update installs it", iser::CArchiveTag::TT_LEAF);
+	if (retVal){
+		bool isApprovedProcessed = archive.BeginTag(approvedTag);
+		if (isApprovedProcessed){
+			isApprovedProcessed = archive.Process(m_approved);
+			isApprovedProcessed = archive.EndTag(approvedTag) && isApprovedProcessed;
+		}
+
+		if (!isApprovedProcessed){
+			if (archive.IsStoring()){
+				retVal = false;
+			}
+			else{
+				m_approved = false;
+			}
+		}
+	}
+
 	return retVal;
 }
 
@@ -159,6 +197,7 @@ bool CServiceVersionInfo::CopyFrom(const IChangeable& object, CompatibilityMode 
 		m_version = sourcePtr->GetVersion();
 		m_path = sourcePtr->GetPath();
 		m_uploadDate = sourcePtr->GetUploadDate();
+		m_approved = sourcePtr->IsApproved();
 
 		return true;
 	}
@@ -175,7 +214,8 @@ bool CServiceVersionInfo::IsEqual(const istd::IChangeable& object) const
 					(m_operatingSystem == sourcePtr->GetOperatingSystem()) &&
 					(m_version == sourcePtr->GetVersion()) &&
 					(m_path == sourcePtr->GetPath()) &&
-					(m_uploadDate == sourcePtr->GetUploadDate());
+					(m_uploadDate == sourcePtr->GetUploadDate()) &&
+					(m_approved == sourcePtr->IsApproved());
 	}
 
 	return false;
@@ -202,6 +242,7 @@ bool CServiceVersionInfo::ResetData(CompatibilityMode /*mode*/)
 	m_version.clear();
 	m_path.clear();
 	m_uploadDate = QDateTime();
+	m_approved = false;
 
 	return true;
 }

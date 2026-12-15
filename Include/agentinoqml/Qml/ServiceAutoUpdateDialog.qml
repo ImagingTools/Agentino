@@ -511,7 +511,7 @@ Dialog {
 
 				text: autoUpdateDialog.nextRunTime !== ""
 					  ? qsTr("Next update: %1 (server time)").arg(autoUpdateDialog.nextRunTime)
-					  : qsTr("At this time (server time) the server installs the latest version of the service added for %1 on the selected agents running an older version.").arg(autoUpdateDialog.operatingSystem === "Other" ? qsTr("Other") : autoUpdateDialog.operatingSystem)
+					  : qsTr("At this time (server time) the server installs the latest approved version of the service added for %1 on the selected agents running an older version.").arg(autoUpdateDialog.operatingSystem === "Other" ? qsTr("Other") : autoUpdateDialog.operatingSystem)
 				color: Style.subtitleColor
 				font.pixelSize: Style.fontSizeS
 				wrapMode: Text.WordWrap

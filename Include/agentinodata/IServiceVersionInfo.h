@@ -46,6 +46,12 @@ public:
 		Get the time the version was uploaded (added) to the server.
 	*/
 	virtual QDateTime GetUploadDate() const = 0;
+
+	/**
+		Check whether the version is approved: it has been checked ("Approve" of the versions page). The automatic
+		update of the services installs approved versions only. A version is not approved when it is added.
+	*/
+	virtual bool IsApproved() const = 0;
 };
 
 

@@ -1364,6 +1364,14 @@
         <source>Set service folder</source>
         <translation>サービスフォルダーを設定</translation>
     </message>
+    <message>
+        <source>Approved</source>
+        <translation>承認済み</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>承認</translation>
+    </message>
 </context>
 <context>
     <name>AuthorizationPage</name>
@@ -3405,12 +3413,52 @@
         <source>Installation: %1</source>
         <translation>インストール: %1</translation>
     </message>
+    <message>
+        <source>Approving the version %1</source>
+        <translation>バージョン %1 の承認</translation>
+    </message>
+    <message>
+        <source>Rejecting the version %1</source>
+        <translation>バージョン %1 の却下</translation>
+    </message>
+    <message>
+        <source>Do you want to approve this version?</source>
+        <translation>このバージョンを承認しますか？</translation>
+    </message>
+    <message>
+        <source>Do you want to reject this version?</source>
+        <translation>このバージョンを却下しますか？</translation>
+    </message>
+    <message>
+        <source>The version %1 is approved</source>
+        <translation>バージョン %1 を承認しました</translation>
+    </message>
+    <message>
+        <source>The version %1 is rejected</source>
+        <translation>バージョン %1 を却下しました</translation>
+    </message>
 </context>
 <context>
     <name>ServiceVersionsCommandsDelegate</name>
     <message>
         <source>Deleting a service version</source>
         <translation>サービスバージョンの削除</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>インストール</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>承認</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <source>Reject</source>
+        <translation>却下</translation>
     </message>
 </context>
 <context>
@@ -3691,6 +3739,14 @@
         <source>Loading...</source>
         <translation>読み込み中...</translation>
     </message>
+    <message>
+        <source>No service</source>
+        <translation>サービスなし</translation>
+    </message>
+    <message>
+        <source>Unknown version</source>
+        <translation>不明なバージョン</translation>
+    </message>
 </context>
 <context>
     <name>ServiceAutoUpdateDialog</name>
@@ -3723,8 +3779,8 @@
         <translation>次回の更新: %1（サーバー時刻）</translation>
     </message>
     <message>
-        <source>At this time (server time) the server installs the latest version of the service added for %1 on the selected agents running an older version.</source>
-        <translation>この時刻（サーバー時刻）に、サーバーは %1 用に追加されたサービスの最新バージョンを、古いバージョンを実行している選択されたエージェントにインストールします。</translation>
+        <source>At this time (server time) the server installs the latest approved version of the service added for %1 on the selected agents running an older version.</source>
+        <translation>この時刻（サーバー時刻）に、サーバーは %1 用に追加されたサービスの承認済みの最新バージョンを、古いバージョンを実行している選択されたエージェントにインストールします。</translation>
     </message>
     <message>
         <source>Other</source>

@@ -183,11 +183,12 @@ The main window consists of:
     version can be added. The page holds the table of the versions
     added to the server (**Version** — a green check mark before the number
     of the latest version of its operating system family, **Operating
-    system**, **Upload date**,
+    system**, **Upload date**, **Approved** — a check mark icon for an
+    approved version,
     **Number of installations** — the agents of the version's
-    family having it installed) with the **Add**, **Remove**, **Install** and
+    family having it installed) with the **Add**, **Remove**, **Install**, **Approve** and
     **Set service folder** commands (**Remove** needs a selected version,
-    **Install** exactly one), and on the right the panel of the version
+    **Install** and **Approve** exactly one), and on the right the panel of the version
     selected by a click on its row: the agents it is installed on (many
     agents take half of the height of the panel at most, their list
     scrolls) and below them the information of the version from the file
@@ -256,11 +257,31 @@ The main window consists of:
     size of the files of each folder. New versions and the folders marked
     as *New* are looked for both in the folders on the disk of the server
     and in the folders of the version repository; a folder of the
-    repository that cannot be reached is checked the next time. **Remove** (after a
+    repository that cannot be reached is checked the next time.
+    **Approve** (on the command panel and in the context menu of a row; on
+    the panel the command is shown only while one version is selected)
+    approves the selected version, i.e. marks it as checked: after the
+    question "Do you want to approve this version?" it marks it with a
+    check mark in the **Approved** column; for an approved version the same command is named **Reject**, asks "Do you
+    want to reject this version?" and removes the mark. The flag is kept with the
+    version on the server; an added version is not approved (nor are the
+    versions added before the flag appeared). The automatic update installs
+    approved versions only; **Install** does not depend on the flag. Every
+    approval and rejection is written to the security audit log of the server,
+    the file `Logs/SecurityAudit.log` in the data folder of the server (JSON
+    lines, the file is rotated by size): the time (UTC), the event
+    `ServiceVersionApproved` or `ServiceVersionRejected`, the login of the user
+    (`actor`), the ID of the version (`subject`) and a description with the
+    version number, the service and the operating system family; a failed
+    attempt (the version could not be saved) is written with the outcome
+    `failure`. The same entry goes to the server log too. **Remove** (after a
     confirmation) removes the selected versions from the list; their folders
     are kept. **Install** opens a dialog
     with the approved agents to install the version on (check boxes and
-    **Select all**). The **Install** button of the dialog sends the chosen
+    **Select all**); the current version of the service of the type on an
+    agent is shown opposite its name (several versions separated by commas if
+    the agent has several such services; *No service* if the agent has no
+    service of the type). The **Install** button of the dialog sends the chosen
     agents the URLs of the version archives: the `*.zip` files of the
     version folder, which the server serves over HTTP at
     `http://<server>:<HTTP port>/Agentino/ServiceVersions/<version ID>/<file name>`
@@ -426,7 +447,7 @@ The main window consists of:
     (the file `ServiceAutoUpdates.xml` in the data folder of the server); the
     check box in the table is checked if at least one agent is chosen, and
     without agents the automatic update is turned off. At the time set for an
-    agent the server finds the latest version of the service added for the
+    agent the server finds the latest approved (**Approved**) version of the service added for the
     operating system family and starts its installation on its own (as
     **Install** does) on the service of the agent if it runs an older version
     (the agents with the same time are updated by one installation); a

@@ -1364,6 +1364,14 @@
         <source>Set service folder</source>
         <translation>Ange tjänstmapp</translation>
     </message>
+    <message>
+        <source>Approved</source>
+        <translation>Godkänd</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>Godkänn</translation>
+    </message>
 </context>
 <context>
     <name>AuthorizationPage</name>
@@ -3441,12 +3449,52 @@
         <source>Installation: %1</source>
         <translation>Installation: %1</translation>
     </message>
+    <message>
+        <source>Approving the version %1</source>
+        <translation>Godkännande av version %1</translation>
+    </message>
+    <message>
+        <source>Rejecting the version %1</source>
+        <translation>Avvisande av version %1</translation>
+    </message>
+    <message>
+        <source>Do you want to approve this version?</source>
+        <translation>Vill du godkänna den här versionen?</translation>
+    </message>
+    <message>
+        <source>Do you want to reject this version?</source>
+        <translation>Vill du avvisa den här versionen?</translation>
+    </message>
+    <message>
+        <source>The version %1 is approved</source>
+        <translation>Version %1 är godkänd</translation>
+    </message>
+    <message>
+        <source>The version %1 is rejected</source>
+        <translation>Version %1 är avvisad</translation>
+    </message>
 </context>
 <context>
     <name>ServiceVersionsCommandsDelegate</name>
     <message>
         <source>Deleting a service version</source>
         <translation>Ta bort en tjänstversion</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Installera</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>Godkänn</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Ta bort</translation>
+    </message>
+    <message>
+        <source>Reject</source>
+        <translation>Avvisa</translation>
     </message>
 </context>
 <context>
@@ -3727,6 +3775,14 @@
         <source>Loading...</source>
         <translation>Laddar...</translation>
     </message>
+    <message>
+        <source>No service</source>
+        <translation>Ingen tjänst</translation>
+    </message>
+    <message>
+        <source>Unknown version</source>
+        <translation>Okänd version</translation>
+    </message>
 </context>
 <context>
     <name>ServiceAutoUpdateDialog</name>
@@ -3759,8 +3815,8 @@
         <translation>Nästa uppdatering: %1 (servertid)</translation>
     </message>
     <message>
-        <source>At this time (server time) the server installs the latest version of the service added for %1 on the selected agents running an older version.</source>
-        <translation>Vid denna tid (servertid) installerar servern den senaste versionen av tjänsten som lagts till för %1 på de valda agenterna som kör en äldre version.</translation>
+        <source>At this time (server time) the server installs the latest approved version of the service added for %1 on the selected agents running an older version.</source>
+        <translation>Vid denna tid (servertid) installerar servern den senaste godkända versionen av tjänsten som lagts till för %1 på de valda agenterna som kör en äldre version.</translation>
     </message>
     <message>
         <source>Other</source>
