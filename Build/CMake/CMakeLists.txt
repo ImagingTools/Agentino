@@ -7,7 +7,7 @@ option(WEB_COMPILE "Build whith web compatibility" ON)
 option(BUILD_TESTING "Configures projects for testing" ON)
 
 set(JQML_WEB_ALL_VERSIONS "ON")
-set(JQML_VERSION "v4")
+set(JQML_VERSION "v5")
 
 if(NOT DEFINED AGENTINODIR)
 	get_filename_component(AGENTINODIR "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
