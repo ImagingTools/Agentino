@@ -34,6 +34,9 @@ import "ServiceVersionInfo.js" as VersionInfo
 // "Installation history" under the table (ServiceVersionInstallationHistory) lists the installations of the versions
 // of the service type the server keeps, those started by "Install" and by the automatic update of the service; a double
 // click opens the tab of an installation.
+// "Approve" (also in the context menu of a row) approves the selected version (the column "Approved") after
+// a confirmation, or rejects an approved one: the automatic update of the service installs approved versions
+// only (SetServiceVersionApproved, kept in the data of the version).
 ViewBase {
 	id: serviceVersionsView
 
@@ -221,6 +224,89 @@ ViewBase {
 		}
 
 		return result
+	}
+
+	// "Approve": the selected version is approved or, if it is approved already, rejected after a confirmation.
+	function openApproveDialog(versionIds){
+		if (!versionIds || versionIds.length !== 1){
+			return
+		}
+
+		let elements = versionsCollectionView.table.elements
+		let indexes = versionsCollectionView.table.getSelectedIndexes()
+		let approved = false
+		let versionName = ""
+		if (elements && indexes.length === 1){
+			if (elements.containsKey("approved", indexes[0])){
+				let value = elements.getData("approved", indexes[0])
+				approved = value === true || value === "true"
+			}
+
+			if (elements.containsKey("version", indexes[0])){
+				versionName = String(elements.getData("version", indexes[0]))
+			}
+		}
+
+		ModalDialogManager.openDialog(approveDialogComp, {
+			"versionId": String(versionIds[0]),
+			"versionName": versionName,
+			"approved": approved
+		})
+	}
+
+	function setVersionApproved(versionId, approved){
+		if (versionId === ""){
+			return
+		}
+
+		approveVersionInput.m_versionId = versionId
+		approveVersionInput.m_approved = approved
+		approveVersionRequestSender.send(approveVersionInput)
+	}
+
+	property ServiceVersionApprovalInput approveVersionInput: ServiceVersionApprovalInput {}
+
+	Component {
+		id: approveDialogComp
+
+		MessageDialog {
+			property string versionId: ""
+			property string versionName: ""
+			// The current state of the version: an approved one is rejected.
+			property bool approved: false
+
+			width: Style.sizeHintM
+			title: approved ? qsTr("Rejecting the version %1").arg(versionName) : qsTr("Approving the version %1").arg(versionName)
+			message: approved ? qsTr("Do you want to reject this version?") : qsTr("Do you want to approve this version?")
+
+			onFinished: {
+				if (buttonId == Enums.yes && versionId !== ""){
+					serviceVersionsView.setVersionApproved(versionId, !approved)
+				}
+			}
+		}
+	}
+
+	GqlSdlRequestSender {
+		id: approveVersionRequestSender
+
+		requestType: 1
+		// Wire name (same as AgentinoUpdatesSdlCommandIds) - a string literal so JQML
+		// never starts a send with an unresolved singleton property.
+		gqlCommandId: "SetServiceVersionApproved"
+
+		sdlObjectComp: Component {
+			ServiceVersionApproval {
+				onFinished: {
+					let version = m_version ? String(m_version) : String(m_versionId)
+					PopupManager.addSuccessMessage(m_approved === true ? qsTr("The version %1 is approved").arg(version)
+																	   : qsTr("The version %1 is rejected").arg(version), true)
+
+					// The collection of the versions sends no change notifications.
+					versionsCollectionView.doUpdateGui()
+				}
+			}
+		}
 	}
 
 	// Path with forward slashes and without a trailing one, e.g. "/Releases/Windows/Puma/1.0.0.513" in the version
@@ -667,6 +753,37 @@ ViewBase {
 		}
 	}
 
+	// "Approved" cell: the Ok icon for an approved version, nothing for another one ("Approve" changes it).
+	Component {
+		id: approvedCellComp
+
+		TableCellDelegateBase {
+			id: approvedCell
+
+			property bool approved: false
+
+			Image {
+				anchors.left: parent.left
+				anchors.leftMargin: approvedCell.rowDelegate ? approvedCell.rowDelegate.textLeftMargin : Style.marginL
+				anchors.verticalCenter: parent.verticalCenter
+
+				width: Style.iconSizeS
+				height: width
+				fillMode: Image.PreserveAspectFit
+				sourceSize.width: width
+				sourceSize.height: height
+
+				visible: approvedCell.approved
+				source: approvedCell.approved ? "qrc:/" + Style.getIconPath("Icons/Ok", Icon.State.On, Icon.Mode.Normal) : ""
+			}
+
+			onReused: {
+				let value = approvedCell.getValue()
+				approvedCell.approved = value === true || value === "true"
+			}
+		}
+	}
+
 	RemoteCollectionView {
 		id: versionsCollectionView
 
@@ -713,8 +830,13 @@ ViewBase {
 				onInstallRequested: {
 					ModalDialogManager.openDialog(installDialogComp, {
 						"versionIds": versionIds,
-						"versionName": serviceVersionsView.getSelectedVersionNames().join(", ")
+						"versionName": serviceVersionsView.getSelectedVersionNames().join(", "),
+						"serviceTypeId": serviceVersionsView.serviceTypeId
 					})
+				}
+
+				onApproveRequested: {
+					serviceVersionsView.openApproveDialog(versionIds)
 				}
 			}
 		}
@@ -726,6 +848,7 @@ ViewBase {
 		onHeadersChanged: {
 			if (versionsCollectionView.table.headers && versionsCollectionView.table.headers.getItemsCount() > 0){
 				versionsCollectionView.table.setColumnContentById("version", versionCellComp)
+				versionsCollectionView.table.setColumnContentById("approved", approvedCellComp)
 			}
 		}
 

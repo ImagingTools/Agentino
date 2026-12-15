@@ -9,6 +9,7 @@
 #include <QtCore/QStringList>
 
 // ImtCore includes
+#include <imtauth/ISecurityAuditLog.h>
 #include <imtbase/IObjectCollection.h>
 #include <imtclientgql/IAsyncGqlClient.h>
 #include <imtcom/IServerConnectionInterface.h>
@@ -78,8 +79,13 @@ namespace agentinogql
 	per service type and operating system family the agents whose services of the type the server updates on its own,
 	the time of day and the period (ServiceAutoUpdates). When the time comes the scheduler
 	(CServiceAutoUpdateSchedulerComp) calls RunServiceAutoUpdate of an instance of this component created once for the
-	server: the latest version of the service type added for the family is installed on every service of the type of
-	the chosen agents that runs an older version, as "Install" does.
+	server: the latest approved version of the service type added for the family ("Approve" of the versions page,
+	IServiceVersionInfo::IsApproved) is installed on every service of the type of the chosen agents that runs an older
+	version, as "Install" does.
+
+	The approval of a version and its rejection (SetServiceVersionApproved) are written to the security audit log
+	(SecurityAuditLog), if it is set: who (the ID of the user), when, the version, its service type and operating system
+	family.
 
 	The schema lives in Sdl/agentino/1.0/Updates.sdl.
 */
@@ -109,6 +115,7 @@ public:
 		I_ASSIGN(m_fileCommandIdAttrPtr, "FileCommandId", "HTTP path the archives of the versions are sent at: the command of the file servlet without '/*'", true, "Agentino/ServiceVersions");
 		I_ASSIGN(m_installationTrackerCompPtr, "InstallationTracker", "States of the installations of the versions, shared by the handlers of all threads (GetServiceVersionInstallation, ReportServiceVersionInstallation)", false, "InstallationTracker");
 		I_ASSIGN(m_serviceAutoUpdatesCompPtr, "ServiceAutoUpdates", "Automatic updates of the services (GetServiceAutoUpdate / SetServiceAutoUpdate, the column 'Auto-update' of the 'Update' page)", false, "ServiceAutoUpdates");
+		I_ASSIGN(m_securityAuditLogCompPtr, "SecurityAuditLog", "Audit log the approvals and the rejections of the versions are written to (SetServiceVersionApproved): who, when, which version", false, "SecurityAuditLog");
 	I_END_COMPONENT;
 
 	/**
@@ -168,6 +175,14 @@ protected:
 				QString& errorMessage) const override;
 	virtual sdl::V1_0::agentino::CServiceVersionInstallationList OnServiceVersionInstallationsList(
 				const sdl::V1_0::agentino::CServiceVersionInstallationsListGqlRequest& serviceVersionInstallationsListRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CAgentServiceVersionList OnAgentServiceVersionsList(
+				const sdl::V1_0::agentino::CAgentServiceVersionsListGqlRequest& agentServiceVersionsListRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceVersionApproval OnSetServiceVersionApproved(
+				const sdl::V1_0::agentino::CSetServiceVersionApprovedGqlRequest& setServiceVersionApprovedRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
 				QString& errorMessage) const override;
 	virtual sdl::V1_0::agentino::CServiceVersionManifest OnGetServiceVersionManifest(
@@ -234,11 +249,27 @@ private:
 	static QString GetRequestUserName(const ::imtgql::CGqlRequest& gqlRequest);
 
 	/**
-		Get the ID of the latest of the versions of the service type added for the operating system family (compared as
-		GetLatestVersions does). Empty if no version is added.
+		Get the ID (login) of the user who sent the request; empty if not known.
+	*/
+	static QByteArray GetRequestUserId(const ::imtgql::CGqlRequest& gqlRequest);
+
+	/**
+		Write the approval or the rejection of a version to the security audit log (if it is set).
+		\param isSaved	The new state of the version is saved: the outcome of the event.
+	*/
+	void ReportVersionApprovalAudit(
+				const ::imtgql::CGqlRequest& gqlRequest,
+				const QByteArray& versionId,
+				const agentinodata::IServiceVersionInfo& versionInfo,
+				bool approved,
+				bool isSaved) const;
+
+	/**
+		Get the ID of the latest of the approved versions of the service type added for the operating system family
+		(compared as GetLatestVersions does): the version the automatic update installs. Empty if no version is approved.
 		\param version	the version of it.
 	*/
-	QByteArray GetLatestVersionId(const QByteArray& serviceTypeId, const QString& operatingSystem, QString& version) const;
+	QByteArray GetLatestApprovedVersionId(const QByteArray& serviceTypeId, const QString& operatingSystem, QString& version) const;
 
 	/**
 		Get the automatic update of the service type for the operating system family as the schema has it, with the
@@ -471,6 +502,7 @@ protected:
 	I_ATTR(QByteArray, m_fileCommandIdAttrPtr);
 	I_REF(IServiceVersionInstallationTracker, m_installationTrackerCompPtr);
 	I_REF(agentinodata::IServiceAutoUpdates, m_serviceAutoUpdatesCompPtr);
+	I_REF(imtauth::ISecurityAuditLog, m_securityAuditLogCompPtr);
 };
 
 

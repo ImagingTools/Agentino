@@ -1229,6 +1229,14 @@
         <source>The password of the account</source>
         <translation>Пароль учётной записи</translation>
     </message>
+    <message>
+        <source>Approved</source>
+        <translation>Утверждена</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>Утвердить</translation>
+    </message>
 </context>
 <context>
     <name>ExternPortsDialog</name>
@@ -1598,12 +1606,52 @@
         <source>Installation: %1</source>
         <translation>Установка: %1</translation>
     </message>
+    <message>
+        <source>Approving the version %1</source>
+        <translation>Утверждение версии %1</translation>
+    </message>
+    <message>
+        <source>Rejecting the version %1</source>
+        <translation>Отклонение версии %1</translation>
+    </message>
+    <message>
+        <source>Do you want to approve this version?</source>
+        <translation>Хотите утвердить эту версию?</translation>
+    </message>
+    <message>
+        <source>Do you want to reject this version?</source>
+        <translation>Вы хотите отклонить эту версию?</translation>
+    </message>
+    <message>
+        <source>The version %1 is approved</source>
+        <translation>Версия %1 утверждена</translation>
+    </message>
+    <message>
+        <source>The version %1 is rejected</source>
+        <translation>Версия %1 отклонена</translation>
+    </message>
 </context>
 <context>
     <name>ServiceVersionsCommandsDelegate</name>
     <message>
         <source>Deleting a service version</source>
         <translation>Удаление версии сервиса</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Установить</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>Утвердить</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>Reject</source>
+        <translation>Отклонить</translation>
     </message>
 </context>
 <context>
@@ -1884,6 +1932,14 @@
         <source>Loading...</source>
         <translation>Загрузка...</translation>
     </message>
+    <message>
+        <source>No service</source>
+        <translation>Нет сервиса</translation>
+    </message>
+    <message>
+        <source>Unknown version</source>
+        <translation>Неизвестная версия</translation>
+    </message>
 </context>
 <context>
     <name>ServiceAutoUpdateDialog</name>
@@ -1916,8 +1972,8 @@
         <translation>Следующее обновление: %1 (время сервера)</translation>
     </message>
     <message>
-        <source>At this time (server time) the server installs the latest version of the service added for %1 on the selected agents running an older version.</source>
-        <translation>В это время (время сервера) сервер устанавливает последнюю версию сервиса, добавленную для %1, на выбранные агенты, где работает более старая версия.</translation>
+        <source>At this time (server time) the server installs the latest approved version of the service added for %1 on the selected agents running an older version.</source>
+        <translation>В это время (время сервера) сервер устанавливает последнюю утверждённую версию сервиса, добавленную для %1, на выбранные агенты, где работает более старая версия.</translation>
     </message>
     <message>
         <source>Other</source>

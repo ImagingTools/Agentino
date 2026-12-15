@@ -67,6 +67,9 @@ type ServiceVersionItem {
 	# The latest of the versions of the service type added for its operating system family (compared as
 	# ServiceUpdateItem.latestVersion): the column "Version" shows the mark of the latest version
 	latest: Boolean
+	# The version is approved (checked, "Approve" of the versions page): the automatic update installs approved
+	# versions only. The column "Approved" shows it with a read-only check box.
+	approved: Boolean
 }
 
 # A version of a service type added to the server: the folder of the version (in the version repository or on the disk
@@ -280,6 +283,40 @@ input ServiceVersionInstallationInput {
 	installationId: ID!
 }
 
+# "Approve" of the versions page: the version is approved (checked) or rejected. The automatic update of the
+# services installs the latest approved version of the service type only.
+input ServiceVersionApprovalInput {
+	# ID of the version (an element of the "ServiceVersions" collection)
+	versionId: ID!
+	approved: Boolean!
+}
+
+type ServiceVersionApproval {
+	versionId: ID
+	version: String
+	# The approval of the version as it is stored now
+	approved: Boolean
+}
+
+# The versions of the services of a type on the agents (the dialog of "Install" shows the current version on each agent).
+input AgentServiceVersionListInput {
+	serviceTypeId: ID!
+}
+
+# A service of the type on an agent and the version it runs.
+type AgentServiceVersion {
+	agentId: ID
+	serviceId: ID
+	serviceName: String
+	# Reported by the agent; empty if not known
+	version: String
+}
+
+type AgentServiceVersionList {
+	# The services of the type on all the agents; an agent without such a service has no item
+	items: [AgentServiceVersion]
+}
+
 # The installations of the versions of a service type ("Installation history" of the versions page): those started
 # by "Install" and by the automatic update, kept by the server for a day after they were started (in memory: until the
 # server is restarted). A double click on one opens its tab (GetServiceVersionInstallation).
@@ -439,6 +476,8 @@ type Query {
 	ServiceVersionUpdatesList (input: ServiceVersionUpdateListInput): ServiceVersionUpdateList!
 	# The state of the installation on every service it was started on (installations: started ones only)
 	GetServiceVersionInstallation (input: ServiceVersionInstallationInput): InstallServiceVersionPayload!
+	# The versions of the services of a type on the agents
+	AgentServiceVersionsList (input: AgentServiceVersionListInput): AgentServiceVersionList!
 	# The installations of the versions of a service type kept by the server, the latest first
 	ServiceVersionInstallationsList (input: ServiceVersionInstallationListInput): ServiceVersionInstallationList!
 	# The information of a version from the file version.info of its archive (a row of the versions page is selected)
@@ -465,6 +504,8 @@ type Mutation {
 	ReportServiceVersionInstallationStage (input: ServiceVersionInstallationStageInput): ServiceVersionInstallationReportResponse!
 	# Set the automatic update of a service type for an operating system family; answers it as GetServiceAutoUpdate
 	SetServiceAutoUpdate (input: SetServiceAutoUpdateInput): ServiceAutoUpdate!
+	# Approve or reject a version ("Approve" of the versions page)
+	SetServiceVersionApproved (input: ServiceVersionApprovalInput): ServiceVersionApproval!
 }
 
 collectionSchema {

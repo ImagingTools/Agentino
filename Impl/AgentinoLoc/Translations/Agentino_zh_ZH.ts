@@ -1364,6 +1364,14 @@
         <source>Set service folder</source>
         <translation>设置服务文件夹</translation>
     </message>
+    <message>
+        <source>Approved</source>
+        <translation>已批准</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>批准</translation>
+    </message>
 </context>
 <context>
     <name>AuthorizationPage</name>
@@ -3405,12 +3413,52 @@
         <source>Installation: %1</source>
         <translation>安装：%1</translation>
     </message>
+    <message>
+        <source>Approving the version %1</source>
+        <translation>批准版本 %1</translation>
+    </message>
+    <message>
+        <source>Rejecting the version %1</source>
+        <translation>拒绝版本 %1</translation>
+    </message>
+    <message>
+        <source>Do you want to approve this version?</source>
+        <translation>是否要批准此版本？</translation>
+    </message>
+    <message>
+        <source>Do you want to reject this version?</source>
+        <translation>是否要拒绝此版本？</translation>
+    </message>
+    <message>
+        <source>The version %1 is approved</source>
+        <translation>版本 %1 已批准</translation>
+    </message>
+    <message>
+        <source>The version %1 is rejected</source>
+        <translation>版本 %1 已拒绝</translation>
+    </message>
 </context>
 <context>
     <name>ServiceVersionsCommandsDelegate</name>
     <message>
         <source>Deleting a service version</source>
         <translation>删除服务版本</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>安装</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>批准</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>删除</translation>
+    </message>
+    <message>
+        <source>Reject</source>
+        <translation>拒绝</translation>
     </message>
 </context>
 <context>
@@ -3691,6 +3739,14 @@
         <source>Loading...</source>
         <translation>加载中...</translation>
     </message>
+    <message>
+        <source>No service</source>
+        <translation>无服务</translation>
+    </message>
+    <message>
+        <source>Unknown version</source>
+        <translation>未知版本</translation>
+    </message>
 </context>
 <context>
     <name>ServiceAutoUpdateDialog</name>
@@ -3723,8 +3779,8 @@
         <translation>下次更新：%1（服务器时间）</translation>
     </message>
     <message>
-        <source>At this time (server time) the server installs the latest version of the service added for %1 on the selected agents running an older version.</source>
-        <translation>在此时间（服务器时间），服务器会将为 %1 添加的服务最新版本安装到运行旧版本的所选代理上。</translation>
+        <source>At this time (server time) the server installs the latest approved version of the service added for %1 on the selected agents running an older version.</source>
+        <translation>在此时间（服务器时间），服务器会将为 %1 添加的已批准的服务最新版本安装到运行旧版本的所选代理上。</translation>
     </message>
     <message>
         <source>Other</source>

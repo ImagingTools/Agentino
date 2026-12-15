@@ -1209,6 +1209,14 @@
         <source>Set service folder</source>
         <translation>Dienstordner festlegen</translation>
     </message>
+    <message>
+        <source>Approved</source>
+        <translation>Freigegeben</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>Freigeben</translation>
+    </message>
 </context>
 <context>
     <name>ExternPortsDialog</name>
@@ -1548,12 +1556,52 @@
         <source>Installation: %1</source>
         <translation>Installation: %1</translation>
     </message>
+    <message>
+        <source>Approving the version %1</source>
+        <translation>Freigabe der Version %1</translation>
+    </message>
+    <message>
+        <source>Rejecting the version %1</source>
+        <translation>Ablehnung der Version %1</translation>
+    </message>
+    <message>
+        <source>Do you want to approve this version?</source>
+        <translation>Möchten Sie diese Version freigeben?</translation>
+    </message>
+    <message>
+        <source>Do you want to reject this version?</source>
+        <translation>Möchten Sie diese Version ablehnen?</translation>
+    </message>
+    <message>
+        <source>The version %1 is approved</source>
+        <translation>Die Version %1 ist freigegeben</translation>
+    </message>
+    <message>
+        <source>The version %1 is rejected</source>
+        <translation>Die Version %1 ist abgelehnt</translation>
+    </message>
 </context>
 <context>
     <name>ServiceVersionsCommandsDelegate</name>
     <message>
         <source>Deleting a service version</source>
         <translation>Löschen einer Dienstversion</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Installieren</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>Freigeben</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Reject</source>
+        <translation>Ablehnen</translation>
     </message>
 </context>
 <context>
@@ -1834,6 +1882,14 @@
         <source>Loading...</source>
         <translation>Wird geladen...</translation>
     </message>
+    <message>
+        <source>No service</source>
+        <translation>Kein Dienst</translation>
+    </message>
+    <message>
+        <source>Unknown version</source>
+        <translation>Unbekannte Version</translation>
+    </message>
 </context>
 <context>
     <name>ServiceAutoUpdateDialog</name>
@@ -1866,8 +1922,8 @@
         <translation>Nächste Aktualisierung: %1 (Serverzeit)</translation>
     </message>
     <message>
-        <source>At this time (server time) the server installs the latest version of the service added for %1 on the selected agents running an older version.</source>
-        <translation>Zu dieser Uhrzeit (Serverzeit) installiert der Server die neueste für %1 hinzugefügte Version des Dienstes auf den ausgewählten Agenten, auf denen eine ältere Version läuft.</translation>
+        <source>At this time (server time) the server installs the latest approved version of the service added for %1 on the selected agents running an older version.</source>
+        <translation>Zu dieser Uhrzeit (Serverzeit) installiert der Server die neueste freigegebene, für %1 hinzugefügte Version des Dienstes auf den ausgewählten Agenten, auf denen eine ältere Version läuft.</translation>
     </message>
     <message>
         <source>Other</source>

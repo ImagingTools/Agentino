@@ -4,15 +4,18 @@ import com.imtcore.imtqml 1.0
 import imtcontrols 1.0
 import imtguigql 1.0
 import agentinoAgentsSdl 1.0
+import agentinoUpdatesSdl 1.0
 
 // "Install" command of the versions page of a service (ServiceVersionsView.qml): the approved agents
 // to install the selected version on, chosen with check boxes. "Select all" checks or unchecks every
 // agent and is partially checked while only some are. The "Install" button closes the dialog and
 // reports the choice through installConfirmed(); the page sends it to the server (InstallServiceVersion).
+// The current version of the service of the type on each agent is shown opposite its name
+// (AgentServiceVersionsList): "No service" if the agent has no service of the type.
 Dialog {
 	id: installDialog
 
-	width: Style.sizeHintM
+	width: Style.sizeHintL
 	backgroundColor: Style.baseColor
 
 	title: installDialog.versionName !== ""
@@ -23,8 +26,14 @@ Dialog {
 	property var versionIds: []
 	// Shown in the title, e.g. "1.0.0.513"
 	property string versionName: ""
+	// The service type of the version: the current versions of its services on the agents are shown.
+	property string serviceTypeId: ""
 
-	// Items: {id, name, checked}
+	// The current versions of the services of the type on the agents: agent ID -> versions, e.g.
+	// {"agent1": ["1.0.0.512"]}; null until they are received.
+	property var agentVersions: null
+
+	// Items: {id, name, checked, version} (version: the text of the current version of the service, see getVersionText)
 	property ListModel agentsModel: ListModel {}
 	property int checkedCount: 0
 	property bool loading: false
@@ -39,6 +48,11 @@ Dialog {
 		addButton(Enums.cancel, qsTr("Cancel"), true)
 
 		installDialog.loadAgents()
+	}
+
+	// The parameters of the dialog are set after its creation (ModalDialogManager.openDialog).
+	onServiceTypeIdChanged: {
+		installDialog.loadAgentVersions(installDialog.serviceTypeId)
 	}
 
 	onLocalizationChanged: {
@@ -59,6 +73,63 @@ Dialog {
 		agentsRequestSender.send()
 	}
 
+	function loadAgentVersions(serviceTypeId){
+		installDialog.agentVersions = null
+		if (serviceTypeId === ""){
+			return
+		}
+
+		agentVersionsInput.m_serviceTypeId = serviceTypeId
+		agentVersionsRequestSender.send(agentVersionsInput)
+	}
+
+	function setAgentVersions(items){
+		let versions = {}
+		let count = items && items.count !== undefined ? items.count : 0
+		for (let i = 0; i < count; ++i){
+			let item = items.get(i).item
+			if (!item || !item.m_agentId){
+				continue
+			}
+
+			let agentId = String(item.m_agentId)
+			if (!versions[agentId]){
+				versions[agentId] = []
+			}
+
+			versions[agentId].push(item.m_version ? String(item.m_version) : "")
+		}
+
+		installDialog.agentVersions = versions
+
+		for (let j = 0; j < installDialog.agentsModel.count; ++j){
+			installDialog.agentsModel.setProperty(j, "version", installDialog.getVersionText(installDialog.agentsModel.get(j).id))
+		}
+	}
+
+	// The current version of the service of the type on the agent: several different ones (several services of
+	// the type on the agent) are listed; empty while the versions are not received.
+	function getVersionText(agentId){
+		if (!installDialog.agentVersions){
+			return ""
+		}
+
+		let versions = installDialog.agentVersions[agentId]
+		if (!versions || versions.length === 0){
+			return qsTr("No service")
+		}
+
+		let result = []
+		for (let i = 0; i < versions.length; ++i){
+			let version = versions[i] !== "" ? versions[i] : qsTr("Unknown version")
+			if (result.indexOf(version) < 0){
+				result.push(version)
+			}
+		}
+
+		return result.join(", ")
+	}
+
 	function setAgents(items){
 		installDialog.agentsModel.clear()
 
@@ -67,12 +138,13 @@ Dialog {
 		for (let i = 0; i < count; ++i){
 			let item = items.get(i).item
 			if (item && item.m_id){
-				agents.push({"id": String(item.m_id), "name": item.m_name ? String(item.m_name) : String(item.m_id), "checked": false})
+				agents.push({"id": String(item.m_id), "name": item.m_name ? String(item.m_name) : String(item.m_id), "checked": false, "version": ""})
 			}
 		}
 
 		agents.sort(function(a, b){ return a.name.localeCompare(b.name) })
 		for (let j = 0; j < agents.length; ++j){
+			agents[j].version = installDialog.getVersionText(agents[j].id)
 			installDialog.agentsModel.append(agents[j])
 		}
 
@@ -149,6 +221,24 @@ Dialog {
 		onFinished: {
 			if (status < 0){
 				installDialog.loading = false
+			}
+		}
+	}
+
+	property AgentServiceVersionListInput agentVersionsInput: AgentServiceVersionListInput {}
+
+	GqlSdlRequestSender {
+		id: agentVersionsRequestSender
+
+		// Wire name (same as AgentinoUpdatesSdlCommandIds) - a string literal so JQML
+		// never starts a send with an unresolved singleton property.
+		gqlCommandId: "AgentServiceVersionsList"
+
+		sdlObjectComp: Component {
+			AgentServiceVersionList {
+				onFinished: {
+					installDialog.setAgentVersions(hasItems() ? m_items : null)
+				}
 			}
 		}
 	}
@@ -290,6 +380,21 @@ Dialog {
 									installDialog.setAgentChecked(model.index, checked)
 								}
 							}
+						}
+
+						// The current version of the service on the agent.
+						BaseText {
+							id: agentVersionText
+
+							objectName: "InstallAgentVersionText"
+
+							anchors.right: parent.right
+							anchors.rightMargin: Style.marginS
+							anchors.verticalCenter: parent.verticalCenter
+
+							text: model.version
+							color: Style.subtitleColor
+							font.pixelSize: Style.fontSizeS
 						}
 
 						// The whole row toggles the agent, not only the check box with its text.

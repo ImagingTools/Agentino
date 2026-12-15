@@ -22,10 +22,11 @@ class IServiceAutoUpdateRunner: virtual public istd::IPolymorphic
 {
 public:
 	/**
-		Install the latest version of the service type added for the operating system family on every service of the
-		type of the agents that runs an older version. The installations run on their own: the result is in the log
-		and in the installation tracker.
-		\return	false if the update could not be made at all (e.g. no version of the service type is added for the family).
+		Install the latest approved version of the service type added for the operating system family on every service
+		of the type of the agents that runs an older version. The installations run on their own: the result is in the
+		log and in the installation tracker.
+		\return	false if the update could not be made at all (e.g. no approved version of the service type is added for the
+				family).
 	*/
 	virtual bool RunServiceAutoUpdate(
 				const QByteArray& serviceTypeId,
