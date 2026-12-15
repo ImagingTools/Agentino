@@ -22,7 +22,7 @@ const assert = {
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, '..', '..', 'Include', 'agentinoqml', 'Qml', 'TerminalEmulator.js'), 'utf8').replace(/^\.pragma library/m, '');
-const E = vm.runInNewContext(`${source}\n({ create, feed, resize, takeReplies, rowText, rowHtml, lastUsedColumn, clearScreen, encodeKey, encodeMouse, encodePaste, encodeFocus, selectionText, selectionColumns, buildRowHtml, paletteColor, FL_BOLD, FL_INVERSE, FL_UNDERLINE, FL_DIM, FL_ITALIC, FL_STRIKE, RGB_BASE })`);
+const E = vm.runInNewContext(`${source}\n({ create, feed, resize, takeReplies, takeClipboard, decodeBase64Utf8, rowText, rowHtml, lastUsedColumn, clearScreen, encodeKey, encodeMouse, encodePaste, encodeFocus, selectionText, selectionColumns, wrappedRows, wrappedSelectionText, wrappedWordSelection, buildRowHtml, paletteColor, FL_BOLD, FL_INVERSE, FL_UNDERLINE, FL_DIM, FL_ITALIC, FL_STRIKE, RGB_BASE })`);
 
 // every recording of fixtures/ (made by tools/record.mjs) with the screens that the reference gave for it (tools/reference.mjs)
 const fixtureDir = path.join(here, 'fixtures');
@@ -257,6 +257,24 @@ test('the title (OSC 0 and 2) ends with BEL or ST and is cut by chunks', () => {
 	assert.equal(E.rowText(t, 0), 'x');
 });
 
+test('OSC 52: the program puts a text on the clipboard (BEL or ST, cut by chunks, UTF-8), a query and bad base64 are ignored', () => {
+	const b64 = (text) => Buffer.from(text, 'utf8').toString('base64');
+	const t = E.create(10, 2);
+	E.feed(t, `\x1b]52;c;${b64('hello')}\x07`);
+	assert.deepEqual(E.takeClipboard(t), ['hello']);
+	assert.deepEqual(E.takeClipboard(t), [], 'taken once');
+	const data = b64('строка 1\nстрока 2 ✓ 😀');
+	E.feed(t, `\x1b]52;;${data.substring(0, 7)}`);
+	E.feed(t, `${data.substring(7)}\x1b\\x`);
+	assert.deepEqual(E.takeClipboard(t), ['строка 1\nстрока 2 ✓ 😀']);
+	assert.equal(E.rowText(t, 0), 'x', 'nothing of the sequence is printed');
+	E.feed(t, '\x1b]52;c;?\x07\x1b]52;c;\x07\x1b]52;c;not*base64\x07');
+	assert.deepEqual(E.takeClipboard(t), []);
+	assert.deepEqual(E.takeReplies(t), '', 'the query is not answered');
+	assert.equal(E.decodeBase64Utf8(Buffer.from([0x61, 0xff, 0x62]).toString('base64')), 'a\ufffdb', 'a broken UTF-8 byte');
+	assert.equal(E.decodeBase64Utf8(Buffer.from([0x61, 0xd0]).toString('base64')), 'a\ufffd', 'a sequence cut at the end');
+});
+
 test('strings that are skipped and the unknown sequences print nothing', () => {
 	const t = screenOf('a\x1bP1$rtext\x1b\\b\x1b_apc\x07c\x1b[?9999hd\x1b=\x1b>e\x1b[ qf');
 	assert.equal(E.rowText(t, 0), 'abcdef');
@@ -479,6 +497,33 @@ test('selection: the blanks at the end of a row are dropped, a wide character is
 	const t = screenOf('ab\r\n中x', 8, 3);
 	assert.equal(E.selectionText(t, { r1: 0, c1: 0, r2: 1, c2: 7 }), 'ab\n中x');
 	assert.equal(E.selectionText(t, { r1: 1, c1: 0, r2: 1, c2: 1 }), '中');
+});
+
+test('scrollback selection: the wrapped rows of the lines', () => {
+	const rows = E.wrappedRows(['abcdefgh', '', 'xy'], 3);
+	assert.deepEqual(rows.map((r) => [r.line, r.start, r.end, r.last]), [
+		[0, 0, 3, false], [0, 3, 6, false], [0, 6, 8, true], [1, 0, 0, true], [2, 0, 2, true],
+	]);
+});
+
+test('scrollback selection: a wrapped line is copied whole, the lines are cut by new lines', () => {
+	const lines = ['abcdefgh', '', 'xy  ', 'last'];
+	// rows: 0 abc, 1 def, 2 gh, 3 (empty), 4 xy_, 5 _ , 6 las, 7 t
+	assert.equal(E.wrappedSelectionText(lines, 3, { r1: 0, c1: 1, r2: 2, c2: 2 }), 'bcdefgh');
+	assert.equal(E.wrappedSelectionText(lines, 3, { r1: 1, c1: 0, r2: 4, c2: 2 }), 'defgh\n\nxy');
+	assert.equal(E.wrappedSelectionText(lines, 3, { r1: 4, c1: 2, r2: 1, c2: 0 }), 'defgh\n\nxy', 'the pointer went up');
+	assert.equal(E.wrappedSelectionText(lines, 3, { r1: 4, c1: 0, r2: 7, c2: 2 }), 'xy\nlast');
+	assert.equal(E.wrappedSelectionText(lines, 3, { r1: 6, c1: 1, r2: 9, c2: 2 }), 'ast', 'rows past the end');
+});
+
+test('scrollback selection: a double click selects the word, also across the rows of its line', () => {
+	const lines = ['ls -la C:/Work', 'x'];
+	// width 5: 0 "ls -l", 1 "a C:/", 2 "Work"
+	assert.deepEqual(E.wrappedWordSelection(lines, 5, 0, 4), { r1: 0, c1: 3, r2: 1, c2: 0 });
+	assert.deepEqual(E.wrappedWordSelection(lines, 5, 2, 1), { r1: 1, c1: 2, r2: 2, c2: 3 });
+	assert.equal(E.wrappedWordSelection(lines, 5, 0, 2), null, 'a blank');
+	assert.equal(E.wrappedWordSelection(lines, 5, 2, 4), null, 'past the end of the line');
+	assert.deepEqual(E.wrappedWordSelection(lines, 5, 3, 0), { r1: 3, c1: 0, r2: 3, c2: 0 });
 });
 
 test('rowHtml: the selected columns have the selection colors, the cursor goes over them', () => {
