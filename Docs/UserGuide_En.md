@@ -206,7 +206,13 @@ The main window consists of:
     "Used by" | "Changes" | the problems of the file.
     The server reads only this file from the archive, without
     unpacking the archive; of several archives the first one (by name)
-    holding the file counts. The file has the sections `[Version]`,
+    holding the file counts. The archive of a version of the version
+    repository is not downloaded by the server: it takes the download link
+    of the archive and adds `archiveType=zip&archiveEntry=version.info` to
+    it, so the storage of the repository gives only the file `version.info`
+    at the root of the archive (in an archive of a version on the disk of
+    the server the file is looked for at any depth, the one nearest to the
+    root counts). The file has the sections `[Version]`,
     `[Dependencies]`, `[Dependents]` and `[Changes]` with `key = value`
     lines and `#` comments; an example with a description is
     `Docs/ServiceUpdateScripts/version.info`. **Set service folder** chooses the folder the

@@ -6,14 +6,18 @@
 
 // STL includes
 #include <algorithm>
+#include <memory>
 
 // Qt includes
 #include <QtCore/QDir>
 #include <QtCore/QFileInfo>
 #include <QtCore/QSet>
 #include <QtCore/QUrl>
+#include <QtNetwork/QNetworkReply>
+#include <QtNetwork/QNetworkRequest>
 
 // ImtCore includes
+#include <imtcom/CRequestSender.h>
 #include <imtgql/CGqlContext.h>
 #include <imtgql/CGqlRequest.h>
 #include <imtrest/CHttpRequest.h>
@@ -38,6 +42,14 @@ static const QString s_otherFamily = QStringLiteral("Other");
 
 // Suffix of the archives of a version: the files of the folder of the version sent to the agents.
 static const QString s_archiveSuffix = QStringLiteral(".zip");
+
+// The file of the information of a version downloaded from the version repository (a short text) and the time it is waited for.
+static const qint64 s_maxArchiveEntrySize = 1024 * 1024;
+static const int s_archiveEntryTimeout = 15000;
+
+// The reason of a refusal of the storage of the version repository, and the one of a file missing from the archive.
+static const QByteArray s_storageErrorHeader = QByteArrayLiteral("X-Storage-Error");
+static const QByteArray s_archiveEntryNotFoundError = QByteArrayLiteral("archive-entry-not-found");
 
 
 // public methods
@@ -965,48 +977,28 @@ sdl::V1_0::agentino::CServiceVersionManifest CServiceUpdateControllerComp::OnGet
 
 	QStringList warnings;
 
-	// The archives of the folder of the version, in the order of their names: the first one with the file counts.
+	// The archives of the folder of the version, in the order of their names: the first one with the file counts. A folder
+	// on the disk of this server is read here; the file of an archive of the version repository is extracted by the
+	// repository and only it is downloaded (the download link of the archive with archiveType and archiveEntry).
 	const QString folderPath = GetCleanPath(versionInfoPtr->GetPath());
-	if (folderPath.isEmpty() || !QFileInfo(folderPath).isDir()){
-		warnings << QStringLiteral("The folder '%1' of the version does not exist").arg(CServiceVersionPaths::GetDisplayPath(folderPath));
-	}
 
-	const QFileInfoList entries = folderPath.isEmpty()
-				? QFileInfoList()
-				: QDir(folderPath).entryInfoList(QDir::Files | QDir::Readable | QDir::NoDotAndDotDot, QDir::Name);
-
-	CVersionInfoFile manifest;
+	QByteArray data;
 	QString archiveName;
 	QString fileName;
 
-	for (const QFileInfo& entry : entries){
-		if (!IsArchiveFileName(entry.fileName())){
-			continue;
-		}
+	if (folderPath.isEmpty()){
+		warnings << QStringLiteral("The folder of the version is not set");
+	}
+	else if (IsServerFolder(folderPath)){
+		ReadServerVersionInfo(folderPath, data, archiveName, fileName, warnings);
+	}
+	else{
+		ReadRepositoryVersionInfo(folderPath, data, archiveName, fileName, warnings);
+	}
 
-		QByteArray data;
-		QString entryName;
-		QString readError;
-		const CVersionInfoFile::ReadResult result = CVersionInfoFile::ReadFromArchive(entry.absoluteFilePath(), data, entryName, readError);
-		if (result == CVersionInfoFile::RR_ERROR){
-			warnings << QStringLiteral("%1: %2").arg(entry.fileName(), readError);
-
-			SendWarningMessage(
-						0,
-						QStringLiteral("Unable to read %1 of the archive '%2'. Error: %3")
-									.arg(CVersionInfoFile::GetFileName(), QDir::toNativeSeparators(entry.absoluteFilePath()), readError),
-						"CServiceUpdateControllerComp");
-
-			continue;
-		}
-
-		if (result == CVersionInfoFile::RR_FOUND){
-			manifest.Parse(data);
-			archiveName = entry.fileName();
-			fileName = entryName;
-
-			break;
-		}
+	CVersionInfoFile manifest;
+	if (!archiveName.isEmpty()){
+		manifest.Parse(data);
 	}
 
 	payload.archiveName = archiveName;
@@ -2204,6 +2196,234 @@ imtrest::IProtocolEngine::StatusCode CServiceUpdateControllerComp::RedirectToRep
 	file.headers.insert(QByteArrayLiteral("Cache-Control"), QByteArrayLiteral("no-store"));
 
 	return imtrest::IProtocolEngine::SC_TEMPORARY_REDIRECT;
+}
+
+
+void CServiceUpdateControllerComp::ReadServerVersionInfo(
+			const QString& folderPath,
+			QByteArray& data,
+			QString& archiveName,
+			QString& fileName,
+			QStringList& warnings) const
+{
+	data.clear();
+	archiveName.clear();
+	fileName.clear();
+
+	const QStringList archiveFileNames = GetServerArchiveFileNames(folderPath);
+	for (const QString& archiveFileName : archiveFileNames){
+		const QString archivePath = QDir(folderPath).absoluteFilePath(archiveFileName);
+
+		QString entryName;
+		QString readError;
+		const CVersionInfoFile::ReadResult result = CVersionInfoFile::ReadFromArchive(archivePath, data, entryName, readError);
+		if (result == CVersionInfoFile::RR_ERROR){
+			warnings << QStringLiteral("%1: %2").arg(archiveFileName, readError);
+
+			SendWarningMessage(
+						0,
+						QStringLiteral("Unable to read %1 of the archive '%2'. Error: %3")
+									.arg(CVersionInfoFile::GetFileName(), QDir::toNativeSeparators(archivePath), readError),
+						"CServiceUpdateControllerComp");
+
+			continue;
+		}
+
+		if (result == CVersionInfoFile::RR_FOUND){
+			archiveName = archiveFileName;
+			fileName = entryName;
+
+			return;
+		}
+	}
+
+	data.clear();
+}
+
+
+void CServiceUpdateControllerComp::ReadRepositoryVersionInfo(
+			const QString& folderPath,
+			QByteArray& data,
+			QString& archiveName,
+			QString& fileName,
+			QStringList& warnings) const
+{
+	data.clear();
+	archiveName.clear();
+	fileName.clear();
+
+	const QString displayPath = CServiceVersionPaths::GetDisplayPath(folderPath);
+
+	QStringList archiveFileNames;
+	QString listError;
+	if (!GetRepositoryArchiveFileNames(folderPath, archiveFileNames, listError)){
+		warnings << QStringLiteral("The folder '%1' of the version cannot be read: %2").arg(displayPath, listError);
+
+		return;
+	}
+
+	if (!m_serviceVersionDownloadLinksCompPtr.IsValid()){
+		warnings << QStringLiteral("The archives of the version cannot be read: the download links of the version repository are not configured");
+
+		SendErrorMessage(
+					0,
+					QStringLiteral("Unable to read %1 of the version '%2'. Error: Component reference 'ServiceVersionDownloadLinks' was not set")
+								.arg(CVersionInfoFile::GetFileName(), displayPath),
+					"CServiceUpdateControllerComp");
+
+		return;
+	}
+
+	// The file at the root of the archive, as the name is given to the repository.
+	const QString entryPath = CVersionInfoFile::GetFileName();
+
+	for (const QString& archiveFileName : std::as_const(archiveFileNames)){
+		const QString archivePath = folderPath.endsWith(QLatin1Char('/')) ? folderPath + archiveFileName : folderPath + QLatin1Char('/') + archiveFileName;
+
+		// The link of the archive itself: its ticket is valid for a short time, so it is asked for right before the download.
+		imtfile::IFileDownloadLinkProvider::DownloadLink link;
+		QString linkError;
+		if (!m_serviceVersionDownloadLinksCompPtr->GetDownloadLink(archivePath, link, linkError)){
+			warnings << QStringLiteral("%1: %2").arg(archiveFileName, linkError);
+
+			SendWarningMessage(
+						0,
+						QStringLiteral("Unable to get the download link of the archive '%1' of the version repository. Error: %2")
+									.arg(archivePath, linkError),
+						"CServiceUpdateControllerComp");
+
+			continue;
+		}
+
+		QString downloadError;
+		const ArchiveEntryResult result = DownloadArchiveEntry(link, entryPath, data, downloadError);
+		if (result == AER_ERROR){
+			warnings << QStringLiteral("%1: %2").arg(archiveFileName, downloadError);
+
+			SendWarningMessage(
+						0,
+						QStringLiteral("Unable to read %1 of the archive '%2' of the version repository. Error: %3")
+									.arg(CVersionInfoFile::GetFileName(), archivePath, downloadError),
+						"CServiceUpdateControllerComp");
+
+			continue;
+		}
+
+		if (result == AER_FOUND){
+			archiveName = archiveFileName;
+			fileName = entryPath;
+
+			return;
+		}
+	}
+
+	data.clear();
+}
+
+
+CServiceUpdateControllerComp::ArchiveEntryResult CServiceUpdateControllerComp::DownloadArchiveEntry(
+			const imtfile::IFileDownloadLinkProvider::DownloadLink& link,
+			const QString& entryPath,
+			QByteArray& data,
+			QString& errorMessage)
+{
+	data.clear();
+	errorMessage.clear();
+
+	QStringList linkUrls;
+	if (!link.url.isEmpty()){
+		linkUrls << link.url;
+	}
+
+	linkUrls << link.alternativeUrls;
+
+	if (linkUrls.isEmpty()){
+		errorMessage = QStringLiteral("The download link of the archive has no URL");
+
+		return AER_ERROR;
+	}
+
+	for (const QString& linkUrl : std::as_const(linkUrls)){
+		const QUrl url = CreateArchiveEntryUrl(linkUrl, entryPath);
+		if (!url.isValid()){
+			errorMessage = QStringLiteral("The download link of the archive is not a valid URL");
+
+			continue;
+		}
+
+		QNetworkRequest request(url);
+		request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+
+		std::unique_ptr<QNetworkReply> replyPtr(imtcom::CRequestSender::DoSyncGet(request, s_archiveEntryTimeout));
+		if (!replyPtr){
+			errorMessage = QStringLiteral("The request to the storage of the version repository could not be sent");
+
+			continue;
+		}
+
+		const int statusCode = replyPtr->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		const QByteArray storageError = replyPtr->rawHeader(s_storageErrorHeader);
+
+		if (statusCode == 200 && replyPtr->error() == QNetworkReply::NoError){
+			// The file is a short text: a larger one is not the file of the information of a version.
+			const QByteArray content = replyPtr->read(s_maxArchiveEntrySize + 1);
+			if (content.size() > s_maxArchiveEntrySize){
+				errorMessage = QStringLiteral("The file '%1' in the archive is too large").arg(entryPath);
+
+				return AER_ERROR;
+			}
+
+			data = content;
+
+			return AER_FOUND;
+		}
+
+		// The archive is there, the file is not: the other URLs give the same archive.
+		if (statusCode == 404 && storageError == s_archiveEntryNotFoundError){
+			return AER_NOT_FOUND;
+		}
+
+		if (statusCode == 0){
+			// Not answered (no connection, timeout): another URL of the same archive may answer.
+			errorMessage = QStringLiteral("The storage of the version repository does not answer: %1").arg(replyPtr->errorString());
+
+			continue;
+		}
+
+		errorMessage = storageError.isEmpty()
+					? QStringLiteral("The storage of the version repository answered with the status %1").arg(statusCode)
+					: QStringLiteral("The storage of the version repository answered with the status %1 (%2)").arg(statusCode).arg(QString::fromLatin1(storageError));
+
+		// A failure of the storage: another URL may answer. A refusal (4xx) is the same for the other URLs.
+		if (statusCode < 500){
+			return AER_ERROR;
+		}
+	}
+
+	return AER_ERROR;
+}
+
+
+QUrl CServiceUpdateControllerComp::CreateArchiveEntryUrl(const QString& linkUrl, const QString& entryPath)
+{
+	QUrl url(linkUrl, QUrl::StrictMode);
+	if (!url.isValid()){
+		return QUrl();
+	}
+
+	// The query of the link (its ticket) is kept as it is; the path of the file only in percent-encoding (a '+' that is
+	// not encoded is refused by the storage).
+	QString query = url.query(QUrl::FullyEncoded);
+	if (!query.isEmpty()){
+		query += QLatin1Char('&');
+	}
+
+	query += QStringLiteral("archiveType=zip&archiveEntry=");
+	query += QString::fromLatin1(QUrl::toPercentEncoding(entryPath, QByteArrayLiteral("/")));
+
+	url.setQuery(query, QUrl::StrictMode);
+
+	return url;
 }
 
 
