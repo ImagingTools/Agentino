@@ -7,6 +7,7 @@
 #include <QtCore/QObject>
 #include <QtCore/QSet>
 #include <QtCore/QStringList>
+#include <QtCore/QUrl>
 
 // ImtCore includes
 #include <imtauth/ISecurityAuditLog.h>
@@ -73,7 +74,9 @@ namespace agentinogql
 	(ServiceVersionInstallationsList, "Installation history").
 
 	The information of a version (GetServiceVersionManifest) is read from the file version.info of the
-	archive of the version, without unpacking the archive (CVersionInfoFile).
+	archive of the version, without unpacking the archive (CVersionInfoFile). For a version of the version repository
+	the archive is not downloaded: the download link of the archive with archiveType=zip and archiveEntry=version.info
+	in its query gives the file only (the storage of the repository extracts it).
 
 	Automatic updates of the services ("Auto-update" of the "Update" page, GetServiceAutoUpdate / SetServiceAutoUpdate):
 	per service type and operating system family the agents whose services of the type the server updates on its own,
@@ -412,6 +415,65 @@ private:
 		\param errorMessage	why the folder cannot be listed (the repository is not set, does not answer, has no such folder ...).
 	*/
 	bool GetRepositoryArchiveFileNames(const QString& folderPath, QStringList& fileNames, QString& errorMessage) const;
+
+	/**
+		Read the file version.info of a folder of the version on the disk of this server: the first archive (in the
+		order of the names) having the file, the one nearest to the root of the archive (CVersionInfoFile::ReadFromArchive).
+		\param data			content of the file.
+		\param archiveName	name of the archive the file is read from; empty if no archive has it.
+		\param fileName		path of the file in the archive.
+		\param warnings		the archives that cannot be read.
+	*/
+	void ReadServerVersionInfo(
+				const QString& folderPath,
+				QByteArray& data,
+				QString& archiveName,
+				QString& fileName,
+				QStringList& warnings) const;
+
+	/**
+		Read the file version.info of a folder of the version in the version repository without downloading the archives:
+		for each archive (*.zip) of the folder, in the order of the names, the download link of the archive is asked for
+		(ServiceVersionDownloadLinks) and its query is extended with archiveType=zip and archiveEntry=version.info, so the
+		storage of the repository gives the file at the root of the archive, not the archive. The first archive having
+		the file counts.
+		\param data			content of the file.
+		\param archiveName	name of the archive the file is read from; empty if no archive has it.
+		\param fileName		path of the file in the archive.
+		\param warnings		why the folder or an archive cannot be read.
+	*/
+	void ReadRepositoryVersionInfo(
+				const QString& folderPath,
+				QByteArray& data,
+				QString& archiveName,
+				QString& fileName,
+				QStringList& warnings) const;
+
+	enum ArchiveEntryResult
+	{
+		AER_FOUND,
+		/// The archive has no such file
+		AER_NOT_FOUND,
+		AER_ERROR
+	};
+
+	/**
+		Download a file of a ZIP archive of the version repository by the download link of the archive: archiveType=zip
+		and archiveEntry=<entryPath> are added to the query of the link (its ticket is kept). The other URLs of the link
+		are tried while the storage cannot be reached or fails (5xx).
+		\param errorMessage	why the file cannot be downloaded; never the URL (it holds the ticket).
+	*/
+	static ArchiveEntryResult DownloadArchiveEntry(
+				const imtfile::IFileDownloadLinkProvider::DownloadLink& link,
+				const QString& entryPath,
+				QByteArray& data,
+				QString& errorMessage);
+
+	/**
+		The URL of a download link of an archive with the parameters giving a file of the archive (archiveType=zip,
+		archiveEntry=<entryPath> percent-encoded); the query of the link is kept.
+	*/
+	static QUrl CreateArchiveEntryUrl(const QString& linkUrl, const QString& entryPath);
 
 	/**
 		Answer the download of an archive of a version of the version repository: a redirect (307) to the download link of
