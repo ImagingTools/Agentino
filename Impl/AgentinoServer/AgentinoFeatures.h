@@ -167,6 +167,24 @@ static void FillProduct(imtlic::IProductInfo& productInfo){
 
 	agentManagementFeatureInfo->InsertSubFeature(approveAgentsFeatureInfo.PopPtr());
 
+	istd::TDelPtr<imtlic::CFeatureInfo> remoteDesktopViewFeatureInfo;
+	remoteDesktopViewFeatureInfo.SetPtr(new imtlic::CFeatureInfo);
+	remoteDesktopViewFeatureInfo->SetFeatureId("RemoteDesktopView");
+	remoteDesktopViewFeatureInfo->SetFeatureName(QT_TRANSLATE_NOOP("Feature", "Remote Desktop: View"));
+	remoteDesktopViewFeatureInfo->SetOptional(false);
+	remoteDesktopViewFeatureInfo->SetIsPermission(true);
+
+	agentManagementFeatureInfo->InsertSubFeature(remoteDesktopViewFeatureInfo.PopPtr());
+
+	istd::TDelPtr<imtlic::CFeatureInfo> remoteDesktopControlFeatureInfo;
+	remoteDesktopControlFeatureInfo.SetPtr(new imtlic::CFeatureInfo);
+	remoteDesktopControlFeatureInfo->SetFeatureId("RemoteDesktopControl");
+	remoteDesktopControlFeatureInfo->SetFeatureName(QT_TRANSLATE_NOOP("Feature", "Remote Desktop: Control"));
+	remoteDesktopControlFeatureInfo->SetOptional(false);
+	remoteDesktopControlFeatureInfo->SetIsPermission(true);
+
+	agentManagementFeatureInfo->InsertSubFeature(remoteDesktopControlFeatureInfo.PopPtr());
+
 	agentinoManagementFeatureInfo->InsertSubFeature(agentManagementFeatureInfo.PopPtr());
 
 	istd::TDelPtr<imtlic::CFeatureInfo> topologyManagementFeatureInfo;

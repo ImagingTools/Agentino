@@ -12,6 +12,7 @@
 #include <agentinodata/CAgentServiceCompositeInfoComp.h>
 #include <agentinodata/CAgentInfo.h>
 #include <agentinodata/CTerminalSessionManagerComp.h>
+#include <agentinodata/CRemoteDesktopSessionManagerComp.h>
 #include <agentinodata/CAgentServiceManagerComp.h>
 #include <agentinodata/CServiceStatusInfo.h>
 #include <agentinodata/CAgentStatusInfo.h>
@@ -47,6 +48,7 @@ typedef icomp::TMakeComponentWrap<
 					istd::IChangeable> AgentInfo;
 typedef icomp::TModelCompWrap<agentinodata::CServiceSupervisorComp> ServiceController;
 typedef icomp::TModelCompWrap<agentinodata::CTerminalSessionManagerComp> TerminalSessionManager;
+typedef icomp::TModelCompWrap<agentinodata::CRemoteDesktopSessionManagerComp> RemoteDesktopSessionManager;
 typedef icomp::TModelCompWrap<agentinodata::CAgentServiceManagerComp> AgentServiceManager;
 typedef icomp::TMakeComponentWrap<
 					agentinodata::CServiceStatusInfo,

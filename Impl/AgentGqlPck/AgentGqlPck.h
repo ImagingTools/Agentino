@@ -19,6 +19,8 @@
 #include <agentgql/CAgentSettingsControllerComp.h>
 #include <agentgql/CServiceLogSubscriberControllerComp.h>
 #include <agentgql/CTerminalOutputPublisherComp.h>
+#include <agentgql/CRemoteDesktopControllerComp.h>
+#include <agentgql/CRemoteDesktopEventsPublisherComp.h>
 #include <agentgql/CAgentGqlRemoteRepresentationControllerComp.h>
 #include <agentgql/CAgentConnectionSubscriberControllerComp.h>
 #include <agentgql/CAgentServicesRemoteSubscriberProxyComp.h>
@@ -44,6 +46,8 @@ typedef agentgql::CAgentMessageCollectionControllerComp AgentMessageCollectionCo
 typedef agentgql::CAgentSettingsControllerComp AgentSettingsController;
 typedef agentgql::CServiceLogSubscriberControllerComp ServiceLogSubscriberController;
 typedef agentgql::CTerminalOutputPublisherComp TerminalOutputPublisher;
+typedef agentgql::CRemoteDesktopControllerComp RemoteDesktopController;
+typedef agentgql::CRemoteDesktopEventsPublisherComp RemoteDesktopEventsPublisher;
 typedef agentgql::CAgentGqlRemoteRepresentationControllerComp AgentGqlRemoteRepresentationController;
 typedef agentgql::CAgentConnectionSubscriberControllerComp AgentConnectionSubscriberController;
 typedef agentgql::CAgentServicesRemoteSubscriberProxyComp AgentServicesRemoteSubscriberProxy;

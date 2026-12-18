@@ -1,0 +1,136 @@
+# AgentinoDesktopHost: remote desktop helper started by the agent service in the user's session.
+# Plain C++ (no Qt, no ACF): Desktop Duplication, Media Foundation H.264, libdatachannel.
+#
+# Builds inside the Agentino tree (Build/CMake/CMakeLists.txt) or standalone:
+#   cmake -S Impl/AgentinoDesktopHost/CMake -B <dir> -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake_minimum_required(VERSION 3.21)
+
+project(AgentinoDesktopHost LANGUAGES C CXX)
+
+if(NOT WIN32)
+	message(FATAL_ERROR "AgentinoDesktopHost supports Windows only")
+endif()
+
+get_filename_component(DESKTOPHOST_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+if(NOT DEFINED AGENTINODIR)
+	get_filename_component(AGENTINODIR "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+endif()
+
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+
+# OpenSSL of the product (ImtCore/3rdParty), unless packages come from Conan.
+if(NOT USE_FIND_PACKAGE)
+	if(NOT OPENSSLDIR)
+		file(TO_CMAKE_PATH "$ENV{OPENSSLDIR}" OPENSSLDIR)
+	endif()
+	if(NOT OPENSSLDIR)
+		if(NOT IMTCOREDIR)
+			file(TO_CMAKE_PATH "$ENV{IMTCOREDIR}" IMTCOREDIR)
+		endif()
+		if(NOT IMTCOREDIR)
+			get_filename_component(IMTCOREDIR "${AGENTINODIR}/../ImtCore" ABSOLUTE)
+		endif()
+		set(OPENSSLDIR "${IMTCOREDIR}/3rdParty/openssl/3.5")
+	endif()
+	file(TO_CMAKE_PATH "${OPENSSLDIR}" DESKTOPHOST_OPENSSL_DIR)
+	set(DESKTOPHOST_OPENSSL_LIB_DIR "${DESKTOPHOST_OPENSSL_DIR}/lib/x64")
+	if(NOT EXISTS "${DESKTOPHOST_OPENSSL_LIB_DIR}/libssl.lib")
+		message(FATAL_ERROR "OpenSSL not found in ${DESKTOPHOST_OPENSSL_DIR}; set OPENSSLDIR")
+	endif()
+
+	set(OPENSSL_ROOT_DIR "${DESKTOPHOST_OPENSSL_DIR}" CACHE PATH "" FORCE)
+	set(OPENSSL_INCLUDE_DIR "${DESKTOPHOST_OPENSSL_DIR}" CACHE PATH "" FORCE)
+	set(OPENSSL_SSL_LIBRARY "${DESKTOPHOST_OPENSSL_LIB_DIR}/libssl.lib" CACHE FILEPATH "" FORCE)
+	set(OPENSSL_CRYPTO_LIBRARY "${DESKTOPHOST_OPENSSL_LIB_DIR}/libcrypto.lib" CACHE FILEPATH "" FORCE)
+	# FindOpenSSL (MSVC) derives the variables above from these ones.
+	foreach(config RELEASE DEBUG)
+		set(LIB_EAY_${config} "${DESKTOPHOST_OPENSSL_LIB_DIR}/libcrypto.lib" CACHE FILEPATH "" FORCE)
+		set(SSL_EAY_${config} "${DESKTOPHOST_OPENSSL_LIB_DIR}/libssl.lib" CACHE FILEPATH "" FORCE)
+	endforeach()
+endif()
+
+# libdatachannel and its dependencies (git submodule 3rdParty/libdatachannel), linked statically.
+set(DESKTOPHOST_LIBDATACHANNEL_DIR "${AGENTINODIR}/3rdParty/libdatachannel")
+if(NOT EXISTS "${DESKTOPHOST_LIBDATACHANNEL_DIR}/CMakeLists.txt")
+	message(FATAL_ERROR "libdatachannel not found: run 'git submodule update --init --recursive 3rdParty/libdatachannel'")
+endif()
+if(NOT TARGET LibDataChannel::LibDataChannelStatic)
+	set(NO_EXAMPLES ON CACHE BOOL "" FORCE)
+	set(NO_TESTS ON CACHE BOOL "" FORCE)
+	set(NO_WEBSOCKET ON CACHE BOOL "" FORCE)
+	add_subdirectory("${DESKTOPHOST_LIBDATACHANNEL_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/libdatachannel" EXCLUDE_FROM_ALL)
+endif()
+if(NOT TARGET nlohmann_json::nlohmann_json)
+	set(JSON_BuildTests OFF CACHE INTERNAL "")
+	add_subdirectory("${DESKTOPHOST_LIBDATACHANNEL_DIR}/deps/json" "${CMAKE_CURRENT_BINARY_DIR}/json" EXCLUDE_FROM_ALL)
+endif()
+
+set(DESKTOPHOST_SOURCES
+	main.cpp
+	Options.h
+	Options.cpp
+	Log.h
+	Clock.h
+	Clock.cpp
+	ComPtr.h
+	DesktopCapture.h
+	DesktopCapture.cpp
+	VideoConverter.h
+	VideoConverter.cpp
+	H264Encoder.h
+	H264Encoder.cpp
+	CaptureEncodePipeline.h
+	CaptureEncodePipeline.cpp
+	FramePacer.h
+	FramePacer.cpp
+	PeerSession.h
+	PeerSession.cpp
+	SessionHub.h
+	SessionHub.cpp
+	InputInjector.h
+	InputInjector.cpp
+	StdioChannel.h
+	StdioChannel.cpp
+	Strings.h
+	Strings.cpp
+	ConfirmWindow.h
+	ConfirmWindow.cpp
+	SessionBanner.h
+	SessionBanner.cpp
+	Ui.h
+)
+list(TRANSFORM DESKTOPHOST_SOURCES PREPEND "${DESKTOPHOST_SOURCE_DIR}/")
+
+add_executable(AgentinoDesktopHost WIN32 ${DESKTOPHOST_SOURCES})
+
+set_target_properties(AgentinoDesktopHost PROPERTIES
+	CXX_STANDARD 20
+	CXX_STANDARD_REQUIRED ON
+)
+
+# Same Bin directory as the Agentino applications (see ApplicationConfig.cmake of ACF).
+if(DEFINED AUX_INCLUDE_DIR AND DEFINED TARGETNAME)
+	set_target_properties(AgentinoDesktopHost PROPERTIES
+		RUNTIME_OUTPUT_DIRECTORY "${AUX_INCLUDE_DIR}/../../../Bin/${CMAKE_BUILD_TYPE}_${TARGETNAME}")
+endif()
+
+target_compile_definitions(AgentinoDesktopHost PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_options(AgentinoDesktopHost PRIVATE /W4 /utf-8 /permissive-)
+
+target_link_libraries(AgentinoDesktopHost PRIVATE
+	LibDataChannel::LibDataChannelStatic
+	nlohmann_json::nlohmann_json
+	d3d11 dxgi
+	mfplat mfuuid wmcodecdspuuid
+	ws2_32 ole32 winmm comctl32 dwmapi
+)
+
+if(NOT USE_FIND_PACKAGE)
+	# OpenSSL DLLs go next to the executable.
+	add_custom_command(TARGET AgentinoDesktopHost POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different
+			"${DESKTOPHOST_OPENSSL_LIB_DIR}/libssl-3-x64.dll"
+			"${DESKTOPHOST_OPENSSL_LIB_DIR}/libcrypto-3-x64.dll"
+			"$<TARGET_FILE_DIR:AgentinoDesktopHost>"
+	)
+endif()

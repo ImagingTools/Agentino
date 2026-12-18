@@ -70,6 +70,9 @@
                     <AttributeInfo Id="SuperuserProvider" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="SuperuserProvider"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="RemoteDesktopSessionManager" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="RemoteDesktopController/RemoteDesktopSessionManager"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="TerminalSessionManager" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="TerminalController/TerminalSessionManager"/>
                     </AttributeInfo>
@@ -174,6 +177,9 @@
                     </AttributeInfo>
                     <AttributeInfo Id="ServiceController" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ServiceController"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RemoteDesktopSessionManager" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="RemoteDesktopController/RemoteDesktopSessionManager"/>
                     </AttributeInfo>
                     <AttributeInfo Id="TerminalSessionManager" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="TerminalController/TerminalSessionManager"/>
@@ -338,6 +344,15 @@
                         <Data IsEnabled="true" Value="ServerSettings/TracingConfiguration"/>
                     </AttributeInfo>
                     <AttributeInfo Id="VersionInfo" Type="Reference" ExportId="VersionInfo">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="RemoteDesktopController" PackageId="AgentinoAgentVoce" ComponentId="RemoteDesktopController">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
                 </AttributeInfoMap>
@@ -517,6 +532,7 @@
                                 <Value>AgentSubscribers/AgentLogCollectionSubscriberController</Value>
                                 <Value>AgentSubscribers/AgentServicesRemoteSubscriberProxy</Value>
                                 <Value>AgentSubscribers/TerminalOutputPublisher</Value>
+                                <Value>AgentSubscribers/RemoteDesktopEventsPublisher</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -974,6 +990,7 @@
         <Component ExportedId="HttpServerFramework" ComponentId="HttpServerFramework"/>
         <Component ExportedId="Preferences" ComponentId="ServerSettings/Preferences"/>
         <Component ExportedId="ProcessHost" ComponentId="ProcessHost"/>
+        <Component ExportedId="RemoteDesktopSessionManager" ComponentId="RemoteDesktopController/RemoteDesktopSessionManager"/>
         <Component ExportedId="ServerSettings" ComponentId="ServerSettings"/>
         <Component ExportedId="ServiceCollection" ComponentId="Repositories/ServiceCollection"/>
         <Component ExportedId="ServiceController" ComponentId="ServiceController"/>

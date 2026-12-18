@@ -159,6 +159,21 @@ For custom setups, you can manually create an SBOM:
 - License: LGPL-2.1 (permissible for use in commercial applications)
 - Purpose: ZIP compression/decompression
 
+**libdatachannel (Required for the remote desktop helper)**
+- Component: libdatachannel
+- Version: 0.25.0 (git submodule 3rdParty/libdatachannel, linked statically into AgentinoDesktopHost)
+- License: MPL-2.0
+- PURL: pkg:github/paullouisageneau/libdatachannel@v0.25.0
+- Website: https://github.com/paullouisageneau/libdatachannel
+- Purpose: WebRTC (ICE, DTLS-SRTP, data channels) of the remote desktop helper AgentinoDesktopHost
+- Bundled dependencies (its submodules, linked statically):
+  - libjuice 1.7.6 (MPL-2.0): ICE
+  - libsrtp 2.8.0 (BSD-3-Clause): SRTP
+  - usrsctp, commit 6a768c4 (BSD-3-Clause): SCTP for the data channels
+  - plog, commit 94899e0 (MIT): logging
+  - nlohmann/json 3.12.0 (MIT): JSON, also used by AgentinoDesktopHost itself
+- Uses OpenSSL (above) for DTLS
+
 **Standard C++ Library (Required)**
 - Component: Implementation-dependent (libstdc++, libc++, MSVC STL)
 - License: Implementation-dependent
@@ -210,6 +225,7 @@ The Agentino system consists of multiple libraries and executables:
 - `AgentinoClient` - Client application for service management
 - `AgentinoAgent` - Agent service that runs on managed nodes
 - `AgentinoClientServer` - Shared client-server communication
+- `AgentinoDesktopHost` - Remote desktop helper the agent starts in the session of the logged-on user (Windows)
 
 ## Updating the SBOM
 

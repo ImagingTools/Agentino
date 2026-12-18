@@ -164,6 +164,10 @@
         <source>Enter the description</source>
         <translation>输入描述</translation>
     </message>
+    <message>
+        <source>Remote Desktop</source>
+        <translation>远程桌面</translation>
+    </message>
 </context>
 <context>
     <name>AgentSettings</name>
@@ -2631,6 +2635,120 @@
         <location line="+13"/>
         <source>Update</source>
         <translation>更新</translation>
+    </message>
+</context>
+<context>
+    <name>RemoteDesktopController</name>
+    <message>
+        <source>The agent could not start the remote desktop.</source>
+        <translation>代理无法启动远程桌面。</translation>
+    </message>
+</context>
+<context>
+    <name>RemoteDesktopView</name>
+    <message>
+        <source>The user of the computer ended the session.</source>
+        <translation>计算机用户结束了会话。</translation>
+    </message>
+    <message>
+        <source>The session is closed.</source>
+        <translation>会话已关闭。</translation>
+    </message>
+    <message>
+        <source>The session closed: no connection for a long time.</source>
+        <translation>会话已关闭：长时间没有连接。</translation>
+    </message>
+    <message>
+        <source>The user of the computer logged off.</source>
+        <translation>计算机用户已注销。</translation>
+    </message>
+    <message>
+        <source>The session ended unexpectedly.</source>
+        <translation>会话意外结束。</translation>
+    </message>
+    <message>
+        <source>Starting the session...</source>
+        <translation>正在启动会话...</translation>
+    </message>
+    <message>
+        <source>The user of the computer did not answer the request.</source>
+        <translation>计算机用户未响应请求。</translation>
+    </message>
+    <message>
+        <source>The screen of the computer cannot be captured.</source>
+        <translation>无法捕获计算机屏幕。</translation>
+    </message>
+    <message>
+        <source>The user of the computer denied the connection.</source>
+        <translation>计算机用户拒绝了连接。</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>未连接</translation>
+    </message>
+    <message>
+        <source>The connection to the agent is lost.</source>
+        <translation>与代理的连接已断开。</translation>
+    </message>
+    <message>
+        <source>Waiting for the user of the computer to allow the connection...</source>
+        <translation>正在等待计算机用户允许连接...</translation>
+    </message>
+    <message>
+        <source>Connected, view only</source>
+        <translation>已连接，仅查看</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>已连接</translation>
+    </message>
+    <message>
+        <source>The connection is interrupted, connecting again...</source>
+        <translation>连接中断，正在重新连接...</translation>
+    </message>
+    <message>
+        <source>The browser does not support WebRTC.</source>
+        <translation>浏览器不支持 WebRTC。</translation>
+    </message>
+    <message>
+        <source>Connecting...</source>
+        <translation>正在连接...</translation>
+    </message>
+    <message>
+        <source>ms</source>
+        <translation>毫秒</translation>
+    </message>
+    <message>
+        <source>fps</source>
+        <translation>帧/秒</translation>
+    </message>
+    <message>
+        <source>kbit/s</source>
+        <translation>kbit/s</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>连接</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>断开</translation>
+    </message>
+    <message>
+        <source>View only</source>
+        <translation>仅查看</translation>
+    </message>
+    <message>
+        <source>Control</source>
+        <translation>控制</translation>
+    </message>
+    <message>
+        <source>Send the mouse and the keyboard to the remote computer</source>
+        <translation>将鼠标和键盘发送到远程计算机</translation>
+    </message>
+    <message>
+        <source>Full screen: there Win, Alt+Tab and Esc go to the remote computer</source>
+        <translation>全屏：Win、Alt+Tab 和 Esc 将发送到远程计算机</translation>
     </message>
 </context>
 <context>

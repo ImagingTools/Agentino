@@ -164,6 +164,10 @@
         <source>Enter the description</source>
         <translation>Enter the description</translation>
     </message>
+    <message>
+        <source>Remote Desktop</source>
+        <translation>Remote Desktop</translation>
+    </message>
 </context>
 <context>
     <name>AgentSettings</name>
@@ -2631,6 +2635,120 @@
         <location line="+13"/>
         <source>Update</source>
         <translation>Update</translation>
+    </message>
+</context>
+<context>
+    <name>RemoteDesktopController</name>
+    <message>
+        <source>The agent could not start the remote desktop.</source>
+        <translation>The agent could not start the remote desktop.</translation>
+    </message>
+</context>
+<context>
+    <name>RemoteDesktopView</name>
+    <message>
+        <source>The user of the computer ended the session.</source>
+        <translation>The user of the computer ended the session.</translation>
+    </message>
+    <message>
+        <source>The session is closed.</source>
+        <translation>The session is closed.</translation>
+    </message>
+    <message>
+        <source>The session closed: no connection for a long time.</source>
+        <translation>The session closed: no connection for a long time.</translation>
+    </message>
+    <message>
+        <source>The user of the computer logged off.</source>
+        <translation>The user of the computer logged off.</translation>
+    </message>
+    <message>
+        <source>The session ended unexpectedly.</source>
+        <translation>The session ended unexpectedly.</translation>
+    </message>
+    <message>
+        <source>Starting the session...</source>
+        <translation>Starting the session...</translation>
+    </message>
+    <message>
+        <source>The user of the computer did not answer the request.</source>
+        <translation>The user of the computer did not answer the request.</translation>
+    </message>
+    <message>
+        <source>The screen of the computer cannot be captured.</source>
+        <translation>The screen of the computer cannot be captured.</translation>
+    </message>
+    <message>
+        <source>The user of the computer denied the connection.</source>
+        <translation>The user of the computer denied the connection.</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>Not connected</translation>
+    </message>
+    <message>
+        <source>The connection to the agent is lost.</source>
+        <translation>The connection to the agent is lost.</translation>
+    </message>
+    <message>
+        <source>Waiting for the user of the computer to allow the connection...</source>
+        <translation>Waiting for the user of the computer to allow the connection...</translation>
+    </message>
+    <message>
+        <source>Connected, view only</source>
+        <translation>Connected, view only</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Connected</translation>
+    </message>
+    <message>
+        <source>The connection is interrupted, connecting again...</source>
+        <translation>The connection is interrupted, connecting again...</translation>
+    </message>
+    <message>
+        <source>The browser does not support WebRTC.</source>
+        <translation>The browser does not support WebRTC.</translation>
+    </message>
+    <message>
+        <source>Connecting...</source>
+        <translation>Connecting...</translation>
+    </message>
+    <message>
+        <source>ms</source>
+        <translation>ms</translation>
+    </message>
+    <message>
+        <source>fps</source>
+        <translation>fps</translation>
+    </message>
+    <message>
+        <source>kbit/s</source>
+        <translation>kbit/s</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Connect</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Disconnect</translation>
+    </message>
+    <message>
+        <source>View only</source>
+        <translation>View only</translation>
+    </message>
+    <message>
+        <source>Control</source>
+        <translation>Control</translation>
+    </message>
+    <message>
+        <source>Send the mouse and the keyboard to the remote computer</source>
+        <translation>Send the mouse and the keyboard to the remote computer</translation>
+    </message>
+    <message>
+        <source>Full screen: there Win, Alt+Tab and Esc go to the remote computer</source>
+        <translation>Full screen: there Win, Alt+Tab and Esc go to the remote computer</translation>
     </message>
 </context>
 <context>

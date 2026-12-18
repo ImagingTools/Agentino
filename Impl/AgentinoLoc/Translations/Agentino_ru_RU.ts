@@ -36,6 +36,10 @@
         <source>Enter the description</source>
         <translation>Введите описание</translation>
     </message>
+    <message>
+        <source>Remote Desktop</source>
+        <translation>Удалённый рабочий стол</translation>
+    </message>
 </context>
 <context>
     <name>AgentSettings</name>
@@ -1269,6 +1273,120 @@
         <location line="+4"/>
         <source>Description</source>
         <translation>Описание</translation>
+    </message>
+</context>
+<context>
+    <name>RemoteDesktopController</name>
+    <message>
+        <source>The agent could not start the remote desktop.</source>
+        <translation>Агенту не удалось запустить удалённый рабочий стол.</translation>
+    </message>
+</context>
+<context>
+    <name>RemoteDesktopView</name>
+    <message>
+        <source>The user of the computer ended the session.</source>
+        <translation>Пользователь компьютера завершил сеанс.</translation>
+    </message>
+    <message>
+        <source>The session is closed.</source>
+        <translation>Сеанс закрыт.</translation>
+    </message>
+    <message>
+        <source>The session closed: no connection for a long time.</source>
+        <translation>Сеанс закрыт: долго не было подключения.</translation>
+    </message>
+    <message>
+        <source>The user of the computer logged off.</source>
+        <translation>Пользователь компьютера вышел из системы.</translation>
+    </message>
+    <message>
+        <source>The session ended unexpectedly.</source>
+        <translation>Сеанс неожиданно завершился.</translation>
+    </message>
+    <message>
+        <source>Starting the session...</source>
+        <translation>Запуск сеанса...</translation>
+    </message>
+    <message>
+        <source>The user of the computer did not answer the request.</source>
+        <translation>Пользователь компьютера не ответил на запрос.</translation>
+    </message>
+    <message>
+        <source>The screen of the computer cannot be captured.</source>
+        <translation>Не удаётся захватить экран компьютера.</translation>
+    </message>
+    <message>
+        <source>The user of the computer denied the connection.</source>
+        <translation>Пользователь компьютера отклонил подключение.</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>Не подключено</translation>
+    </message>
+    <message>
+        <source>The connection to the agent is lost.</source>
+        <translation>Связь с агентом потеряна.</translation>
+    </message>
+    <message>
+        <source>Waiting for the user of the computer to allow the connection...</source>
+        <translation>Ожидание разрешения от пользователя компьютера...</translation>
+    </message>
+    <message>
+        <source>Connected, view only</source>
+        <translation>Подключено, только просмотр</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Подключено</translation>
+    </message>
+    <message>
+        <source>The connection is interrupted, connecting again...</source>
+        <translation>Соединение прервано, повторное подключение...</translation>
+    </message>
+    <message>
+        <source>The browser does not support WebRTC.</source>
+        <translation>Браузер не поддерживает WebRTC.</translation>
+    </message>
+    <message>
+        <source>Connecting...</source>
+        <translation>Подключение...</translation>
+    </message>
+    <message>
+        <source>ms</source>
+        <translation>мс</translation>
+    </message>
+    <message>
+        <source>fps</source>
+        <translation>кадр/с</translation>
+    </message>
+    <message>
+        <source>kbit/s</source>
+        <translation>кбит/с</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Подключиться</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Отключиться</translation>
+    </message>
+    <message>
+        <source>View only</source>
+        <translation>Только просмотр</translation>
+    </message>
+    <message>
+        <source>Control</source>
+        <translation>Управление</translation>
+    </message>
+    <message>
+        <source>Send the mouse and the keyboard to the remote computer</source>
+        <translation>Передавать мышь и клавиатуру на удалённый компьютер</translation>
+    </message>
+    <message>
+        <source>Full screen: there Win, Alt+Tab and Esc go to the remote computer</source>
+        <translation>Полный экран: в нём Win, Alt+Tab и Esc передаются на удалённый компьютер</translation>
     </message>
 </context>
 <context>

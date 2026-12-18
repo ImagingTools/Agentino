@@ -1,0 +1,797 @@
+// SPDX-License-Identifier: LicenseRef-Agentino-Commercial
+#include <agentinodata/CRemoteDesktopSessionManagerComp.h>
+
+
+// Qt includes
+#include <QtCore/QCoreApplication>
+#include <QtCore/QDir>
+#include <QtCore/QFileInfo>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QThread>
+#include <QtCore/QTimer>
+#include <QtCore/QUuid>
+
+// ACF includes
+#include <istd/CChangeNotifier.h>
+
+#if defined(Q_OS_WIN)
+#	ifndef WIN32_LEAN_AND_MEAN
+#		define WIN32_LEAN_AND_MEAN
+#	endif
+#	include <windows.h>
+#	include <userenv.h>
+#	include <wtsapi32.h>
+#	include <cstdlib>
+#	pragma comment(lib, "userenv.lib")
+#	pragma comment(lib, "wtsapi32.lib")
+#endif
+
+
+namespace agentinodata
+{
+
+
+namespace
+{
+
+
+bool StateFromWire(const QString& text, IRemoteDesktopController::SessionState& state)
+{
+	static const QMap<QString, IRemoteDesktopController::SessionState> states = {
+		{QStringLiteral("waiting-confirmation"), IRemoteDesktopController::SS_WAITING_CONFIRMATION},
+		{QStringLiteral("accepted"), IRemoteDesktopController::SS_ACCEPTED},
+		{QStringLiteral("connected"), IRemoteDesktopController::SS_CONNECTED},
+		{QStringLiteral("disconnected"), IRemoteDesktopController::SS_DISCONNECTED},
+		{QStringLiteral("rejected"), IRemoteDesktopController::SS_REJECTED},
+		{QStringLiteral("closed"), IRemoteDesktopController::SS_CLOSED}
+	};
+
+	const auto it = states.constFind(text);
+	if (it == states.constEnd()){
+		return false;
+	}
+	state = it.value();
+
+	return true;
+}
+
+
+bool IsFinalState(IRemoteDesktopController::SessionState state)
+{
+	return state == IRemoteDesktopController::SS_REJECTED || state == IRemoteDesktopController::SS_CLOSED;
+}
+
+
+/**
+	Shown to the user as is: printable characters only, bounded length.
+*/
+QString SanitizeOperatorName(const QString& name)
+{
+	QString retVal;
+	for (const QChar character: name){
+		if (character.isPrint()){
+			retVal += character;
+		}
+	}
+
+	return retVal.trimmed().left(100);
+}
+
+
+#if defined(Q_OS_WIN)
+
+/**
+	One argument for CommandLineToArgvW (the rules of the Microsoft C runtime).
+*/
+QString QuoteArgument(const QString& argument)
+{
+	if (!argument.isEmpty() && !argument.contains(QLatin1Char(' ')) && !argument.contains(QLatin1Char('\t'))
+				&& !argument.contains(QLatin1Char('"'))){
+		return argument;
+	}
+
+	QString retVal = QStringLiteral("\"");
+	int backslashes = 0;
+	for (const QChar character: argument){
+		if (character == QLatin1Char('\\')){
+			++backslashes;
+			continue;
+		}
+		if (character == QLatin1Char('"')){
+			retVal += QString(backslashes * 2 + 1, QLatin1Char('\\'));
+		}
+		else{
+			retVal += QString(backslashes, QLatin1Char('\\'));
+		}
+		retVal += character;
+		backslashes = 0;
+	}
+	retVal += QString(backslashes * 2, QLatin1Char('\\'));
+	retVal += QLatin1Char('"');
+
+	return retVal;
+}
+
+
+void CloseHandleIfValid(HANDLE& handle)
+{
+	if (handle != nullptr && handle != INVALID_HANDLE_VALUE){
+		::CloseHandle(handle);
+	}
+	handle = nullptr;
+}
+
+
+/**
+	Start \p commandLine in the session of the user logged on to the console, with the two
+	pipe ends as its only inherited handles.
+*/
+bool LaunchInConsoleSession(
+			const QString& program,
+			const QString& commandLine,
+			HANDLE childStdin,
+			HANDLE childStdout,
+			HANDLE& processHandle,
+			QString& errorMessage)
+{
+	const DWORD consoleSession = ::WTSGetActiveConsoleSessionId();
+	if (consoleSession == 0xFFFFFFFF){
+		errorMessage = QStringLiteral("No session is attached to the console");
+
+		return false;
+	}
+
+	DWORD ownSession = 0;
+	::ProcessIdToSessionId(::GetCurrentProcessId(), &ownSession);
+
+	HANDLE userToken = nullptr;
+	HANDLE primaryToken = nullptr;
+	if (::WTSQueryUserToken(consoleSession, &userToken)){
+		const BOOL duplicated = ::DuplicateTokenEx(userToken, MAXIMUM_ALLOWED, nullptr, SecurityIdentification, TokenPrimary, &primaryToken);
+		::CloseHandle(userToken);
+		if (!duplicated){
+			errorMessage = QString("Unable to prepare the user token: Win32 error %1").arg(::GetLastError());
+
+			return false;
+		}
+	}
+	else{
+		const DWORD error = ::GetLastError();
+		// An agent started by hand (not as a service) has no right to query user tokens; in the
+		// console session it can start the helper as itself.
+		if (ownSession != consoleSession){
+			if (error == ERROR_NO_TOKEN){
+				errorMessage = QStringLiteral("No user is logged on to the console");
+			}
+			else{
+				errorMessage = QString("Unable to get the token of the console user: Win32 error %1").arg(error);
+			}
+
+			return false;
+		}
+	}
+
+	void* environment = nullptr;
+	if (primaryToken != nullptr && !::CreateEnvironmentBlock(&environment, primaryToken, FALSE)){
+		environment = nullptr;
+	}
+
+	HANDLE inheritedHandles[2] = {childStdin, childStdout};
+
+	STARTUPINFOEXW startupInfo{};
+	startupInfo.StartupInfo.cb = sizeof(startupInfo);
+	startupInfo.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+	startupInfo.StartupInfo.hStdInput = childStdin;
+	startupInfo.StartupInfo.hStdOutput = childStdout;
+	startupInfo.StartupInfo.hStdError = nullptr;
+	wchar_t desktop[] = L"winsta0\\default";
+	startupInfo.StartupInfo.lpDesktop = desktop;
+
+	SIZE_T attributeListSize = 0;
+	::InitializeProcThreadAttributeList(nullptr, 1, 0, &attributeListSize);
+	startupInfo.lpAttributeList = static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(std::malloc(attributeListSize));
+	const bool attributesReady = startupInfo.lpAttributeList != nullptr
+				&& ::InitializeProcThreadAttributeList(startupInfo.lpAttributeList, 1, 0, &attributeListSize)
+				&& ::UpdateProcThreadAttribute(
+							startupInfo.lpAttributeList,
+							0,
+							PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+							inheritedHandles,
+							sizeof(inheritedHandles),
+							nullptr,
+							nullptr);
+
+	BOOL created = FALSE;
+	DWORD createError = 0;
+	PROCESS_INFORMATION processInfo{};
+	if (attributesReady){
+		std::wstring commandLineBuffer = commandLine.toStdWString();
+		commandLineBuffer.push_back(L'\0'); // CreateProcess* requires a writable buffer
+		const std::wstring applicationName = QDir::toNativeSeparators(program).toStdWString();
+		const std::wstring workingDirectory = QDir::toNativeSeparators(QFileInfo(program).absolutePath()).toStdWString();
+		const DWORD flags = CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW;
+
+		if (primaryToken != nullptr){
+			created = ::CreateProcessAsUserW(
+						primaryToken,
+						applicationName.c_str(),
+						commandLineBuffer.data(),
+						nullptr,
+						nullptr,
+						TRUE,
+						flags,
+						environment,
+						workingDirectory.c_str(),
+						&startupInfo.StartupInfo,
+						&processInfo);
+		}
+		else{
+			created = ::CreateProcessW(
+						applicationName.c_str(),
+						commandLineBuffer.data(),
+						nullptr,
+						nullptr,
+						TRUE,
+						flags,
+						nullptr,
+						workingDirectory.c_str(),
+						&startupInfo.StartupInfo,
+						&processInfo);
+		}
+		createError = ::GetLastError();
+	}
+	else{
+		createError = ::GetLastError();
+	}
+
+	if (startupInfo.lpAttributeList != nullptr){
+		::DeleteProcThreadAttributeList(startupInfo.lpAttributeList);
+		std::free(startupInfo.lpAttributeList);
+	}
+	if (environment != nullptr){
+		::DestroyEnvironmentBlock(environment);
+	}
+	CloseHandleIfValid(primaryToken);
+
+	if (!created){
+		errorMessage = QString("Unable to start '%1': Win32 error %2").arg(QDir::toNativeSeparators(program)).arg(createError);
+
+		return false;
+	}
+
+	::CloseHandle(processInfo.hThread);
+	processHandle = processInfo.hProcess;
+
+	return true;
+}
+
+#endif // Q_OS_WIN
+
+
+} // namespace
+
+
+// public methods
+
+// reimplemented (agentinodata::IRemoteDesktopController)
+
+QByteArray CRemoteDesktopSessionManagerComp::OpenSession(const OpenOptions& options, QString& errorMessage)
+{
+	QByteArray retVal;
+
+	RunOnComponentThread([&](){
+		retVal = OpenSessionOnOwnThread(options, errorMessage);
+	});
+
+	return retVal;
+}
+
+
+bool CRemoteDesktopSessionManagerComp::SendSignal(const QByteArray& sessionId, const QString& data)
+{
+	const QByteArray utf8 = data.toUtf8();
+	if (utf8.size() > MaxSignalBytes){
+		SendErrorMessage(0, QString("Remote desktop session '%1': signaling message is too large").arg(QString(sessionId)), "CRemoteDesktopSessionManagerComp");
+
+		return false;
+	}
+
+	// Only well-formed JSON objects reach the helper, re-serialized on one line.
+	QJsonParseError parseError;
+	const QJsonDocument document = QJsonDocument::fromJson(utf8, &parseError);
+	if (parseError.error != QJsonParseError::NoError || !document.isObject()){
+		SendErrorMessage(0, QString("Remote desktop session '%1': invalid signaling message").arg(QString(sessionId)), "CRemoteDesktopSessionManagerComp");
+
+		return false;
+	}
+
+	QJsonObject message;
+	message.insert(QStringLiteral("t"), QStringLiteral("signal"));
+	message.insert(QStringLiteral("data"), document.object());
+	const QByteArray line = QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n';
+
+	bool retVal = false;
+	RunOnComponentThread([&](){
+		retVal = WriteMessageOnOwnThread(sessionId, line);
+	});
+
+	return retVal;
+}
+
+
+bool CRemoteDesktopSessionManagerComp::CloseSession(const QByteArray& sessionId)
+{
+	QJsonObject message;
+	message.insert(QStringLiteral("t"), QStringLiteral("close"));
+	message.insert(QStringLiteral("reason"), QStringLiteral("operator"));
+	const QByteArray line = QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n';
+
+	bool retVal = false;
+	RunOnComponentThread([&](){
+		{
+			QMutexLocker locker(&m_mutex);
+			Session* sessionPtr = m_sessionMap.value(sessionId, nullptr);
+			if (sessionPtr == nullptr){
+				return;
+			}
+			if (!sessionPtr->active){
+				retVal = true;
+
+				return;
+			}
+		}
+
+		WriteMessageOnOwnThread(sessionId, line);
+		retVal = true;
+
+#if defined(Q_OS_WIN)
+		// A helper that does not react in time is terminated; its exit ends the session.
+		QTimer::singleShot(CloseGraceMs, this, [this, sessionId](){
+			QMutexLocker locker(&m_mutex);
+			Session* sessionPtr = m_sessionMap.value(sessionId, nullptr);
+			if (sessionPtr != nullptr && sessionPtr->processHandle != nullptr
+						&& ::WaitForSingleObject(sessionPtr->processHandle, 0) == WAIT_TIMEOUT){
+				SendWarningMessage(0, QString("Remote desktop session '%1': helper did not exit, terminating it").arg(QString(sessionId)), "CRemoteDesktopSessionManagerComp");
+				::TerminateProcess(sessionPtr->processHandle, 1);
+			}
+		});
+#endif
+	});
+
+	SendInfoMessage(0, QString("Remote desktop session '%1': close requested").arg(QString(sessionId)), "CRemoteDesktopSessionManagerComp");
+
+	return retVal;
+}
+
+
+QList<IRemoteDesktopController::Event> CRemoteDesktopSessionManagerComp::GetEvents(
+			const QByteArray& sessionId,
+			qint64 fromSequence,
+			qint64& nextSequence,
+			SessionState& state,
+			bool& active) const
+{
+	QList<Event> retVal;
+
+	QMutexLocker locker(&m_mutex);
+
+	const Session* sessionPtr = m_sessionMap.value(sessionId, nullptr);
+	if (sessionPtr == nullptr){
+		nextSequence = fromSequence;
+		state = SS_CLOSED;
+		active = false;
+
+		return retVal;
+	}
+
+	for (const Event& event: sessionPtr->events){
+		if (event.sequence >= fromSequence){
+			retVal.append(event);
+		}
+	}
+
+	nextSequence = sessionPtr->nextSequence;
+	state = sessionPtr->state;
+	active = sessionPtr->active;
+
+	return retVal;
+}
+
+
+// reimplemented (icomp::CComponentBase)
+
+void CRemoteDesktopSessionManagerComp::OnComponentDestroyed()
+{
+	QMutexLocker locker(&m_mutex);
+
+	const QList<QByteArray> sessionIds = m_sessionMap.keys();
+	for (const QByteArray& sessionId: sessionIds){
+		RemoveSession(sessionId);
+	}
+
+	locker.unlock();
+
+	BaseClass::OnComponentDestroyed();
+}
+
+
+// private methods
+
+template <class Func>
+void CRemoteDesktopSessionManagerComp::RunOnComponentThread(Func func)
+{
+	if (QThread::currentThread() == thread()){
+		func();
+
+		return;
+	}
+
+	// The application thread runs its event loop while workers serve requests (same
+	// reasoning as CTerminalSessionManagerComp::RunOnComponentThread).
+	QMetaObject::invokeMethod(this, func, Qt::BlockingQueuedConnection);
+}
+
+
+QString CRemoteDesktopSessionManagerComp::HelperPath() const
+{
+	const QString configured = m_helperPathAttrPtr.IsValid() ? QString(*m_helperPathAttrPtr) : QString();
+	const QString path = configured.isEmpty() ? QStringLiteral("AgentinoDesktopHost.exe") : configured;
+	if (QDir::isAbsolutePath(path)){
+		return path;
+	}
+
+	return QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(path);
+}
+
+
+#if defined(Q_OS_WIN)
+
+QByteArray CRemoteDesktopSessionManagerComp::OpenSessionOnOwnThread(const OpenOptions& options, QString& errorMessage)
+{
+	{
+		QMutexLocker locker(&m_mutex);
+		for (const Session* sessionPtr: std::as_const(m_sessionMap)){
+			if (sessionPtr->active){
+				errorMessage = QStringLiteral("Unable to open remote desktop session: another session is active on this computer");
+				SendErrorMessage(0, errorMessage, "CRemoteDesktopSessionManagerComp");
+
+				return QByteArray();
+			}
+		}
+	}
+
+	const QString program = HelperPath();
+	if (!QFileInfo::exists(program)){
+		errorMessage = QString("Unable to open remote desktop session: '%1' not found").arg(QDir::toNativeSeparators(program));
+		SendErrorMessage(0, errorMessage, "CRemoteDesktopSessionManagerComp");
+
+		return QByteArray();
+	}
+
+	QStringList arguments;
+	const QString operatorName = SanitizeOperatorName(options.operatorName);
+	if (!operatorName.isEmpty()){
+		arguments << QStringLiteral("--operator") << operatorName;
+	}
+	if (options.viewOnly){
+		arguments << QStringLiteral("--view-only");
+	}
+	const int confirmTimeout = m_confirmTimeoutAttrPtr.IsValid() ? *m_confirmTimeoutAttrPtr : 30;
+	arguments << QStringLiteral("--confirm-timeout") << QString::number(qMax(5, confirmTimeout));
+	const int idleTimeout = m_idleTimeoutAttrPtr.IsValid() ? *m_idleTimeoutAttrPtr : 120;
+	arguments << QStringLiteral("--idle-timeout") << QString::number(qMax(0, idleTimeout));
+
+	QString commandLine = QuoteArgument(QDir::toNativeSeparators(program));
+	for (const QString& argument: arguments){
+		commandLine += QLatin1Char(' ') + QuoteArgument(argument);
+	}
+
+	// Our ends are not inheritable; the child's ends are, but only the two listed in
+	// PROC_THREAD_ATTRIBUTE_HANDLE_LIST are actually passed.
+	SECURITY_ATTRIBUTES securityAttributes{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+	HANDLE stdinRead = nullptr;
+	HANDLE stdinWrite = nullptr;
+	HANDLE stdoutRead = nullptr;
+	HANDLE stdoutWrite = nullptr;
+	if (!::CreatePipe(&stdinRead, &stdinWrite, &securityAttributes, 64 * 1024)
+				|| !::CreatePipe(&stdoutRead, &stdoutWrite, &securityAttributes, 256 * 1024)){
+		errorMessage = QString("Unable to open remote desktop session: pipes not created (Win32 error %1)").arg(::GetLastError());
+		CloseHandleIfValid(stdinRead);
+		CloseHandleIfValid(stdinWrite);
+		SendErrorMessage(0, errorMessage, "CRemoteDesktopSessionManagerComp");
+
+		return QByteArray();
+	}
+	::SetHandleInformation(stdinWrite, HANDLE_FLAG_INHERIT, 0);
+	::SetHandleInformation(stdoutRead, HANDLE_FLAG_INHERIT, 0);
+
+	HANDLE processHandle = nullptr;
+	const bool launched = LaunchInConsoleSession(program, commandLine, stdinRead, stdoutWrite, processHandle, errorMessage);
+	// The child has its own copies now (or failed to start).
+	CloseHandleIfValid(stdinRead);
+	CloseHandleIfValid(stdoutWrite);
+	if (!launched){
+		CloseHandleIfValid(stdinWrite);
+		CloseHandleIfValid(stdoutRead);
+		errorMessage = QStringLiteral("Unable to open remote desktop session: ") + errorMessage;
+		SendErrorMessage(0, errorMessage, "CRemoteDesktopSessionManagerComp");
+
+		return QByteArray();
+	}
+
+	const QByteArray sessionId = QByteArrayLiteral("rd-") + QUuid::createUuid().toByteArray(QUuid::Id128);
+
+	QMutexLocker locker(&m_mutex);
+
+	Session* sessionPtr = new Session;
+	sessionPtr->processHandle = processHandle;
+	sessionPtr->stdinWrite = stdinWrite;
+	sessionPtr->stdoutRead = stdoutRead;
+	m_sessionMap.insert(sessionId, sessionPtr);
+
+	// Handlers look the session up by id: once removed, a queued handler does nothing.
+	sessionPtr->readerThreadPtr.SetPtr(new CTerminalPtyReaderThread(stdoutRead, this));
+	connect(sessionPtr->readerThreadPtr.GetPtr(), &CTerminalPtyReaderThread::DataRead, this,
+				[this, sessionId](const QByteArray& data){
+		OnHelperOutput(sessionId, data);
+	});
+	sessionPtr->readerThreadPtr->start();
+
+	sessionPtr->exitNotifierPtr.SetPtr(new QWinEventNotifier(processHandle, this));
+	connect(sessionPtr->exitNotifierPtr.GetPtr(), &QWinEventNotifier::activated, this,
+				[this, sessionId](){
+		OnHelperExited(sessionId);
+	});
+
+	SetState(sessionId, *sessionPtr, SS_STARTING, QString());
+
+	SendInfoMessage(
+				0,
+				QString("Remote desktop session '%1' started for '%2'%3")
+							.arg(QString(sessionId), operatorName, options.viewOnly ? QStringLiteral(" (view only)") : QString()),
+				"CRemoteDesktopSessionManagerComp");
+
+	return sessionId;
+}
+
+
+bool CRemoteDesktopSessionManagerComp::WriteMessageOnOwnThread(const QByteArray& sessionId, const QByteArray& line)
+{
+	HANDLE stdinWrite = nullptr;
+	{
+		QMutexLocker locker(&m_mutex);
+		Session* sessionPtr = m_sessionMap.value(sessionId, nullptr);
+		if (sessionPtr == nullptr || !sessionPtr->active || sessionPtr->stdinWrite == nullptr){
+			return false;
+		}
+		stdinWrite = sessionPtr->stdinWrite;
+	}
+
+	// The handle is closed on this thread only, so it stays valid without the lock.
+	const char* data = line.constData();
+	qint64 left = line.size();
+	while (left > 0){
+		DWORD written = 0;
+		if (!::WriteFile(stdinWrite, data, DWORD(left), &written, nullptr) || written == 0){
+			SendWarningMessage(0, QString("Remote desktop session '%1': helper does not accept input (Win32 error %2)").arg(QString(sessionId)).arg(::GetLastError()), "CRemoteDesktopSessionManagerComp");
+
+			return false;
+		}
+		data += written;
+		left -= written;
+	}
+
+	return true;
+}
+
+
+void CRemoteDesktopSessionManagerComp::OnHelperExited(const QByteArray& sessionId)
+{
+	QMutexLocker locker(&m_mutex);
+
+	Session* sessionPtr = m_sessionMap.value(sessionId, nullptr);
+	if (sessionPtr == nullptr){
+		return;
+	}
+	sessionPtr->exitNotifierPtr->setEnabled(false);
+
+	DWORD exitCode = 0;
+	::GetExitCodeProcess(sessionPtr->processHandle, &exitCode);
+
+	SendInfoMessage(0, QString("Remote desktop session '%1': helper exited with code %2").arg(QString(sessionId)).arg(exitCode), "CRemoteDesktopSessionManagerComp");
+
+	// The last lines of the helper (its final state with the reason) may still be on their way
+	// through the reader thread: give them a moment before ending the session here.
+	QTimer::singleShot(500, this, [this, sessionId, exitCode](){
+		QMutexLocker exitLocker(&m_mutex);
+		Session* liveSessionPtr = m_sessionMap.value(sessionId, nullptr);
+		if (liveSessionPtr != nullptr && liveSessionPtr->active){
+			SetState(sessionId, *liveSessionPtr, SS_CLOSED, QString("helper-exited:%1").arg(exitCode));
+		}
+	});
+}
+
+
+void CRemoteDesktopSessionManagerComp::RemoveSession(const QByteArray& sessionId)
+{
+	Session* sessionPtr = m_sessionMap.take(sessionId);
+	if (sessionPtr == nullptr){
+		return;
+	}
+
+	if (sessionPtr->exitNotifierPtr.IsValid()){
+		sessionPtr->exitNotifierPtr->setEnabled(false);
+		sessionPtr->exitNotifierPtr.SetPtr(nullptr);
+	}
+
+	// End of input makes the helper exit; its output pipe then breaks and the reader ends.
+	CloseHandleIfValid(sessionPtr->stdinWrite);
+	if (sessionPtr->processHandle != nullptr){
+		if (::WaitForSingleObject(sessionPtr->processHandle, 3000) == WAIT_TIMEOUT){
+			::TerminateProcess(sessionPtr->processHandle, 1);
+			::WaitForSingleObject(sessionPtr->processHandle, 1000);
+		}
+		CloseHandleIfValid(sessionPtr->processHandle);
+	}
+	if (sessionPtr->readerThreadPtr.IsValid()){
+		sessionPtr->readerThreadPtr->wait(2000);
+		sessionPtr->readerThreadPtr.SetPtr(nullptr);
+	}
+	CloseHandleIfValid(sessionPtr->stdoutRead);
+
+	delete sessionPtr;
+}
+
+#else // Q_OS_WIN
+
+QByteArray CRemoteDesktopSessionManagerComp::OpenSessionOnOwnThread(const OpenOptions& /*options*/, QString& errorMessage)
+{
+	errorMessage = QStringLiteral("Remote desktop is not supported on this platform yet");
+	SendErrorMessage(0, errorMessage, "CRemoteDesktopSessionManagerComp");
+
+	return QByteArray();
+}
+
+
+bool CRemoteDesktopSessionManagerComp::WriteMessageOnOwnThread(const QByteArray& /*sessionId*/, const QByteArray& /*line*/)
+{
+	return false;
+}
+
+
+void CRemoteDesktopSessionManagerComp::OnHelperExited(const QByteArray& /*sessionId*/)
+{
+}
+
+
+void CRemoteDesktopSessionManagerComp::RemoveSession(const QByteArray& sessionId)
+{
+	delete m_sessionMap.take(sessionId);
+}
+
+#endif // Q_OS_WIN
+
+
+void CRemoteDesktopSessionManagerComp::OnHelperOutput(const QByteArray& sessionId, const QByteArray& data)
+{
+	QMutexLocker locker(&m_mutex);
+
+	Session* sessionPtr = m_sessionMap.value(sessionId, nullptr);
+	if (sessionPtr == nullptr){
+		return;
+	}
+
+	sessionPtr->pendingOutput.append(data);
+	for (;;){
+		const qsizetype end = sessionPtr->pendingOutput.indexOf('\n');
+		if (end < 0){
+			break;
+		}
+		const QByteArray line = sessionPtr->pendingOutput.left(end).trimmed();
+		sessionPtr->pendingOutput.remove(0, end + 1);
+		if (!line.isEmpty()){
+			OnHelperLine(sessionId, *sessionPtr, line);
+		}
+		// OnHelperLine never removes the session, so sessionPtr stays valid.
+	}
+
+	if (sessionPtr->pendingOutput.size() > MaxLineBytes){
+		SendErrorMessage(0, QString("Remote desktop session '%1': helper output line too long, dropped").arg(QString(sessionId)), "CRemoteDesktopSessionManagerComp");
+		sessionPtr->pendingOutput.clear();
+	}
+}
+
+
+void CRemoteDesktopSessionManagerComp::OnHelperLine(const QByteArray& sessionId, Session& session, const QByteArray& line)
+{
+	const QJsonDocument document = QJsonDocument::fromJson(line);
+	if (!document.isObject()){
+		SendWarningMessage(0, QString("Remote desktop session '%1': unexpected helper output").arg(QString(sessionId)), "CRemoteDesktopSessionManagerComp");
+
+		return;
+	}
+
+	const QJsonObject message = document.object();
+	const QString type = message.value(QStringLiteral("t")).toString();
+	if (type == QStringLiteral("log")){
+		SendInfoMessage(0, QString("Remote desktop '%1': %2").arg(QString(sessionId), message.value(QStringLiteral("text")).toString()), "AgentinoDesktopHost");
+	}
+	else if (type == QStringLiteral("state")){
+		SessionState state = SS_STARTING;
+		if (!StateFromWire(message.value(QStringLiteral("state")).toString(), state)){
+			return;
+		}
+		if (!session.active){
+			return; // already ended (e.g. by the exit of the helper)
+		}
+		const QString reason = message.value(QStringLiteral("reason")).toString();
+		SetState(sessionId, session, state, reason);
+
+		SendInfoMessage(
+					0,
+					QString("Remote desktop session '%1': %2%3")
+								.arg(QString(sessionId), message.value(QStringLiteral("state")).toString(),
+											reason.isEmpty() ? QString() : QStringLiteral(" (") + reason + QLatin1Char(')')),
+					"CRemoteDesktopSessionManagerComp");
+	}
+	else if (type == QStringLiteral("signal")){
+		if (!session.active || !message.value(QStringLiteral("data")).isObject()){
+			return;
+		}
+		Event event;
+		event.kind = EK_SIGNAL;
+		event.data = QString::fromUtf8(QJsonDocument(message.value(QStringLiteral("data")).toObject()).toJson(QJsonDocument::Compact));
+		AppendEvent(sessionId, session, event);
+	}
+}
+
+
+void CRemoteDesktopSessionManagerComp::SetState(const QByteArray& sessionId, Session& session, SessionState state, const QString& reason)
+{
+	session.state = state;
+	const bool ended = IsFinalState(state);
+	if (ended){
+		session.active = false;
+	}
+
+	Event event;
+	event.kind = EK_STATE;
+	event.state = state;
+	event.reason = reason;
+	AppendEvent(sessionId, session, event);
+
+	if (ended){
+		ScheduleRemoval(sessionId);
+	}
+}
+
+
+void CRemoteDesktopSessionManagerComp::AppendEvent(const QByteArray& sessionId, Session& session, const Event& event)
+{
+	Event stored = event;
+	stored.sequence = session.nextSequence++;
+	session.events.append(stored);
+
+	while (session.events.count() > MaxSessionEvents){
+		session.events.removeFirst();
+		session.firstSequence = session.events.first().sequence;
+	}
+
+	// Wake the GraphQL publishers (CRemoteDesktopEventsPublisherComp).
+	istd::IChangeable::ChangeSet changeSet(istd::IChangeable::CF_ANY);
+	changeSet.SetChangeInfo(CN_REMOTE_DESKTOP_EVENTS_CHANGED, QVariant(sessionId));
+	istd::CChangeNotifier notifier(this, &changeSet);
+}
+
+
+void CRemoteDesktopSessionManagerComp::ScheduleRemoval(const QByteArray& sessionId)
+{
+	QTimer::singleShot(EndedSessionKeepMs, this, [this, sessionId](){
+		QMutexLocker locker(&m_mutex);
+		RemoveSession(sessionId);
+	});
+}
+
+
+} // namespace agentinodata

@@ -27,6 +27,7 @@
         <Element ComponentName="ServiceVersionFileCompressor" X="1325" Y="650" Note=""/>
         <Element ComponentName="ServiceVersionInstaller" X="1325" Y="575" Note=""/>
         <Element ComponentName="SuperuserProvider" X="1075" Y="325" Note=""/>
+        <Element ComponentName="RemoteDesktopController" X="325" Y="650" Note=""/>
         <Element ComponentName="TerminalController" X="125" Y="650" Note=""/>
         <Element ComponentName="WebSocketClient" X="600" Y="625" Note=""/>
         <Element ComponentName="WebSocketServerFramework" X="300" Y="125" Note=""/>
