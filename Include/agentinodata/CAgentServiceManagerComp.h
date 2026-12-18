@@ -4,6 +4,7 @@
 
 // Qt includes
 #include <QtCore/QHash>
+#include <QtCore/QMutex>
 
 // ACF includes
 #include <icomp/CComponentBase.h>
@@ -103,6 +104,9 @@ private:
 	};
 
 	mutable QHash<QByteArray, Mirror> m_mirrors;
+	// The mirrors are used by the request worker threads and the main thread at once:
+	// an unguarded concurrent insert corrupts the hash
+	mutable QMutex m_mirrorsMutex;
 };
 
 
