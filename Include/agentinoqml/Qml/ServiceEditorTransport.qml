@@ -19,6 +19,9 @@ QtObject {
 	signal collectionChangedForService(string serviceId)
 	signal availableConnectionsLoaded(var payload)
 	signal outputConnectionSet(string connectionId, bool successful, var connectionParam)
+	// "Service Settings" page: GUI (QML) and settings (JSON) of the server configurator of the service
+	signal configuratorLoaded(bool successful, string qml, string settings, string message)
+	signal configuratorSettingsSaved(bool successful, string settings, string message)
 
 	function getHeaders() {
 		if (headersProvider && headersProvider.getHeaders)
@@ -35,6 +38,22 @@ QtObject {
 		updateServiceSettingsInput.m_serviceId = "" + serviceId
 		updateServiceSettingsInput.m_content = "" + content
 		updateServiceSettingsRequestSender.send(updateServiceSettingsInput)
+	}
+
+	/**
+		The agent runs the server configurator of the service without its GUI: it reads the settings file of the
+		service and gives the QML of its GUI.
+	*/
+	function loadConfigurator(serviceId) {
+		getServiceConfiguratorInput.m_serviceId = "" + serviceId
+		getServiceConfiguratorRequestSender.send(getServiceConfiguratorInput)
+	}
+
+	// Apply of the configurator: the agent lets the configurator write the settings to the settings file
+	function saveConfiguratorSettings(serviceId, settings) {
+		updateServiceConfiguratorSettingsInput.m_serviceId = "" + serviceId
+		updateServiceConfiguratorSettingsInput.m_settings = "" + settings
+		updateServiceConfiguratorSettingsRequestSender.send(updateServiceConfiguratorSettingsInput)
 	}
 
 	function loadPlugin(servicePath) {
@@ -66,6 +85,8 @@ QtObject {
 
 	property ServiceInput getServiceSettingsInput: ServiceInput {}
 	property ServiceSettingsInput updateServiceSettingsInput: ServiceSettingsInput {}
+	property ServiceInput getServiceConfiguratorInput: ServiceInput {}
+	property ServiceConfiguratorSettingsInput updateServiceConfiguratorSettingsInput: ServiceConfiguratorSettingsInput {}
 	property LoadPluginInput loadPluginInput: LoadPluginInput {}
 	property AvailableConnectionsInput availableConnectionsInput: AvailableConnectionsInput {}
 	property SetOutputConnectionInput setOutputConnectionInput: SetOutputConnectionInput {}
@@ -113,6 +134,38 @@ QtObject {
 		sdlObjectComp: Component {
 			ServiceSettingsPayload {
 				onFinished: root.settingsSaved(m_content, m_exists, m_path)
+			}
+		}
+		function getHeaders() { return root.getHeaders() }
+	}
+
+	// The settings can be large and hold passwords: a response is released with the next one
+	property GqlSdlRequestSender getServiceConfiguratorRequestSender: GqlSdlRequestSender {
+		gqlCommandId: "GetServiceConfigurator"
+		releasePreviousResponse: true
+		onFinished: {
+			if (status === -1)
+				root.configuratorLoaded(false, "", "", qsTr("The request to the agent failed"))
+		}
+		sdlObjectComp: Component {
+			ServiceConfiguratorPayload {
+				onFinished: root.configuratorLoaded(m_successful === true, m_qml ? m_qml : "", m_settings ? m_settings : "", m_message ? m_message : "")
+			}
+		}
+		function getHeaders() { return root.getHeaders() }
+	}
+
+	property GqlSdlRequestSender updateServiceConfiguratorSettingsRequestSender: GqlSdlRequestSender {
+		requestType: 1
+		gqlCommandId: "UpdateServiceConfiguratorSettings"
+		releasePreviousResponse: true
+		onFinished: {
+			if (status === -1)
+				root.configuratorSettingsSaved(false, "", qsTr("The request to the agent failed"))
+		}
+		sdlObjectComp: Component {
+			ServiceConfiguratorPayload {
+				onFinished: root.configuratorSettingsSaved(m_successful === true, m_settings ? m_settings : "", m_message ? m_message : "")
 			}
 		}
 		function getHeaders() { return root.getHeaders() }

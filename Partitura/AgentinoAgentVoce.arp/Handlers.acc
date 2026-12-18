@@ -365,6 +365,8 @@
                                 <Value>GetServiceStatus</Value>
                                 <Value>GetServiceSettings</Value>
                                 <Value>UpdateServiceSettings</Value>
+                                <Value>GetServiceConfigurator</Value>
+                                <Value>UpdateServiceConfiguratorSettings</Value>
                                 <Value>AvailableConnections</Value>
                                 <Value>LoadPlugin</Value>
                                 <Value>SetOutputConnection</Value>

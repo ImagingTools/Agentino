@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: LicenseRef-Agentino-Commercial
+#pragma once
+
+
+// Qt includes
+#include <QtCore/QByteArray>
+#include <QtCore/QList>
+#include <QtCore/QMutex>
+#include <QtCore/QString>
+#include <QtCore/QThread>
+#include <QtQml/QJSValue>
+
+
+class QQmlEngine;
+
+
+namespace agentgql
+{
+
+
+/**
+	SettingsConfigurator.qml of a service, run in a QML engine.
+
+	The service compiles the file into its resources at build time (ImtCore/Config/CMake/SettingsConfiguratorQml.cmake):
+	it knows where the settings file of the service is (depending on the operating system and the user), reads and
+	writes it, and gets and sets the connections and the tracing level of the service in its content.
+	Agentino reads the file from the binary of the service and calls its functions; the content of the file is not
+	parsed here.
+
+	The QML engine runs in a thread of its own: reading and writing the file are asynchronous in QML and wait for
+	the events of that thread, while the calling thread is blocked and processes no events meanwhile.
+	The methods may be called from any thread except the thread of the engine.
+*/
+class CSettingsConfiguratorQml
+{
+public:
+	struct Connection
+	{
+		QByteArray id;
+		QString name;
+		QString description;
+		QByteArray serviceTypeId;
+		int connectionType = 0;	///< 0 - input, 1 - output
+		QString host;
+		int httpPort = 0;
+		int webSocketPort = 0;
+	};
+
+	typedef QList<Connection> Connections;
+
+	CSettingsConfiguratorQml();
+	~CSettingsConfiguratorQml();
+
+	/**
+		Reads SettingsConfigurator.qml from the resources of the binary of a service.
+		\return	false with an empty \a errorMessage if the binary has no SettingsConfigurator.qml.
+	*/
+	static bool ReadFromBinary(const QString& binaryPath, QByteArray& qmlContent, QString& errorMessage);
+
+	/**
+		Creates the SettingsConfigurator object from the QML.
+		\param binaryPath	binary the QML is read from, for the messages only.
+	*/
+	bool Load(const QByteArray& qmlContent, const QString& binaryPath, QString& errorMessage);
+
+	QString GetSettingsPath() const;
+	QString GetServiceTypeId() const;
+	QString GetServiceVersion() const;
+
+	/**
+		Reads the settings file. A missing file gives false with an error message.
+	*/
+	bool ReadSettings(QString& content, QString& errorMessage) const;
+	bool WriteSettings(const QString& content, QString& errorMessage) const;
+
+	/**
+		Connections of the service in \a content (empty content: the defaults of the ACC).
+	*/
+	Connections GetConnections(const QString& content) const;
+	int GetTracingLevel(const QString& content) const;
+
+	/**
+		Change the connection or the tracing level in \a content.
+		\return	false if the content has not the parameter.
+	*/
+	bool SetConnection(QString& content, const QByteArray& connectionId, const QString& host, int httpPort, int webSocketPort) const;
+	bool SetTracingLevel(QString& content, int tracingLevel) const;
+
+private:
+	template<typename Function>
+	void RunInEngineThread(Function function) const;
+
+	// Methods running in the engine thread
+	QJSValue CallFunction(const QString& functionName, const QJSValueList& arguments) const;
+	bool CallAsyncFunction(const QString& functionName, QJSValueList arguments, QJSValue& callbackArguments, QString& errorMessage) const;
+	QString GetStringProperty(const char* propertyName) const;
+
+private:
+	mutable QMutex m_mutex;
+
+	QThread m_engineThread;
+	QObject* m_engineThreadContextPtr;	///< lives in m_engineThread: functions run there are queued to it
+	QQmlEngine* m_enginePtr;			///< lives in m_engineThread
+	QObject* m_configuratorPtr;			///< the SettingsConfigurator object, lives in m_engineThread
+	QString m_binaryPath;
+};
+
+
+} // namespace agentgql
+
+

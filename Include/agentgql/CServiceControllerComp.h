@@ -76,6 +76,18 @@ protected:
 				const sdl::V1_0::agentino::CUpdateServiceSettingsGqlRequest& updateServiceSettingsRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
 				QString& errorMessage) const override;
+	// "Service Settings" page: the GUI of the server configurator of the service and its settings, read from the
+	// settings file by the configurator run without its GUI (CServiceConfiguratorRunner). A missing configurator
+	// is not an error of the request: the payload tells it (successful == false, message).
+	virtual sdl::V1_0::agentino::CServiceConfiguratorPayload OnGetServiceConfigurator(
+				const sdl::V1_0::agentino::CGetServiceConfiguratorGqlRequest& getServiceConfiguratorRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	// Apply of the "Service Settings" page: the configurator writes the settings to the settings file.
+	virtual sdl::V1_0::agentino::CServiceConfiguratorPayload OnUpdateServiceConfiguratorSettings(
+				const sdl::V1_0::agentino::CUpdateServiceConfiguratorSettingsGqlRequest& updateServiceConfiguratorSettingsRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
 	// Candidate producers, resolved over this agent's own services only. An agent cannot
 	// see its peers, so cross-agent picks are answered by the server proxy instead.
 	virtual sdl::V1_0::agentino::CAvailableConnectionsPayload OnAvailableConnections(
@@ -101,6 +113,12 @@ private:
 		inside the service directory. Returns an empty path on failure.
 	*/
 	QString GetServiceSettingsFilePath(const QByteArray& serviceId, QString& errorMessage) const;
+
+	/**
+		Path of the server configurator of the service: <service type>ServerConfigurator, else
+		<service name>ServerConfigurator, next to the service binary. Empty on failure.
+	*/
+	QString GetServiceConfiguratorPath(const QByteArray& serviceId, QString& errorMessage) const;
 
 protected:
 	I_REF(agentinodata::IServiceController, m_serviceControllerCompPtr);

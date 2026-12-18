@@ -229,7 +229,13 @@ istd::IChangeableUniquePtr CServiceCollectionControllerComp::CreateObjectFromRep
 	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr = GetConnectionCollectionByServicePath(servicePath);
 	if (connectionCollectionPtr.IsValid()){
 		serviceInfoImplPtr->SetTracingLevel(connectionCollectionPtr->GetTracingLevel());
-		serviceInfoImplPtr->SetServiceVersion(connectionCollectionPtr->GetServiceVersion());
+
+		// SettingsConfigurator.qml of a service may give no version: the installer of the versions sets it then
+		const QString serviceVersion = connectionCollectionPtr->GetServiceVersion();
+		if (!serviceVersion.isEmpty()){
+			serviceInfoImplPtr->SetServiceVersion(serviceVersion);
+		}
+
 		serviceInfoImplPtr->SetServiceTypeId(connectionCollectionPtr->GetServiceTypeId().toUtf8());
 
 		PopulateConnectionsFromPlugin(*serviceInfoImplPtr, *connectionCollectionPtr);
@@ -301,7 +307,10 @@ bool CServiceCollectionControllerComp::UpdateObjectFromRepresentationRequest(
 
 	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr = GetConnectionCollectionByServiceId(objectId);
 	if (connectionCollectionPtr.IsValid()){
-		serviceInfoPtr->SetServiceVersion(connectionCollectionPtr->GetServiceVersion());
+		const QString serviceVersion = connectionCollectionPtr->GetServiceVersion();
+		if (!serviceVersion.isEmpty()){
+			serviceInfoPtr->SetServiceVersion(serviceVersion);
+		}
 
 		// Only touch the running instance when the wiring it uses actually changed.
 		// Renaming a service or toggling autostart must not interrupt it.
@@ -349,11 +358,61 @@ bool CServiceCollectionControllerComp::UpdateObjectFromRepresentationRequest(
 
 imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::GetConnectionCollectionByServicePath(const QString& servicePath) const
 {
-	const QFileInfo fi(servicePath);
-	if (!fi.exists()){
+	if (!QFileInfo::exists(servicePath)){
 		return nullptr;
 	}
 
+	// The settings of the service from its settings file over SettingsConfigurator.qml in the resources of the
+	// service binary; a service built without it still has the ServiceSettings plug-in
+	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr = GetSettingsConfiguratorConnectionCollection(servicePath);
+	if (connectionCollectionPtr.IsValid()){
+		return connectionCollectionPtr;
+	}
+
+	return GetPluginConnectionCollection(servicePath);
+}
+
+
+imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::GetSettingsConfiguratorConnectionCollection(const QString& servicePath) const
+{
+	const QFileInfo binaryFileInfo(servicePath);
+	const QDateTime binaryTime = binaryFileInfo.lastModified();
+	const QByteArray key = servicePath.toUtf8();
+
+	QMutexLocker locker(&m_settingsConfiguratorMutex);
+
+	SettingsConfiguratorMap::iterator infoIter = m_settingsConfiguratorMap.find(key);
+	if (infoIter == m_settingsConfiguratorMap.end() || infoIter->binaryTime != binaryTime){
+		// The binary is read once per version of it: also a binary without SettingsConfigurator.qml is remembered
+		SettingsConfiguratorInfo info;
+		info.binaryTime = binaryTime;
+
+		QString errorMessage;
+		info.collectionPtr = CSettingsConfiguratorConnectionCollection::CreateForService(servicePath, errorMessage);
+		if (info.collectionPtr == nullptr && !errorMessage.isEmpty()){
+			SendErrorMessage(0,
+						QStringLiteral("Unable to get the settings of '%1' from its SettingsConfigurator.qml, the settings plug-in is used: %2").arg(servicePath, errorMessage),
+						QStringLiteral("CServiceCollectionControllerComp"));
+		}
+
+		infoIter = m_settingsConfiguratorMap.insert(key, info);
+	}
+	else if (infoIter->collectionPtr != nullptr){
+		// The settings file may be changed by the service or its configurator meanwhile
+		infoIter->collectionPtr->UpdateFromSettingsFile();
+	}
+
+	if (infoIter->collectionPtr == nullptr){
+		return nullptr;
+	}
+
+	return imtservice::IConnectionCollectionSharedPtr(infoIter->collectionPtr);
+}
+
+
+imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::GetPluginConnectionCollection(const QString& servicePath) const
+{
+	const QFileInfo fi(servicePath);
 	const QString pluginPath = fi.dir().absoluteFilePath(QStringLiteral("Plugins"));
 	const QByteArray key = servicePath.toUtf8();
 
@@ -453,6 +512,13 @@ imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::Get
 void CServiceCollectionControllerComp::OnComponentDestroyed()
 {
 	m_pluginMap.clear();
+
+	{
+		// Stops the QML engines of the services
+		QMutexLocker locker(&m_settingsConfiguratorMutex);
+
+		m_settingsConfiguratorMap.clear();
+	}
 
 	BaseClass::OnComponentDestroyed();
 }

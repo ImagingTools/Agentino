@@ -9,6 +9,7 @@
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
+#include <QtCore/QJsonDocument>
 #include <QtCore/QMutexLocker>
 #include <QtCore/QSaveFile>
 
@@ -16,6 +17,7 @@
 #include <imtcom/CServerConnectionInterfaceParam.h>
 
 // Agentino includes
+#include <agentgql/CServiceConfiguratorRunner.h>
 #include <agentinodata/agentinodata.h>
 #include <agentinodata/CServiceInfo.h>
 
@@ -579,8 +581,10 @@ sdl::V1_0::agentino::CPluginInfo CServiceControllerComp::OnLoadPlugin(
 			// Same derivation as CServiceCollectionControllerComp::GetConnectionCollectionByServicePath()
 			// (pluginPath / expected plugin name) - repeated here only to explain to the user
 			// where we actually looked, since that method has no error out-param.
+			// The settings come from SettingsConfigurator.qml in the resources of the binary first, from the plug-in else.
 			const QString pluginPath = fileInfo.dir().absoluteFilePath(QStringLiteral("Plugins"));
-			errorMessage = QString("Unable to load plugin. Error: No connection settings plugin found next to '%1'. "
+			errorMessage = QString("Unable to load plugin. Error: '%1' has no SettingsConfigurator.qml in its resources "
+									"and no connection settings plugin found next to it. "
 									"Searched '%2' for a plugin named '%3Settings'.")
 						.arg(servicePath, pluginPath, fileInfo.baseName());
 		}
@@ -732,6 +736,105 @@ sdl::V1_0::agentino::CServiceSettingsPayload CServiceControllerComp::OnUpdateSer
 }
 
 
+sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnGetServiceConfigurator(
+			const sdl::V1_0::agentino::CGetServiceConfiguratorGqlRequest& getServiceConfiguratorRequest,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& /*errorMessage*/) const
+{
+	sdl::V1_0::agentino::CServiceConfiguratorPayload response;
+	response.successful = false;
+
+	sdl::V1_0::agentino::GetServiceConfiguratorRequestArguments arguments = getServiceConfiguratorRequest.GetRequestedArguments();
+	if (!arguments.input.has_value() || !arguments.input->serviceId.has_value()){
+		response.message = QString("Unable to get the configurator of a service with empty ID");
+
+		return response;
+	}
+
+	const QByteArray serviceId = *arguments.input->serviceId;
+	response.serviceId = serviceId;
+
+	QString message;
+	const QString configuratorPath = GetServiceConfiguratorPath(serviceId, message);
+	if (configuratorPath.isEmpty()){
+		response.message = message;
+
+		return response;
+	}
+
+	response.configuratorPath = configuratorPath;
+
+	QJsonObject settings;
+	QString qml;
+	if (!CServiceConfiguratorRunner::ExportSettings(configuratorPath, settings, qml, message)){
+		SendErrorMessage(0, QString("Unable to get the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
+
+		response.message = message;
+
+		return response;
+	}
+
+	response.qml = qml;
+	response.settings = QString::fromUtf8(QJsonDocument(settings).toJson(QJsonDocument::Compact));
+	response.successful = true;
+
+	return response;
+}
+
+
+sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnUpdateServiceConfiguratorSettings(
+			const sdl::V1_0::agentino::CUpdateServiceConfiguratorSettingsGqlRequest& updateServiceConfiguratorSettingsRequest,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& /*errorMessage*/) const
+{
+	sdl::V1_0::agentino::CServiceConfiguratorPayload response;
+	response.successful = false;
+
+	sdl::V1_0::agentino::UpdateServiceConfiguratorSettingsRequestArguments arguments = updateServiceConfiguratorSettingsRequest.GetRequestedArguments();
+	if (!arguments.input.has_value() || !arguments.input->serviceId.has_value()){
+		response.message = QString("Unable to save the settings of a service with empty ID");
+
+		return response;
+	}
+
+	const QByteArray serviceId = *arguments.input->serviceId;
+	response.serviceId = serviceId;
+
+	const QString settingsJson = arguments.input->settings.has_value() ? *arguments.input->settings : QString();
+	QJsonParseError parseError;
+	const QJsonDocument settingsDocument = QJsonDocument::fromJson(settingsJson.toUtf8(), &parseError);
+	if (parseError.error != QJsonParseError::NoError || !settingsDocument.isObject()){
+		response.message = QString("The settings of the service '%1' are not a JSON object: %2").arg(QString::fromUtf8(serviceId), parseError.errorString());
+
+		return response;
+	}
+
+	QString message;
+	const QString configuratorPath = GetServiceConfiguratorPath(serviceId, message);
+	if (configuratorPath.isEmpty()){
+		response.message = message;
+
+		return response;
+	}
+
+	response.configuratorPath = configuratorPath;
+
+	QJsonObject currentSettings;
+	if (!CServiceConfiguratorRunner::ImportSettings(configuratorPath, settingsDocument.object(), currentSettings, message)){
+		SendErrorMessage(0, QString("Unable to save the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
+
+		response.message = message;
+
+		return response;
+	}
+
+	response.settings = QString::fromUtf8(QJsonDocument(currentSettings).toJson(QJsonDocument::Compact));
+	response.successful = true;
+
+	return response;
+}
+
+
 sdl::V1_0::agentino::CUpdateServiceVersionResponse CServiceControllerComp::OnUpdateServiceVersion(
 			const sdl::V1_0::agentino::CUpdateServiceVersionGqlRequest& updateServiceVersionRequest,
 			const ::imtgql::CGqlRequest& /*gqlRequest*/,
@@ -860,6 +963,56 @@ QString CServiceControllerComp::GetServiceSettingsFilePath(const QByteArray& ser
 	QString resolvedSettingsPath = QDir::cleanPath(settingsFileInfo.absoluteFilePath());
 
 	return resolvedSettingsPath;
+}
+
+
+QString CServiceControllerComp::GetServiceConfiguratorPath(const QByteArray& serviceId, QString& errorMessage) const
+{
+	if (!m_serviceCollectionCompPtr.IsValid()){
+		errorMessage = QString("Attribute 'ServiceCollection' was not set");
+
+		return QString();
+	}
+
+	const agentinodata::IServiceInfo* serviceInfoPtr = nullptr;
+	imtbase::IObjectCollection::DataPtr serviceDataPtr;
+	if (m_serviceCollectionCompPtr->GetObjectData(serviceId, serviceDataPtr)){
+		serviceInfoPtr = dynamic_cast<const agentinodata::IServiceInfo*>(serviceDataPtr.GetPtr());
+	}
+
+	if (serviceInfoPtr == nullptr){
+		errorMessage = QString("Service '%1' was not found").arg(QString::fromUtf8(serviceId));
+
+		return QString();
+	}
+
+	const QString servicePath = QString::fromUtf8(serviceInfoPtr->GetServicePath());
+	if (servicePath.isEmpty()){
+		errorMessage = QString("Service '%1' has no path configured").arg(QString::fromUtf8(serviceId));
+
+		return QString();
+	}
+
+	// The configurator is named after the service type (Puma: PumaServerConfigurator), else after the service
+	const QStringList names = QStringList() << serviceInfoPtr->GetServiceTypeId() << serviceInfoPtr->GetServiceName();
+	const QString configuratorPath = CServiceConfiguratorRunner::FindConfigurator(servicePath, names);
+	if (configuratorPath.isEmpty()){
+		QStringList fileNames;
+		for (const QString& name : names){
+			if (!name.isEmpty() && !fileNames.contains(CServiceConfiguratorRunner::GetConfiguratorFileName(name))){
+				fileNames << CServiceConfiguratorRunner::GetConfiguratorFileName(name);
+			}
+		}
+
+		errorMessage = fileNames.isEmpty()
+					? QString("The service '%1' has neither a type nor a name to find its configurator").arg(QString::fromUtf8(serviceId))
+					: QString("No configurator of the service was found in '%1' (looked for %2)")
+								.arg(QDir::toNativeSeparators(QFileInfo(servicePath).absolutePath()), fileNames.join(QStringLiteral(", ")));
+
+		return QString();
+	}
+
+	return configuratorPath;
 }
 
 

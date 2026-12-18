@@ -148,6 +148,15 @@ protected:
 		const sdl::V1_0::agentino::CUpdateServiceSettingsGqlRequest& updateServiceSettingsRequest,
 		const ::imtgql::CGqlRequest& gqlRequest,
 		QString& errorMessage) const override;
+	// "Service Settings" page: forwarded to the agent of the service, which runs the server configurator of the service
+	virtual sdl::V1_0::agentino::CServiceConfiguratorPayload OnGetServiceConfigurator(
+		const sdl::V1_0::agentino::CGetServiceConfiguratorGqlRequest& getServiceConfiguratorRequest,
+		const ::imtgql::CGqlRequest& gqlRequest,
+		QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceConfiguratorPayload OnUpdateServiceConfiguratorSettings(
+		const sdl::V1_0::agentino::CUpdateServiceConfiguratorSettingsGqlRequest& updateServiceConfiguratorSettingsRequest,
+		const ::imtgql::CGqlRequest& gqlRequest,
+		QString& errorMessage) const override;
 	// Candidate producers across the whole fleet, answered from the mirror without
 	// forwarding to any agent (the pick-list is inherently cross-agent).
 	virtual sdl::V1_0::agentino::CAvailableConnectionsPayload OnAvailableConnections(

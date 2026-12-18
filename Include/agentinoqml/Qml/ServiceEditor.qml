@@ -113,6 +113,143 @@ DocumentViewBase {
 	signal loadSettings()
 	signal saveSettings(string content)
 
+	// "Service Settings" page: the GUI of the server configurator of the service (<service type>ServerConfigurator
+	// next to the service binary, e.g. PumaServerConfigurator). The agent runs the configurator without its GUI:
+	// it gives the QML of its GUI and the settings read from the settings file, and writes the applied settings.
+	// The L3 adapter answers with setConfigurator() and setConfiguratorSettingsSaved().
+	signal loadConfigurator()
+	signal saveConfiguratorSettings(string settings)
+	signal configuratorLoaded()
+	signal configuratorSettingsApplied(bool successful, string message)
+	// The settings were not saved, but there is nothing to report: the user declined the restart of the service
+	// or was told why already
+	signal configuratorSettingsSaveCancelled()
+
+	// "" - not requested yet, "loading", "loaded", "failed"
+	property string configuratorState: ""
+	property string configuratorMessage: ""
+	property string configuratorQml: ""
+	// JSON of the ParamsSet of the configurator GUI
+	property string configuratorSettings: ""
+
+	function requestConfigurator(){
+		configuratorState = "loading"
+		configuratorMessage = ""
+		loadConfigurator()
+	}
+
+	function setConfigurator(successful, qml, settings, message){
+		if (successful && qml !== ""){
+			configuratorQml = qml
+			configuratorSettings = settings
+			configuratorMessage = ""
+			configuratorState = "loaded"
+			configuratorLoaded()
+		}
+		else{
+			// Technical details are for the developer (the agent logs them as well), not for the user
+			configuratorMessage = message !== "" ? message : "The agent gave no GUI of the configurator"
+			console.warn("Service Settings: " + configuratorMessage)
+			configuratorState = "failed"
+		}
+	}
+
+	// The configurator of the page "Service Settings" while it is shown: Undo, Redo and Save of the commands are the
+	// ones of its settings then (they are saved apart from the service record), the document leaves them to this view
+	property var settingsCommandsTarget: null
+
+	function setSettingsCommandsTarget(target){
+		if (settingsCommandsTarget === target){
+			return
+		}
+
+		settingsCommandsTarget = target
+
+		if (documentManager && typeof documentManager.setViewHandlesEditCommands === "function"){
+			documentManager.setViewHandlesEditCommands(documentId, target !== null)
+		}
+
+		updateSettingsCommands()
+	}
+
+	function updateSettingsCommands(){
+		if (!settingsCommandsTarget || !commandsController){
+			return
+		}
+
+		commandsController.setCommandIsEnabled("Undo", settingsCommandsTarget.canUndo)
+		commandsController.setCommandIsEnabled("Redo", settingsCommandsTarget.canRedo)
+		commandsController.setCommandIsEnabled("Save", settingsCommandsTarget.canSave === true && !serviceEditorContainer.readOnly)
+	}
+
+	// Returns true if the command was Undo, Redo or Save of the settings
+	function handleSettingsCommand(commandId){
+		if (!settingsCommandsTarget){
+			return false
+		}
+
+		if (commandId === "Undo"){
+			settingsCommandsTarget.undo()
+
+			return true
+		}
+
+		if (commandId === "Redo"){
+			settingsCommandsTarget.redo()
+
+			return true
+		}
+
+		if (commandId === "Save"){
+			// Ctrl+S comes also when Save is disabled
+			if (settingsCommandsTarget.canSave === true && !serviceEditorContainer.readOnly){
+				settingsCommandsTarget.applySettings()
+			}
+
+			return true
+		}
+
+		return false
+	}
+
+	Connections {
+		target: serviceEditorContainer.settingsCommandsTarget
+		ignoreUnknownSignals: true
+
+		function onCanUndoChanged(){
+			serviceEditorContainer.updateSettingsCommands()
+		}
+
+		function onCanRedoChanged(){
+			serviceEditorContainer.updateSettingsCommands()
+		}
+
+		function onCanSaveChanged(){
+			serviceEditorContainer.updateSettingsCommands()
+		}
+	}
+
+	// Not onReadOnlyChanged: ViewBase has a handler of its own
+	Connections {
+		target: serviceEditorContainer
+
+		function onReadOnlyChanged(){
+			serviceEditorContainer.updateSettingsCommands()
+		}
+	}
+
+	function setConfiguratorSettingsSaved(successful, settings, message){
+		// The settings as the configurator saved them: the GUI is created with them again
+		if (successful && settings !== ""){
+			configuratorSettings = settings
+		}
+		configuratorSettingsApplied(successful, message)
+	}
+
+	function cancelConfiguratorSettingsSave(){
+		configuratorSettingsSaveCancelled()
+	}
+
 	// Candidate producers are fetched on demand (they are a fleet-wide scan), never packed
 	// into GetService. The editor asks once the output slots are known; the L3 adapter
 	// answers with setAvailableConnections().
@@ -310,11 +447,21 @@ DocumentViewBase {
 		isNewService = documentManager.documentIsNew(documentId)
 	}
 
+	// "Service Log" and "Service Settings" come after the connections and before "Administration"
 	function ensureLogPage(){
 		if (isNewService || multiPageView.getIndexById("Log") >= 0){
 			return
 		}
 		multiPageView.addPage("Log", qsTr("Service Log"), serviceLogPageComp, "Icons/EventLog")
+		multiPageView.addPage("ServiceSettings", qsTr("Service Settings"), serviceSettingsPageComp, "Icons/Parameters")
+
+		// A new service gets its type (and "Administration") before it is saved: "Administration" is moved
+		// after the pages added now, unless it is open
+		let administrationIndex = multiPageView.getIndexById("Administration")
+		if (administrationIndex >= 0 && administrationIndex !== multiPageView.currentIndex){
+			multiPageView.removePage("Administration")
+			multiPageView.addPage("Administration", qsTr("Administration"), administrationViewComp, "Icons/AdminPanel")
+		}
 	}
 
 	onDocumentIdChanged: refreshIsNewService()
@@ -529,11 +676,12 @@ DocumentViewBase {
 			multiPageView.addPage("Connections", qsTr("Connections"), null, "Icons/Link")
 			multiPageView.addSubPage("Connections", "Server", qsTr("Server"), serverPageComp)
 			multiPageView.addSubPage("Connections", "OutputConnections", qsTr("Output Connections"), outputConnectionsPageComp)
-			// Settings page is hidden for now - not safe yet.
+			// The settings page with the raw settings file (settingsPageComp) is hidden for now - not safe yet.
+			// "Service Settings" (the GUI of the server configurator) comes with "Service Log".
+			serviceEditorContainer.ensureLogPage()
 			if (serviceEditorContainer.serviceTypeId !== "") {
 				multiPageView.addPage("Administration", qsTr("Administration"), administrationViewComp, "Icons/AdminPanel")
 			}
-			serviceEditorContainer.ensureLogPage()
 			// Categories are collapsed by default (MultiPageView.addPage()/addSubPage() always
 			// start with expanded=false) - expand them so their subpages are visible right away.
 			multiPageView.toggleExpanded("General")
@@ -1981,6 +2129,219 @@ DocumentViewBase {
 								settingsFlickable.contentY = cursorRectangle.y
 							}
 						}
+					}
+				}
+			}
+		}
+	}
+
+	Component {
+		id: serviceSettingsPageComp
+
+		// The GUI of the server configurator of the service: its QML (an imtgui Configurator) is created here as it
+		// came from the configurator binary, filled with the settings of the settings file. Apply of the GUI saves
+		// the settings over the agent, independently of the service record.
+		Item {
+			id: serviceSettingsPage
+			anchors.fill: parent
+
+			property var configurator: null
+			property string errorText: ""
+			readonly property bool configuratorShown: serviceSettingsPage.configurator !== null && serviceSettingsPage.errorText === ""
+			// The configurator is shown: Undo, Redo and Save (the commands and the shortcuts) are the ones of the settings
+			readonly property bool commandsActive: serviceSettingsPage.visible && serviceSettingsPage.configuratorShown
+
+			onCommandsActiveChanged: {
+				serviceSettingsPage.updateCommandsTarget()
+			}
+
+			onConfiguratorChanged: {
+				serviceSettingsPage.updateCommandsTarget()
+			}
+
+			function updateCommandsTarget(){
+				let configurator = serviceSettingsPage.configurator
+				// Computed here, not read from commandsActive: in onConfiguratorChanged (JQML) the bound property is still old
+				let active = serviceSettingsPage.visible && configurator !== null && serviceSettingsPage.errorText === ""
+				let hasCommands = active && serviceSettingsPage.hasCommands(configurator)
+
+				serviceEditorContainer.setSettingsCommandsTarget(hasCommands ? configurator : null)
+			}
+
+			// A Configurator with undo history and canSave (imtgui): Undo, Redo and Save of the commands work with it
+			function hasCommands(configurator){
+				return typeof configurator.undo === "function" && typeof configurator.redo === "function"
+					&& typeof configurator.applySettings === "function" && configurator.canSave !== undefined
+			}
+
+			Component.onCompleted: {
+				if (serviceEditorContainer.configuratorState === "loaded"){
+					serviceSettingsPage.createConfigurator()
+				}
+				else if (serviceEditorContainer.configuratorState !== "loading"){
+					serviceEditorContainer.requestConfigurator()
+				}
+			}
+
+			Component.onDestruction: {
+				serviceSettingsPage.destroyConfigurator()
+			}
+
+			Connections {
+				target: serviceEditorContainer
+
+				function onConfiguratorLoaded(){
+					serviceSettingsPage.createConfigurator()
+				}
+
+				function onConfiguratorSettingsApplied(successful, message){
+					if (!serviceSettingsPage.configurator){
+						return
+					}
+
+					if (successful){
+						serviceSettingsPage.configurator.settingsSaved()
+					}
+					else{
+						serviceSettingsPage.configurator.settingsSaveFailed()
+						if (message !== ""){
+							console.warn("Service Settings: " + message)
+						}
+						PopupManager.addErrorMessage(qsTr("Unable to save the settings of the service"), true)
+					}
+				}
+
+				// The changes stay and can be saved again
+				function onConfiguratorSettingsSaveCancelled(){
+					if (serviceSettingsPage.configurator){
+						serviceSettingsPage.configurator.settingsSaveFailed()
+					}
+				}
+
+				function onReadOnlyChanged(){
+					if (serviceSettingsPage.configurator){
+						serviceSettingsPage.configurator.readOnly = serviceEditorContainer.readOnly
+					}
+				}
+			}
+
+			function destroyConfigurator(){
+				if (serviceSettingsPage.configurator && serviceEditorContainer.settingsCommandsTarget === serviceSettingsPage.configurator){
+					serviceEditorContainer.setSettingsCommandsTarget(null)
+				}
+
+				if (serviceSettingsPage.configurator){
+					serviceSettingsPage.configurator.destroy()
+					serviceSettingsPage.configurator = null
+				}
+			}
+
+			function createConfigurator(){
+				serviceSettingsPage.destroyConfigurator()
+				serviceSettingsPage.errorText = ""
+
+				let configuratorObject = null
+				try {
+					// configuratorHost.isConfiguratorHost: the Configurator embeds itself (see imtgui Configurator.qml)
+					configuratorObject = Qt.createQmlObject(serviceEditorContainer.configuratorQml, configuratorHost)
+				}
+				catch (error){
+					serviceSettingsPage.errorText = "Unable to show the GUI of the configurator: " + (error && error.message ? error.message : error)
+					console.error("Service Settings: " + serviceSettingsPage.errorText)
+
+					return
+				}
+
+				if (!configuratorObject || configuratorObject.localSettings === undefined || !configuratorObject.saveSettings){
+					if (configuratorObject){
+						configuratorObject.destroy()
+					}
+					serviceSettingsPage.errorText = "The GUI of the configurator is not a Configurator"
+					console.error("Service Settings: " + serviceSettingsPage.errorText)
+
+					return
+				}
+
+				configuratorObject.readOnly = serviceEditorContainer.readOnly
+				// the shortcuts of the document are off meanwhile (setViewHandlesEditCommands): two enabled ones are ambiguous
+				if (serviceSettingsPage.hasCommands(configuratorObject)){
+					configuratorObject.undoShortcutsEnabled = Qt.binding(function(){ return serviceSettingsPage.commandsActive })
+					// The settings are saved with Save of the commands
+					configuratorObject.applyButtonVisible = false
+				}
+				configuratorObject.localSettings = serviceEditorContainer.configuratorSettings
+				configuratorObject.saveSettings.connect(serviceSettingsPage.applySettings)
+
+				serviceSettingsPage.configurator = configuratorObject
+			}
+
+			function applySettings(json){
+				if (serviceEditorContainer.readOnly){
+					serviceSettingsPage.configurator.settingsSaveFailed()
+
+					return
+				}
+
+				serviceEditorContainer.saveConfiguratorSettings(json)
+			}
+
+			Item {
+				id: configuratorHost
+				anchors.fill: parent
+				visible: serviceSettingsPage.configuratorShown
+
+				readonly property bool isConfiguratorHost: true
+			}
+
+			Column {
+				anchors.centerIn: parent
+				width: Math.max(0, Math.min(500, parent.width - 2 * Style.marginXL))
+				spacing: Style.marginL
+				visible: !serviceSettingsPage.configuratorShown
+
+				BusyIndicator {
+					anchors.horizontalCenter: parent.horizontalCenter
+					width: 40
+					height: 40
+					visible: serviceEditorContainer.configuratorState === "loading"
+				}
+
+				Image {
+					anchors.horizontalCenter: parent.horizontalCenter
+					width: 48
+					height: 48
+					sourceSize.width: 48
+					sourceSize.height: 48
+					source: "../../../../" + Style.getIconPath("Icons/Parameters", Icon.State.Off, Icon.Mode.Normal)
+					opacity: 0.5
+					visible: serviceEditorContainer.configuratorState !== "loading"
+				}
+
+				BaseText {
+					width: parent.width
+					text: serviceEditorContainer.configuratorState === "loading"
+						? qsTr("Reading the settings of the service...")
+						: qsTr("Unable to show the settings of the service")
+					font.pixelSize: Style.fontSizeXL
+					horizontalAlignment: Text.AlignHCenter
+					wrapMode: Text.WordWrap
+				}
+
+				BaseText {
+					text: qsTr("Reload")
+					font.pixelSize: Style.fontSizeM
+					font.underline: configuratorReloadMouseArea.containsMouse
+					color: Style.linkColor
+					width: parent.width
+					horizontalAlignment: Text.AlignHCenter
+					visible: serviceEditorContainer.configuratorState !== "loading"
+
+					MouseArea {
+						id: configuratorReloadMouseArea
+						anchors.fill: parent
+						hoverEnabled: true
+						cursorShape: Qt.PointingHandCursor
+						onClicked: serviceEditorContainer.requestConfigurator()
 					}
 				}
 			}

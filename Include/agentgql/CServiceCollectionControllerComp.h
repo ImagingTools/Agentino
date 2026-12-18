@@ -17,6 +17,7 @@
 #include <imtbase/TPluginManager.h>
 
 // Agentino includes
+#include <agentgql/CSettingsConfiguratorConnectionCollection.h>
 #include <agentinodata/CServiceInfo.h>
 #include <agentinodata/IServiceController.h>
 #include <GeneratedFiles/agentinosdl/SDL/1.0/CPP/Services_fwd.h>
@@ -103,6 +104,15 @@ private:
 
 	// Checks whether another service in the collection already uses the given path.
 	bool IsServicePathInUse(const QByteArray& servicePath, const QByteArray& excludeObjectId) const;
+
+	/**
+		Connection collection over SettingsConfigurator.qml in the resources of the service binary, nullptr if the
+		binary has no SettingsConfigurator.qml: then the ServiceSettings plug-in of the service is used.
+	*/
+	imtservice::IConnectionCollectionSharedPtr GetSettingsConfiguratorConnectionCollection(const QString& servicePath) const;
+
+	// Connection collection of the ServiceSettings plug-in of the service.
+	imtservice::IConnectionCollectionSharedPtr GetPluginConnectionCollection(const QString& servicePath) const;
 	
 protected:
 	I_FACT(agentinodata::IServiceInfo, m_serviceInfoFactCompPtr);
@@ -133,6 +143,16 @@ protected:
 
 	typedef QMap<QByteArray, PluginInfo> PluginMap;
 	mutable PluginMap m_pluginMap;
+
+	struct SettingsConfiguratorInfo
+	{
+		QDateTime binaryTime;	///< the binary is read again when it changed (a new version was installed)
+		std::shared_ptr<CSettingsConfiguratorConnectionCollection> collectionPtr;	///< nullptr: the binary has no SettingsConfigurator.qml
+	};
+
+	typedef QMap<QByteArray, SettingsConfiguratorInfo> SettingsConfiguratorMap;
+	mutable SettingsConfiguratorMap m_settingsConfiguratorMap;
+	mutable QMutex m_settingsConfiguratorMutex;
 };
 
 

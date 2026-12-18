@@ -61,6 +61,178 @@ ServiceEditor {
 		transport.saveSettings(serviceEditor.serviceId, content)
 	}
 
+	onLoadConfigurator: {
+		if (serviceEditor.serviceId === ""){
+			serviceEditor.setConfigurator(false, "", "", qsTr("The service is not saved yet"))
+			return
+		}
+		transport.loadConfigurator(serviceEditor.serviceId)
+	}
+
+	onSaveConfiguratorSettings: {
+		if (serviceEditor.serviceId === ""){
+			serviceEditor.setConfiguratorSettingsSaved(false, "", qsTr("The service is not saved yet"))
+			return
+		}
+
+		// The settings of a running service are not saved under it: it is stopped and started again if the user agrees
+		if (serviceEditor.settingsRestartPhase !== "" || !serviceEditor.canSaveSettingsNow()){
+			serviceEditor.cancelConfiguratorSettingsSave()
+			return
+		}
+
+		if (serviceEditor.serviceStatusModel.isRunning(serviceEditor.serviceState)){
+			ModalDialogManager.showConfirmationDialog(
+						qsTr("Restart the service"),
+						qsTr("The service is running. To save the settings it will be stopped and then started again. Restart the service?"),
+						function(result){
+							if (result === Enums.yes){
+								serviceEditor.saveSettingsWithRestart(settings)
+							}
+							else{
+								serviceEditor.cancelConfiguratorSettingsSave()
+							}
+						})
+			return
+		}
+
+		transport.saveConfiguratorSettings(serviceEditor.serviceId, settings)
+	}
+
+	// Saving the settings of a running service: "stopping" - it is stopped, "saving" - the settings are saved,
+	// "starting" - it is started again; "" - no such saving
+	property string settingsRestartPhase: ""
+	property string pendingConfiguratorSettings: ""
+
+	// False (and the user is told why) while the service is being started, stopped or updated
+	function canSaveSettingsNow(){
+		let state = serviceEditor.serviceState
+		if (serviceEditor.serviceStatusModel.isTransitional(state) || serviceEditor.serviceStatusModel.isUpdating(state)){
+			ModalDialogManager.showWarningDialog(qsTr("The service is being started, stopped or updated. Save the settings when it is finished."))
+
+			return false
+		}
+
+		return true
+	}
+
+	// The user agreed to restart the service; its status may have changed while the dialog was open
+	function saveSettingsWithRestart(settings){
+		if (serviceEditor.settingsRestartPhase !== "" || !serviceEditor.canSaveSettingsNow()){
+			serviceEditor.cancelConfiguratorSettingsSave()
+			return
+		}
+
+		if (!serviceEditor.serviceStatusModel.isRunning(serviceEditor.serviceState)){
+			transport.saveConfiguratorSettings(serviceEditor.serviceId, settings)
+			return
+		}
+
+		serviceEditor.pendingConfiguratorSettings = settings
+		serviceEditor.setSettingsRestartPhase("stopping")
+		serviceController.stopService(serviceEditor.serviceId)
+	}
+
+	function setSettingsRestartPhase(phase){
+		serviceEditor.settingsRestartPhase = phase
+
+		if (phase === "stopping" || phase === "starting"){
+			settingsRestartTimer.restart()
+		}
+		else{
+			settingsRestartTimer.stop()
+		}
+
+		if (phase === "saving"){
+			serviceEditor.setOperationInProgress(true, qsTr("Saving the settings..."))
+		}
+
+		if (phase === ""){
+			serviceEditor.pendingConfiguratorSettings = ""
+		}
+
+		serviceEditor.updateStartStopCommands()
+	}
+
+	// The service was not stopped: the settings are not saved, the changes stay
+	function abortSettingsRestart(){
+		serviceEditor.setSettingsRestartPhase("")
+		serviceEditor.setOperationInProgress(false, "")
+		serviceEditor.cancelConfiguratorSettingsSave()
+		PopupManager.addErrorMessage(qsTr("Unable to stop the service. The settings are not saved."), true)
+	}
+
+	// Called on every status of the service while the settings are saved with its restart
+	function continueSettingsRestart(){
+		let phase = serviceEditor.settingsRestartPhase
+		let state = serviceEditor.serviceState
+		let statusModel = serviceEditor.serviceStatusModel
+
+		if (phase === "stopping"){
+			// RUNNING right after the stop is judged in onServiceStopped
+			if (statusModel.isTransitional(state) || statusModel.isRunning(state)){
+				return
+			}
+
+			if (statusModel.isUnknown(state) || statusModel.isUpdating(state)){
+				serviceEditor.abortSettingsRestart()
+				return
+			}
+
+			// Stopped (or failed, crashed): the process does not run, the settings can be written
+			serviceEditor.setSettingsRestartPhase("saving")
+			transport.saveConfiguratorSettings(serviceEditor.serviceId, serviceEditor.pendingConfiguratorSettings)
+		}
+		else if (phase === "starting"){
+			if (statusModel.isTransitional(state)){
+				return
+			}
+
+			serviceEditor.setSettingsRestartPhase("")
+			if (!statusModel.isRunning(state)){
+				PopupManager.addErrorMessage(qsTr("Unable to start the service again"), true)
+			}
+		}
+	}
+
+	// The service was running before the settings were saved: it is started again also if the saving failed
+	function finishSettingsSaving(){
+		if (serviceEditor.settingsRestartPhase !== "saving"){
+			return
+		}
+
+		serviceEditor.setOperationInProgress(false, "")
+		serviceEditor.setSettingsRestartPhase("starting")
+		serviceController.startService(serviceEditor.serviceId)
+	}
+
+	// Start and Stop are off while the settings are saved with the restart of the service
+	function updateStartStopCommands(){
+		if (!serviceEditor.commandsController){
+			return
+		}
+
+		let busy = serviceEditor.settingsRestartPhase !== ""
+		serviceEditor.commandsController.setCommandIsEnabled("Start", !busy && serviceEditor.serviceStatusModel.isStartable(serviceEditor.serviceState) && serviceEditor.isConfigured)
+		serviceEditor.commandsController.setCommandIsEnabled("Stop", !busy && serviceEditor.serviceStatusModel.isStoppable(serviceEditor.serviceState))
+	}
+
+	// No status came in time (e.g. the agent went away)
+	Timer {
+		id: settingsRestartTimer
+		interval: 60000
+		repeat: false
+
+		onTriggered: {
+			if (serviceEditor.settingsRestartPhase === "stopping"){
+				serviceEditor.abortSettingsRestart()
+			}
+			else if (serviceEditor.settingsRestartPhase === "starting"){
+				serviceEditor.setSettingsRestartPhase("")
+			}
+		}
+	}
+
 	onRequestAvailableConnections: transport.loadAvailableConnections(connectionUsageIds)
 
 	onSetOutputConnection: {
@@ -80,6 +252,15 @@ ServiceEditor {
 
 		function onOutputConnectionSet(connectionId, successful, connectionParam){
 			serviceEditor.outputConnectionApplied(connectionId, successful, connectionParam)
+		}
+
+		function onConfiguratorLoaded(successful, qml, settings, message){
+			serviceEditor.setConfigurator(successful, qml, settings, message)
+		}
+
+		function onConfiguratorSettingsSaved(successful, settings, message){
+			serviceEditor.setConfiguratorSettingsSaved(successful, settings, message)
+			serviceEditor.finishSettingsSaving()
 		}
 
 		function onPluginLoaded(pluginInfo) {
@@ -131,6 +312,15 @@ ServiceEditor {
 
 	commandsDelegateComp: Component {ViewCommandsDelegateBase {
 			view: serviceEditor;
+
+			function commandHandle(commandId, params){
+				// On the page "Service Settings" Undo, Redo and Save are the ones of the settings, not of the service record
+				if (serviceEditor.handleSettingsCommand(commandId)){
+					return
+				}
+
+				commandActivated(commandId)
+			}
 
 			onCommandActivated: {
 				let serviceId = serviceEditor.serviceId
@@ -214,10 +404,7 @@ ServiceEditor {
 				documentManager.clearUndoManager(documentId)
 				serviceEditor.setServiceStatus(documentModel.m_status)
 				serviceEditor.refreshIsNewService()
-				if (serviceEditor.commandsController){
-					serviceEditor.commandsController.setCommandIsEnabled("Start", serviceEditor.serviceStatusModel.isStartable(serviceEditor.serviceState) && serviceEditor.isConfigured)
-					serviceEditor.commandsController.setCommandIsEnabled("Stop", serviceEditor.serviceStatusModel.isStoppable(serviceEditor.serviceState))
-				}
+				serviceEditor.updateStartStopCommands()
 				serviceEditor.serviceIsDirty = false
 				serviceEditor.doUpdateGui()
 				serviceEditor.pluginLoading = false
@@ -283,23 +470,36 @@ ServiceEditor {
 					serviceEditor.setOperationInProgress(false, "")
 				}
 
-				if (serviceEditor.commandsController){
-					// isStartable/isStoppable treat undefined as neither (agent offline).
-					serviceEditor.commandsController.setCommandIsEnabled("Start", serviceEditor.serviceStatusModel.isStartable(serviceEditor.serviceState) && serviceEditor.isConfigured)
-					serviceEditor.commandsController.setCommandIsEnabled("Stop", serviceEditor.serviceStatusModel.isStoppable(serviceEditor.serviceState))
-				}
+				// isStartable/isStoppable treat undefined as neither (agent offline).
+				serviceEditor.updateStartStopCommands()
+				serviceEditor.continueSettingsRestart()
+			}
+		}
+
+		// The answer to the stop: RUNNING in it means the service was not stopped
+		onServiceStopped: {
+			if (serviceId === serviceEditor.serviceId && serviceEditor.settingsRestartPhase === "stopping"
+					&& serviceEditor.serviceStatusModel.isRunning(serviceEditor.serviceState)){
+				serviceEditor.abortSettingsRestart()
 			}
 		}
 
 		onStartServiceFailed: {
 			if (serviceId === serviceEditor.serviceId){
 				serviceEditor.setOperationInProgress(false, "")
+				if (serviceEditor.settingsRestartPhase === "starting"){
+					serviceEditor.setSettingsRestartPhase("")
+					PopupManager.addErrorMessage(qsTr("Unable to start the service again"), true)
+				}
 			}
 		}
 
 		onStopServiceFailed: {
 			if (serviceId === serviceEditor.serviceId){
 				serviceEditor.setOperationInProgress(false, "")
+				if (serviceEditor.settingsRestartPhase === "stopping"){
+					serviceEditor.abortSettingsRestart()
+				}
 			}
 		}
 

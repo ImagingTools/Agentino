@@ -176,6 +176,29 @@ input ClearServiceInput {
 	serviceId: ID!
 }
 
+# GUI and settings of the server configurator of a service ("Service Settings" page of the service editor).
+# The configurator is the binary <service type>ServerConfigurator next to the service binary (e.g.
+# PumaServerConfigurator for Puma). The agent runs it without its GUI (--settings-export / --settings-import,
+# ImtCore CSettingsCommandLineHandlerComp): the configurator reads and writes the settings file of the service.
+type ServiceConfiguratorPayload {
+	serviceId: ID
+	# Path of the configurator binary on the agent
+	configuratorPath: String
+	# Main QML of the GUI of the configurator, read from the configurator binary (an imtgui Configurator)
+	qml: String
+	# The settings as the configurator represents them: JSON of the ParamsSet of the GUI of the configurator
+	settings: String
+	successful: Boolean
+	# Why the request failed (no configurator, the configurator failed or refused the settings)
+	message: String
+}
+
+input ServiceConfiguratorSettingsInput {
+	serviceId: ID!
+	# JSON of the ParamsSet of the GUI of the configurator
+	settings: String!
+}
+
 type PluginInfo {
 	servicePath: String!
 	inputConnections: [InputConnection]
@@ -235,6 +258,7 @@ type Query {
 	GetServiceLog (input: CollectionViewParams): MessageListPayload!
 	GetServiceStatus (input: InputId): ServiceStatusResponse!
 	GetServiceSettings (input: ServiceInput): ServiceSettingsPayload!
+	GetServiceConfigurator (input: ServiceInput): ServiceConfiguratorPayload!
 	AvailableConnections (input: AvailableConnectionsInput): AvailableConnectionsPayload!
 }
 
@@ -250,6 +274,7 @@ type Mutation {
 	ServicesRemove (input: RemoveElementsInput): RemovedNotificationPayload!
 	UpdateConnectionUrl (input: ConnectionUrlInput): UpdateConnectionUrlResponse!
 	UpdateServiceSettings (input: ServiceSettingsInput): ServiceSettingsPayload!
+	UpdateServiceConfiguratorSettings (input: ServiceConfiguratorSettingsInput): ServiceConfiguratorPayload!
 	SetOutputConnection (input: SetOutputConnectionInput): SetOutputConnectionResponse!
 	UpdateServiceVersion (input: UpdateServiceVersionInput): UpdateServiceVersionResponse!
 	CancelServiceVersionUpdate (input: CancelServiceVersionUpdateInput): CancelServiceVersionUpdateResponse!

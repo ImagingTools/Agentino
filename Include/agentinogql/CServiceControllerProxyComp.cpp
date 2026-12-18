@@ -1280,6 +1280,50 @@ sdl::V1_0::agentino::CServiceSettingsPayload CServiceControllerProxyComp::OnUpda
 }
 
 
+sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerProxyComp::OnGetServiceConfigurator(
+			const sdl::V1_0::agentino::CGetServiceConfiguratorGqlRequest& getServiceConfiguratorRequest,
+			const ::imtgql::CGqlRequest& gqlRequest,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::GetServiceConfiguratorRequestArguments arguments = getServiceConfiguratorRequest.GetRequestedArguments();
+	if (!arguments.input.has_value()){
+		return sdl::V1_0::agentino::CServiceConfiguratorPayload();
+	}
+
+	sdl::V1_0::agentino::CServiceConfiguratorPayload retVal = SendModelRequest<sdl::V1_0::agentino::CServiceConfiguratorPayload>(gqlRequest, errorMessage);
+	if (!errorMessage.isEmpty()){
+		const QByteArray serviceId = arguments.input->serviceId.has_value() ? *arguments.input->serviceId : QByteArray();
+		errorMessage = DescribeProxyError(serviceId, errorMessage);
+		SendErrorMessage(0, errorMessage, "CServiceControllerProxyComp");
+		return sdl::V1_0::agentino::CServiceConfiguratorPayload();
+	}
+
+	return retVal;
+}
+
+
+sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerProxyComp::OnUpdateServiceConfiguratorSettings(
+			const sdl::V1_0::agentino::CUpdateServiceConfiguratorSettingsGqlRequest& updateServiceConfiguratorSettingsRequest,
+			const ::imtgql::CGqlRequest& gqlRequest,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::UpdateServiceConfiguratorSettingsRequestArguments arguments = updateServiceConfiguratorSettingsRequest.GetRequestedArguments();
+	if (!arguments.input.has_value()){
+		return sdl::V1_0::agentino::CServiceConfiguratorPayload();
+	}
+
+	sdl::V1_0::agentino::CServiceConfiguratorPayload retVal = SendModelRequest<sdl::V1_0::agentino::CServiceConfiguratorPayload>(gqlRequest, errorMessage);
+	if (!errorMessage.isEmpty()){
+		const QByteArray serviceId = arguments.input->serviceId.has_value() ? *arguments.input->serviceId : QByteArray();
+		errorMessage = DescribeProxyError(serviceId, errorMessage);
+		SendErrorMessage(0, errorMessage, "CServiceControllerProxyComp");
+		return sdl::V1_0::agentino::CServiceConfiguratorPayload();
+	}
+
+	return retVal;
+}
+
+
 // reimplemented (sdl::V1_0::agentino::CServicesGqlHandlerCompBase)
 
 QJsonObject CServiceControllerProxyComp::CreateInternalResponse(
@@ -1396,6 +1440,26 @@ QJsonObject CServiceControllerProxyComp::CreateInternalResponse(
 			errorMessage,
 			[&](const auto& req, const auto& gqlReq, QString& err){
 				return OnUpdateServiceSettings(req, gqlReq, err);
+			});
+	}
+	if (sdl::V1_0::agentino::CGetServiceConfiguratorGqlRequest::GetCommandId() == commandId){
+		return CreateResponse<
+			sdl::V1_0::agentino::CGetServiceConfiguratorGqlRequest,
+			sdl::V1_0::agentino::CServiceConfiguratorPayload>(
+			gqlRequest,
+			errorMessage,
+			[&](const auto& req, const auto& gqlReq, QString& err){
+				return OnGetServiceConfigurator(req, gqlReq, err);
+			});
+	}
+	if (sdl::V1_0::agentino::CUpdateServiceConfiguratorSettingsGqlRequest::GetCommandId() == commandId){
+		return CreateResponse<
+			sdl::V1_0::agentino::CUpdateServiceConfiguratorSettingsGqlRequest,
+			sdl::V1_0::agentino::CServiceConfiguratorPayload>(
+			gqlRequest,
+			errorMessage,
+			[&](const auto& req, const auto& gqlReq, QString& err){
+				return OnUpdateServiceConfiguratorSettings(req, gqlReq, err);
 			});
 	}
 	if (sdl::V1_0::agentino::CAvailableConnectionsGqlRequest::GetCommandId() == commandId){
