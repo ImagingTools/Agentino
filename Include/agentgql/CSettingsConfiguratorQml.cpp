@@ -18,6 +18,9 @@
 #include <QtQml/QQmlEngine>
 #include <QtQml/QQmlError>
 
+// Agentino includes
+#include <agentgql/CSettingsResourcesArchive.h>
+
 
 namespace agentgql
 {
@@ -114,6 +117,28 @@ CSettingsConfiguratorQml::~CSettingsConfiguratorQml()
 
 	// The thread does not run anymore: its object may be deleted here
 	delete m_engineThreadContextPtr;
+}
+
+
+bool CSettingsConfiguratorQml::ReadForService(const QString& servicePath, QByteArray& qmlContent, QString& errorMessage)
+{
+	qmlContent.clear();
+	errorMessage.clear();
+
+	const CSettingsResourcesArchive::ReadResult result = CSettingsResourcesArchive::ReadFile(
+				servicePath,
+				CSettingsResourcesArchive::s_settingsConfiguratorFileName,
+				qmlContent,
+				errorMessage);
+	if (result == CSettingsResourcesArchive::RR_FOUND){
+		return true;
+	}
+
+	if (result == CSettingsResourcesArchive::RR_ERROR){
+		return false;
+	}
+
+	return ReadFromBinary(servicePath, qmlContent, errorMessage);
 }
 
 

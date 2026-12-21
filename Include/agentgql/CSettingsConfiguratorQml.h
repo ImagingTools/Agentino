@@ -21,11 +21,11 @@ namespace agentgql
 /**
 	SettingsConfigurator.qml of a service, run in a QML engine.
 
-	The service compiles the file into its resources at build time (ImtCore/Config/CMake/SettingsConfiguratorQml.cmake):
-	it knows where the settings file of the service is (depending on the operating system and the user), reads and
-	writes it, and gets and sets the connections and the tracing level of the service in its content.
-	Agentino reads the file from the binary of the service and calls its functions; the content of the file is not
-	parsed here.
+	The service creates the file at build time and puts it into its settings resources, the archive next to its binary
+	(ImtCore/Config/CMake/SettingsResources.cmake, see CSettingsResourcesArchive); an older service compiled it into
+	the resources of its binary. The file knows where the settings file of the service is (depending on the operating
+	system and the user), reads and writes it, and gets and sets the connections and the tracing level of the service
+	in its content. Agentino calls its functions; the content of the file is not parsed here.
 
 	The QML engine runs in a thread of its own: reading and writing the file are asynchronous in QML and wait for
 	the events of that thread, while the calling thread is blocked and processes no events meanwhile.
@@ -52,7 +52,15 @@ public:
 	~CSettingsConfiguratorQml();
 
 	/**
-		Reads SettingsConfigurator.qml from the resources of the binary of a service.
+		Reads SettingsConfigurator.qml of a service: from the settings resources of the service binary, else (a service
+		built before them) from the resources of the binary.
+		\return	false with an empty \a errorMessage if the service has no SettingsConfigurator.qml.
+	*/
+	static bool ReadForService(const QString& servicePath, QByteArray& qmlContent, QString& errorMessage);
+
+	/**
+		Reads SettingsConfigurator.qml from the resources of the binary of a service (a service built before the
+		settings resources).
 		\return	false with an empty \a errorMessage if the binary has no SettingsConfigurator.qml.
 	*/
 	static bool ReadFromBinary(const QString& binaryPath, QByteArray& qmlContent, QString& errorMessage);

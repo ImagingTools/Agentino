@@ -23,6 +23,7 @@
 #include <imtservice/CUrlConnectionLinkParam.h>
 
 // Agentino includes
+#include <agentgql/CSettingsResourcesArchive.h>
 #include <agentinodata/agentinodata.h>
 #include <agentinodata/CServiceInfo.h>
 
@@ -362,8 +363,8 @@ imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::Get
 		return nullptr;
 	}
 
-	// The settings of the service from its settings file over SettingsConfigurator.qml in the resources of the
-	// service binary; a service built without it still has the ServiceSettings plug-in
+	// The settings of the service from its settings file over SettingsConfigurator.qml in the settings resources of
+	// the service; a service built without it still has the ServiceSettings plug-in
 	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr = GetSettingsConfiguratorConnectionCollection(servicePath);
 	if (connectionCollectionPtr.IsValid()){
 		return connectionCollectionPtr;
@@ -377,15 +378,17 @@ imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::Get
 {
 	const QFileInfo binaryFileInfo(servicePath);
 	const QDateTime binaryTime = binaryFileInfo.lastModified();
+	const QDateTime archiveTime = CSettingsResourcesArchive::GetArchiveTime(servicePath);
 	const QByteArray key = servicePath.toUtf8();
 
 	QMutexLocker locker(&m_settingsConfiguratorMutex);
 
 	SettingsConfiguratorMap::iterator infoIter = m_settingsConfiguratorMap.find(key);
-	if (infoIter == m_settingsConfiguratorMap.end() || infoIter->binaryTime != binaryTime){
-		// The binary is read once per version of it: also a binary without SettingsConfigurator.qml is remembered
+	if (infoIter == m_settingsConfiguratorMap.end() || infoIter->binaryTime != binaryTime || infoIter->archiveTime != archiveTime){
+		// The service is read once per version of it: also a service without SettingsConfigurator.qml is remembered
 		SettingsConfiguratorInfo info;
 		info.binaryTime = binaryTime;
+		info.archiveTime = archiveTime;
 
 		QString errorMessage;
 		info.collectionPtr = CSettingsConfiguratorConnectionCollection::CreateForService(servicePath, errorMessage);

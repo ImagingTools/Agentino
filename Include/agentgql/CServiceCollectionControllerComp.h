@@ -106,8 +106,8 @@ private:
 	bool IsServicePathInUse(const QByteArray& servicePath, const QByteArray& excludeObjectId) const;
 
 	/**
-		Connection collection over SettingsConfigurator.qml in the resources of the service binary, nullptr if the
-		binary has no SettingsConfigurator.qml: then the ServiceSettings plug-in of the service is used.
+		Connection collection over SettingsConfigurator.qml in the settings resources of the service, nullptr if the
+		service has no SettingsConfigurator.qml: then the ServiceSettings plug-in of the service is used.
 	*/
 	imtservice::IConnectionCollectionSharedPtr GetSettingsConfiguratorConnectionCollection(const QString& servicePath) const;
 
@@ -146,8 +146,10 @@ protected:
 
 	struct SettingsConfiguratorInfo
 	{
-		QDateTime binaryTime;	///< the binary is read again when it changed (a new version was installed)
-		std::shared_ptr<CSettingsConfiguratorConnectionCollection> collectionPtr;	///< nullptr: the binary has no SettingsConfigurator.qml
+		// The service is read again when one of them changed (a new version was installed)
+		QDateTime binaryTime;
+		QDateTime archiveTime;	///< of the settings resources, invalid if there are none
+		std::shared_ptr<CSettingsConfiguratorConnectionCollection> collectionPtr;	///< nullptr: the service has no SettingsConfigurator.qml
 	};
 
 	typedef QMap<QByteArray, SettingsConfiguratorInfo> SettingsConfiguratorMap;

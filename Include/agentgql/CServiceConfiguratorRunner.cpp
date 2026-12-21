@@ -76,29 +76,34 @@ QString CServiceConfiguratorRunner::GetConfiguratorFileName(const QString& name)
 }
 
 
-bool CServiceConfiguratorRunner::ExportSettings(const QString& configuratorPath, QJsonObject& settings, QString& qml, QString& errorMessage)
+bool CServiceConfiguratorRunner::ExportSettings(
+			const QString& configuratorPath,
+			QJsonObject& settings,
+			QString& qml,
+			QString& errorMessage,
+			bool isSettingsCommandLineKnown)
 {
 	settings = QJsonObject();
 	qml.clear();
 
 	QJsonObject result;
-	if (!Run(configuratorPath, s_exportOption, QJsonObject(), result, errorMessage)){
+	if (!Run(configuratorPath, s_exportOption, QJsonObject(), result, errorMessage, isSettingsCommandLineKnown)){
 		return false;
 	}
 
 	settings = result.value(QStringLiteral("settings")).toObject();
 	qml = result.value(QStringLiteral("qml")).toString();
-	if (qml.isEmpty()){
-		errorMessage = QStringLiteral("The configurator '%1' has no GUI (its main QML is not set)").arg(configuratorPath);
-
-		return false;
-	}
 
 	return true;
 }
 
 
-bool CServiceConfiguratorRunner::ImportSettings(const QString& configuratorPath, const QJsonObject& settings, QJsonObject& currentSettings, QString& errorMessage)
+bool CServiceConfiguratorRunner::ImportSettings(
+			const QString& configuratorPath,
+			const QJsonObject& settings,
+			QJsonObject& currentSettings,
+			QString& errorMessage,
+			bool isSettingsCommandLineKnown)
 {
 	currentSettings = QJsonObject();
 
@@ -106,7 +111,7 @@ bool CServiceConfiguratorRunner::ImportSettings(const QString& configuratorPath,
 	content[QStringLiteral("settings")] = settings;
 
 	QJsonObject result;
-	if (!Run(configuratorPath, s_importOption, content, result, errorMessage)){
+	if (!Run(configuratorPath, s_importOption, content, result, errorMessage, isSettingsCommandLineKnown)){
 		return false;
 	}
 
@@ -118,11 +123,17 @@ bool CServiceConfiguratorRunner::ImportSettings(const QString& configuratorPath,
 
 // private static methods
 
-bool CServiceConfiguratorRunner::Run(const QString& configuratorPath, const QString& option, const QJsonObject& content, QJsonObject& result, QString& errorMessage)
+bool CServiceConfiguratorRunner::Run(
+			const QString& configuratorPath,
+			const QString& option,
+			const QJsonObject& content,
+			QJsonObject& result,
+			QString& errorMessage,
+			bool isSettingsCommandLineKnown)
 {
 	result = QJsonObject();
 
-	if (!SupportsSettingsCommandLine(configuratorPath)){
+	if (!isSettingsCommandLineKnown && !SupportsSettingsCommandLine(configuratorPath)){
 		errorMessage = QStringLiteral("The configurator '%1' cannot export its settings: it was built before the export of the settings in ImtCore").arg(configuratorPath);
 
 		return false;

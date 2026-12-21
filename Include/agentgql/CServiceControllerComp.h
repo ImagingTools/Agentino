@@ -117,8 +117,15 @@ private:
 	/**
 		Path of the server configurator of the service: <service type>ServerConfigurator, else
 		<service name>ServerConfigurator, next to the service binary. Empty on failure.
+		\param servicePath	path of the service binary.
 	*/
-	QString GetServiceConfiguratorPath(const QByteArray& serviceId, QString& errorMessage) const;
+	QString GetServiceConfiguratorPath(const QByteArray& serviceId, QString& servicePath, QString& errorMessage) const;
+
+	/**
+		Main QML of the GUI of the settings from the settings resources of the service (settingsViewMain.qml).
+		\a qml is empty if the service has none; false if the archive cannot be read.
+	*/
+	bool ReadSettingsView(const QString& servicePath, QString& qml, QString& errorMessage) const;
 
 protected:
 	I_REF(agentinodata::IServiceController, m_serviceControllerCompPtr);

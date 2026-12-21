@@ -43,6 +43,8 @@ if(QT_VERSION_MAJOR EQUAL 6)
 	# CVersionInfoFile reads version.info from the archives with QuaZip, which uses QTextCodec (Core5Compat in Qt 6),
 	# as imtzip does (ImtCoreLibraryDependencies.cmake); the packages linking agentinogql (AgentinoGqlPck) get it from here.
 	declare_target_dependencies(agentinogql			LINK_SCOPE PUBLIC	Qt${QT_VERSION_MAJOR}::Core5Compat)
+	# CSettingsResourcesArchive reads the settings resources of the services with QuaZip too.
+	declare_target_dependencies(agentgql			LINK_SCOPE PUBLIC	Qt${QT_VERSION_MAJOR}::Core5Compat)
 
 	# GNU ld links from left to right, and the GCC of the Linux distributions passes --as-needed: libQt6Core5Compat.so
 	# is dropped when nothing has needed it yet, while the objects of the static libquazip.a are taken later (the last

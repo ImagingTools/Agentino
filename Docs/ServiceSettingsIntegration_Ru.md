@@ -15,22 +15,31 @@
 
 1. [Как это работает](#1-как-это-работает)
 2. [Краткий список требований](#2-краткий-список-требований)
-3. [Бинарник сервиса: SettingsConfigurator.qml](#3-бинарник-сервиса-settingsconfiguratorqml)
+3. [Архив настроек сервиса (settingsResources)](#3-архив-настроек-сервиса-settingsresources)
 4. [Конфигуратор сервиса](#4-конфигуратор-сервиса)
 5. [Где лежит файл настроек](#5-где-лежит-файл-настроек)
 6. [Проверка](#6-проверка)
 7. [Сообщения об ошибках и их причины](#7-сообщения-об-ошибках-и-их-причины)
-8. [Справочник: imt_add_settings_configurator_qml](#8-справочник-imt_add_settings_configurator_qml)
+8. [Справочник: imt_add_settings_resources](#8-справочник-imt_add_settings_resources)
 
 ## 1. Как это работает
 
-Есть два независимых механизма. Их можно подключать по отдельности.
+При сборке сервиса рядом с его бинарником создаётся zip-архив настроек
+`<имя бинарника>.settingsResources.zip` (без `.exe`), например
+`PumaServerPg.settingsResources.zip`. В нём два файла:
+
+* `SettingsConfigurator.qml` — генерируется из ACC-файлов сервиса;
+* `settingsViewMain.qml` — копия главного QML конфигуратора (`Configurator` из
+  `imtgui`), то есть интерфейс страницы настроек.
+
+Агент читает эти файлы прямо из архива, не распаковывая его. Бинарник сервиса
+агент не читает, поэтому сервис может быть упакован или зашифрован.
+
+Есть два механизма, их можно подключать по отдельности.
 
 **Механизм 1. Соединения и уровень трассировки (вкладки сервиса, топология).**
-При сборке сервиса из его ACC-файлов генерируется файл `SettingsConfigurator.qml`
-и компилируется в ресурсы бинарника без сжатия. Агент находит его прямо в байтах
-бинарника по первой строке `// ImtCore SettingsConfigurator.qml`, загружает в свой
-QML-движок и вызывает его функции:
+Агент загружает `SettingsConfigurator.qml` из архива в свой QML-движок и вызывает
+его функции:
 
 * `getSettingsPath()` — путь к файлу настроек;
 * `readSettings()` и `writeSettings()` — чтение и запись этого файла;
@@ -39,31 +48,37 @@ QML-движок и вызывает его функции:
 
 Сам сервис этот файл не запускает и ничего для него во время работы не делает.
 
-Если в бинарнике `SettingsConfigurator.qml` нет, агент, как раньше, ищет плагин
-`Plugins/<имя бинарника>Settings` рядом с сервисом. Это запасной вариант.
+Если архива нет, агент ищет `SettingsConfigurator.qml` в ресурсах бинарника так,
+как это делали сервисы, собранные до появления архива. Если не найдёт и там,
+ищет, как раньше, плагин `Plugins/<имя бинарника>Settings` рядом с сервисом.
 
 **Механизм 2. Страница Service Settings (просмотр и правка всех настроек).**
-Агент ищет рядом с бинарником сервиса конфигуратор
-`<тип сервиса>ServerConfigurator[.exe]`, а если его нет, то
-`<имя сервиса>ServerConfigurator[.exe]`. Конфигуратор запускается без окна:
+Интерфейс страницы агент берёт из `settingsViewMain.qml` архива. Значения
+настроек читает и записывает конфигуратор сервиса: агент ищет рядом с бинарником
+сервиса `<тип сервиса>ServerConfigurator[.exe]`, а если его нет, то
+`<имя сервиса>ServerConfigurator[.exe]`, и запускает его без окна:
 
 * `--settings-export=<файл>` — конфигуратор читает файл настроек и отдаёт JSON
-  с настройками и текст своего главного QML (`Configurator` из `imtgui`);
+  с настройками (и текст своего главного QML: он нужен, только если в архиве
+  нет `settingsViewMain.qml`);
 * `--settings-import=<файл>` — конфигуратор принимает изменённые настройки и
   записывает их в файл настроек.
 
-Клиент Агентино создаёт полученный QML у себя внутри страницы, во встроенном
-режиме. Сохранение идёт кнопкой **Save** панели команд, работают **Undo** и
-**Redo**. Если сервис запущен, Агентино предлагает перезапустить его:
-останавливает сервис, записывает настройки и запускает снова.
+Клиент Агентино создаёт QML у себя внутри страницы, во встроенном режиме.
+Сохранение идёт кнопкой **Save** панели команд, работают **Undo** и **Redo**.
+Если сервис запущен, Агентино предлагает перезапустить его: останавливает
+сервис, записывает настройки и запускает снова.
 
 ```
-Бинарник сервиса (PumaServerPg.exe)          Конфигуратор (PumaServerConfigurator.exe)
-  └─ qrc: SettingsConfigurator.qml             ├─ --settings-export / --settings-import
-        │  (генерируется из ACC при сборке)     └─ qrc: главный QML (Configurator)
+PumaServerPg.settingsResources.zip           Конфигуратор (PumaServerConfigurator.exe)
+  ├─ SettingsConfigurator.qml                   └─ --settings-export / --settings-import
+  │    (генерируется из ACC при сборке)                (значения настроек)
+  └─ settingsViewMain.qml                              │
+       (главный QML конфигуратора)                     │
         ▼                                              ▼
   Агент: соединения, трассировка,             Агент → сервер → клиент Агентино:
-         путь к файлу настроек                страница Service Settings
+         путь к файлу настроек,               страница Service Settings
+         интерфейс страницы
         └──────────────── один и тот же файл настроек ────────────────┘
 ```
 
@@ -80,7 +95,9 @@ QML-движок и вызывает его функции:
 - [ ] `LocationType` не зависит от пользователя и от имени приложения, лучше всего
       104 (см. [раздел 5](#5-где-лежит-файл-настроек)). При 104 и 105 у элемента
       приложения задан `CompanyName`.
-- [ ] В CMake сервиса вызвана `imt_add_settings_configurator_qml(... CONNECTIONS_ELEMENT ...)`.
+- [ ] В CMake сервиса вызвана `imt_add_settings_resources(... CONNECTIONS_ELEMENT ... VIEW_QML ...)`.
+- [ ] Архив `<имя бинарника>.settingsResources.zip` поставляется вместе с
+      бинарником и лежит в той же папке.
 
 **Конфигуратор** (для механизма 2):
 
@@ -90,42 +107,48 @@ QML-движок и вызывает его функции:
       поддержкой `--settings-export`, и в его ACC заданы `Settings`,
       `SettingsRepresentationController` и `MainQmlPath`.
 - [ ] Конфигуратор читает и пишет **тот же** файл настроек, что и сервис.
-- [ ] Корень главного QML — `Configurator` из `imtgui`. QML работает без
-      C++-типов конфигуратора и без своих соседних файлов (см. [4.4](#44-главный-qml-конфигуратора)).
+- [ ] Главный QML конфигуратора (он же `VIEW_QML` в CMake сервиса): корень —
+      `Configurator` из `imtgui`, работает без C++-типов конфигуратора и без своих
+      соседних файлов (см. [4.4](#44-главный-qml-конфигуратора)).
 - [ ] Конфигуратор с ключами `--settings-export` и `--settings-import` ничего не
       показывает, не ждёт ввода пользователя и завершается быстрее чем за 60 с.
 
 **Версии:** нужны ImtCore с этими изменениями и новый агент Агентино.
-Генератор `SettingsConfigurator.qml` вошёл в ImtCore PR #1384. Параметр
-`CONNECTIONS_ELEMENT`, обработчик командной строки `SettingsCommandLineHandler` и
-встроенный режим `Configurator` пока в ветке ImtCore
-`feature/settings-configurator-connections`.
+Функция `imt_add_settings_resources`, параметр `CONNECTIONS_ELEMENT`, обработчик
+командной строки `SettingsCommandLineHandler` и встроенный режим `Configurator`
+пока в ветке ImtCore `feature/settings-configurator-connections`.
 
-## 3. Бинарник сервиса: SettingsConfigurator.qml
+## 3. Архив настроек сервиса (settingsResources)
 
 ### 3.1. CMake
 
 В `CMakeLists.txt` сервиса добавьте вызов после
-`${ACFDIR}/Config/CMake/ApplicationConfig.cmake`: к этому моменту должны
-существовать цель и `acf_wrap_resources()`. Пример из
+`${ACFDIR}/Config/CMake/ApplicationConfig.cmake`: к этому моменту должна
+существовать цель и её папка вывода. Пример из
 `Puma/Impl/PumaServerPg/CMake/CMakeLists.txt`:
 
 ```cmake
 include(${ACFDIR}/Config/CMake/CustomBuild.cmake)
 include(${ACFDIR}/Config/CMake/ApplicationConfig.cmake)
 
-# SettingsConfigurator.qml in the resources of the service: Agentino gets the settings of the service (path of the
-# settings file, connections, tracing level) from it, see ImtCore/Config/CMake/SettingsConfiguratorQml.cmake.
-include(${IMTCOREDIR}/Config/CMake/SettingsConfiguratorQml.cmake)
-imt_add_settings_configurator_qml(
+# Settings resources of the service, PumaServerPg.settingsResources.zip next to the binary: SettingsConfigurator.qml
+# (Agentino gets the path of the settings file, the connections and the tracing level of the service from it) and the
+# main QML of the GUI of the settings, see ImtCore/Config/CMake/SettingsResources.cmake.
+set(settingsResourcesInstall "")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+	set(settingsResourcesInstall INSTALL_DESTINATION bin INSTALL_COMPONENT ${PROJECT_NAME})
+endif()
+include(${IMTCOREDIR}/Config/CMake/SettingsResources.cmake)
+imt_add_settings_resources(
 	TARGET ${PROJECT_NAME}
 	SETTINGS_ACC "${PROJECT_SOURCE_DIR}/../../../Partitura/PumaVoce.arp/PumaSettings.acc"
 	SETTINGS_ELEMENT FileAutoPersistence
 	APPLICATION_ACC "${PROJECT_SOURCE_DIR}/../${PROJECT_NAME}.acc"
 	APPLICATION_ELEMENT Application
 	CONNECTIONS_ELEMENT ConnectionCollection
-	RESOURCE_PATH "Puma/SettingsConfigurator.qml"
-	OUTPUT_DIR "${AUX_INCLUDE_DIR}/${PROJECT_NAME}/SettingsConfigurator"
+	VIEW_QML "${PROJECT_SOURCE_DIR}/../../PumaServerConfigurator/Qml/PumaServerConfigurator.qml"
+	OUTPUT_DIR "${AUX_INCLUDE_DIR}/${PROJECT_NAME}/SettingsResources"
+	${settingsResourcesInstall}
 )
 ```
 
@@ -136,24 +159,33 @@ imt_add_settings_configurator_qml(
 * `CONNECTIONS_ELEMENT` — элемент `ConnectionCollection` в `SETTINGS_ACC`. Без него
   файл генерируется, но в нём не будет соединений и трассировки, и для
   механизма 1 он бесполезен.
-* `RESOURCE_PATH` — путь внутри ресурсов (`qrc:/qml/<RESOURCE_PATH>`). Агенту он
-  не важен, агент ищет файл по сигнатуре.
+* `VIEW_QML` — главный QML конфигуратора, тот же файл, на который указывает
+  `MainQmlPath` в ACC конфигуратора. В архиве он называется `settingsViewMain.qml`.
+* `INSTALL_DESTINATION` и `INSTALL_COMPONENT` — правило `install` для архива. В
+  Puma оно нужно только на Linux, где сервис ставится через `cmake --install`.
 
-Изменения в `.cpp` и `Main.cpp` сервиса **не нужны**: файл нужен только агенту.
+Изменения в `.cpp` и `Main.cpp` сервиса **не нужны**: в ресурсы бинарника ничего
+не добавляется, архив нужен только агенту.
 
-`Q_INIT_RESOURCE(<TARGET>Generated)` нужен, только если ресурсы попадают в
-статическую библиотеку, а приложение само загружает
-`qrc:/qml/.../SettingsConfigurator.qml`. Ресурсы исполняемого файла в бинарник
-попадают и без него. Агенту достаточно, чтобы байты файла были в бинарнике.
-
-Файл пересоздаётся при изменении ACC-файлов, шаблона или генератора. При сборке
-CMake пишет строку вида:
+Архив создаётся сразу в папке вывода бинарника (`Bin/<конфигурация>_<платформа>`).
+Он пересоздаётся при изменении ACC-файлов, `VIEW_QML`, шаблона или генератора,
+даже если бинарник не перелинковывается. При сборке CMake пишет строку вида:
 
 ```
-Generated .../SettingsConfigurator.qml: LocationType=104, path="Puma/Puma Server/PumaServerSettings.xml", company="ImagingTools", connections=3
+Generated .../SettingsConfigurator.qml: LocationType=104, path="Puma/Puma Server/PumaServerSettings.xml", company="ImagingTools", connections=1
 ```
 
 Проверьте, что `connections` равно числу соединений сервиса.
+
+**Поставка.** Архив должен лежать рядом с бинарником и в установке. Установщик
+Puma для Windows (`Install/PumaServerPg/PumaServerPg.iss`) забирает все файлы папки
+`Bin`, кроме `*.exe`, `*.pdb`, `*.manifest` и `*.arp`, так что архив попадает в
+установку сам. Если у вашего установщика явный список файлов, добавьте архив в
+него. Если сервис и его версии ставит Агентино, архив должен быть в архиве
+версии рядом с бинарником.
+
+Архив содержит QML, который агент выполняет у себя в процессе с правом читать и
+писать файлы. Защищайте его так же, как бинарник: права на папку установки.
 
 ### 3.2. ACC-файл настроек
 
@@ -206,6 +238,12 @@ Generated .../SettingsConfigurator.qml: LocationType=104, path="Puma/Puma Server
 установочный пакет сервиса и лежать рядом с ним. Это касается и версий,
 которые ставит Агентино.
 
+Если у сервиса есть архив с `settingsViewMain.qml`, агент считает, что
+конфигуратор собран с тем же ImtCore и поддерживает `--settings-export`, и
+бинарник конфигуратора не проверяет. Конфигуратор тоже может быть упакован или
+зашифрован. Без архива агент ищет строку `--settings-export` в бинарнике
+конфигуратора, чтобы не запустить старый конфигуратор с окном.
+
 ### 4.2. ACC конфигуратора
 
 Поддержку командной строки даёт компонент `SettingsCommandLineHandler`
@@ -217,7 +255,7 @@ Generated .../SettingsConfigurator.qml: LocationType=104, path="Puma/Puma Server
 |---|---|---|
 | `Settings` | `PumaSettings` | набор настроек, который читается и пишется |
 | `SettingsRepresentationController` | `PumaSettingsRepresentation` | JSON-представление настроек для `Configurator` |
-| `MainQmlPath` | `:/qml/Puma/PumaServerConfigurator.qml` | главный QML, его текст уходит в Агентино |
+| `MainQmlPath` | `:/qml/Puma/PumaServerConfigurator.qml` | главный QML конфигуратора. Агентино берёт его текст, только если в архиве сервиса нет `settingsViewMain.qml` |
 | `CompanyName` | `ImagingTools` | нужен при `LocationType` 104 и 105 |
 
 Пример из `Puma/Impl/PumaServerConfigurator/PumaServerConfigurator.acc`:
@@ -258,44 +296,15 @@ Generated .../SettingsConfigurator.qml: LocationType=104, path="Puma/Puma Server
 
 ### 4.3. CMake и Main.cpp конфигуратора
 
-Для страницы Service Settings в CMake конфигуратора ничего добавлять не нужно.
-Пример из Puma (`Impl/PumaServerConfigurator/CMake/CMakeLists.txt`) тоже вызывает
-`imt_add_settings_configurator_qml`, но **без** `CONNECTIONS_ELEMENT` и с
-`SETTINGS_INSTANCE_ELEMENT`. Это нужно, только если сам конфигуратор хочет
-пользоваться `SettingsConfigurator.qml`:
-
-```cmake
-include(${IMTCOREDIR}/Config/CMake/SettingsConfiguratorQml.cmake)
-imt_add_settings_configurator_qml(
-	TARGET ${PROJECT_NAME}
-	SETTINGS_ACC "${PROJECT_SOURCE_DIR}/../../../Partitura/PumaVoce.arp/PumaSettings.acc"
-	SETTINGS_ELEMENT FileAutoPersistence
-	APPLICATION_ACC "${PROJECT_SOURCE_DIR}/../${PROJECT_NAME}.acc"
-	APPLICATION_ELEMENT Application
-	SETTINGS_INSTANCE_ELEMENT PumaSettings
-	RESOURCE_PATH "Puma/SettingsConfigurator.qml"
-	OUTPUT_DIR "${AUX_INCLUDE_DIR}/${PROJECT_NAME}/SettingsConfigurator"
-)
-```
-
-В этом случае в `Main.cpp` регистрируется ресурс и разрешается доступ
-`XMLHttpRequest` к локальным файлам, до создания QML-движка:
-
-```cpp
-Q_INIT_RESOURCE(PumaServerConfiguratorGenerated);
-
-// The generated SettingsConfigurator.qml reads and writes the server settings file over XMLHttpRequest on a file URL.
-qputenv("QML_XHR_ALLOW_FILE_READ", "1");
-qputenv("QML_XHR_ALLOW_FILE_WRITE", "1");
-```
-
-Агенту эти переменные не нужны: он задаёт их в своём процессе сам.
+Ничего добавлять не нужно. Архив настроек собирается в CMake сервиса, а
+конфигуратор только читает и пишет значения через `Settings`.
 
 ### 4.4. Главный QML конфигуратора
 
-Агент передаёт в Агентино **только текст главного QML** (`MainQmlPath`). Клиент
-Агентино создаёт его через `Qt.createQmlObject` в своём движке: в веб-клиенте это
-JQML. Отсюда требования:
+Агентино показывает на странице **только главный QML**: `settingsViewMain.qml` из
+архива сервиса (копию `VIEW_QML`), а если его там нет — текст `MainQmlPath`
+конфигуратора. Клиент Агентино создаёт его через `Qt.createQmlObject` в своём
+движке: в веб-клиенте это JQML. Отсюда требования:
 
 1. **Корень — `Configurator` из `imtgui`.** Агентино проверяет у объекта
    `localSettings` и сигнал `saveSettings`. Undo, Redo и Save панели команд
@@ -305,11 +314,10 @@ JQML. Отсюда требования:
    `imtgui`, `imtcontrols`, `com.imtcore.imtqml` и т. п.). Типы, которые
    конфигуратор регистрирует из C++ (`qmlRegisterType` в `Main.cpp`), в
    Агентино недоступны.
-3. **Соседние файлы недоступны.** Компоненты из других QML-файлов ресурсов
-   конфигуратора (`LdapGroupTreeView.qml` и т. п.) в Агентино не найдутся. Не
-   объявляйте их в главном файле напрямую (`LdapGroupTreeView {}` сломает
-   создание всего QML). Загружайте их через `Qt.createComponent` с проверкой и
-   пропускайте при неудаче.
+3. **Соседние файлы недоступны.** Компоненты из других QML-файлов конфигуратора
+   (`LdapGroupTreeView.qml` и т. п.) в Агентино не найдутся. Не объявляйте их в
+   главном файле напрямую (`LdapGroupTreeView {}` сломает создание всего QML).
+   Загружайте их через `Qt.createComponent` с проверкой и пропускайте при неудаче.
 4. **Встроенный режим.** Если у родителя есть свойство `isConfiguratorHost`,
    `Configurator` ставит `embedded: true`. В этом режиме он не меняет состояние
    приложения и не показывает кнопку Close. Код главного QML, который трогает
@@ -401,14 +409,15 @@ Configurator {
 
 ## 6. Проверка
 
-1. **SettingsConfigurator.qml попал в бинарник сервиса** (Windows):
+1. **Архив лежит рядом с бинарником и содержит оба файла** (в Windows 10 и новее
+   `tar` умеет показывать содержимое zip):
 
    ```bat
-   findstr /m /c:"// ImtCore SettingsConfigurator.qml" PumaServerPg.exe
+   tar -tf PumaServerPg.settingsResources.zip
    ```
 
-   Команда должна вывести имя файла. Сгенерированный файл можно посмотреть в
-   `OUTPUT_DIR/SettingsConfigurator.qml`.
+   Должны быть выведены `SettingsConfigurator.qml` и `settingsViewMain.qml`.
+   Сгенерированный файл можно посмотреть и в `OUTPUT_DIR/Content/SettingsConfigurator.qml`.
 
 2. **Конфигуратор экспортирует настройки:**
 
@@ -417,10 +426,8 @@ Configurator {
    echo %ERRORLEVEL%
    ```
 
-   Код возврата должен быть `0`. В `settings.json` должны быть `"successful": true`,
-   непустой `settings` (с `parameters`), `qml` и
-   `"qmlPath": ":/qml/Puma/PumaServerConfigurator.qml"`. Окно при этом не
-   открывается.
+   Код возврата должен быть `0`. В `settings.json` должны быть `"successful": true`
+   и непустой `settings` (с `parameters`). Окно при этом не открывается.
 
 3. **Импорт:** в файл с `{"settings": <settings из экспорта>}` внесите изменение,
    выполните `--settings-import=<файл>` и убедитесь, что код `0`, а значение
@@ -441,20 +448,21 @@ the service».
 | Сообщение | Причина и решение |
 |---|---|
 | `No configurator of the service was found in '<папка>' (looked for ...)` | Конфигуратора нет рядом с сервисом, или у него другое имя. См. [4.1](#41-имя-и-расположение) |
-| `The configurator '...' cannot export its settings: it was built before the export of the settings in ImtCore` | Конфигуратор собран со старым ImtCore. Часто это старая копия рядом с сервисом: пересоберите и разложите новую |
-| `The configurator '...' has no GUI (its main QML is not set)` | Не задан `MainQmlPath` (`QmlFilePath`) |
-| `Unable to read the QML of the configurator '...'` | `MainQmlPath` указывает на файл, которого нет в ресурсах |
+| `The configurator '...' cannot export its settings: it was built before the export of the settings in ImtCore` | Архива настроек нет, а конфигуратор собран со старым ImtCore. Часто это старая копия рядом с сервисом: пересоберите и разложите новую |
+| `The service '...' has no GUI of its settings: neither its settings resources nor its configurator '...' give it` | В архиве нет `settingsViewMain.qml` (не задан `VIEW_QML`), и у конфигуратора не задан `MainQmlPath` (`QmlFilePath`) |
+| `Unable to read the QML of the configurator '...'` | `MainQmlPath` указывает на файл, которого нет в ресурсах конфигуратора |
+| `Unable to open '...settingsResources.zip'` / `The file '...' in '...settingsResources.zip' is damaged` | Архив настроек повреждён или не читается: пересоберите и разложите заново |
 | `The application has no settings to export` / `to import` | Не заданы `Settings` или `SettingsRepresentationController` |
 | `The settings were not saved: a value was refused` | Представление отклонило значение, ничего не записано |
 | `The configurator '...' did not finish in 60 s` | Конфигуратор что-то показывает, ждёт или слишком долго стартует |
-| `Unable to load plugin. Error: '...' has no SettingsConfigurator.qml in its resources and no connection settings plugin found next to it` | В бинарнике нет `SettingsConfigurator.qml`, и нет плагина. См. [раздел 3](#3-бинарник-сервиса-settingsconfiguratorqml) |
+| `Unable to load plugin. Error: '...' has no SettingsConfigurator.qml in its settings resources (...) and no connection settings plugin found next to it` | Рядом с бинарником нет архива настроек (или в нём нет `SettingsConfigurator.qml`), и нет плагина. См. [раздел 3](#3-архив-настроек-сервиса-settingsresources) |
 | `The settings file '...' does not exist yet: the service writes it at its first start` | Сервис ещё ни разу не запускался |
-| `GenerateSettingsConfiguratorQml: ...` (при сборке) | Ошибка в ACC: не задан атрибут, ссылка не найдена, не совпадает число значений |
+| `GenerateSettingsConfiguratorQml: ...` или `imt_add_settings_resources: ...` (при сборке) | Ошибка в ACC или в вызове: не задан атрибут, ссылка не найдена, не совпадает число значений, нет файла `VIEW_QML` |
 | Страница пустая или «Unable to show the settings», в консоли браузера ошибка создания QML | Главный QML использует C++-типы или соседние файлы конфигуратора. См. [4.4](#44-главный-qml-конфигуратора) |
 
-## 8. Справочник: imt_add_settings_configurator_qml
+## 8. Справочник: imt_add_settings_resources
 
-Описание в исходнике: `ImtCore/Config/CMake/SettingsConfiguratorQml.cmake`,
+Описание в исходнике: `ImtCore/Config/CMake/SettingsResources.cmake`,
 генератор — `GenerateSettingsConfiguratorQml.cmake`.
 
 | Параметр | Обязателен | Значение |
@@ -468,8 +476,13 @@ the service».
 | `CONNECTIONS_ELEMENT` | для Агентино да | элемент `ConnectionCollection` в `SETTINGS_ACC` |
 | `PARTITURA_DIRS` | нет | папки пакетов ACC для ссылок в другие пакеты |
 | `SERVICE_VERSION` | нет | версия сервиса |
-| `RESOURCE_PATH` | нет | путь в ресурсах, по умолчанию `<TARGET>/SettingsConfigurator.qml` |
-| `OUTPUT_DIR` | нет | куда сгенерировать файл, по умолчанию `${CMAKE_CURRENT_BINARY_DIR}/SettingsConfigurator` |
+| `VIEW_QML` | для страницы Service Settings да | главный QML интерфейса настроек, в архиве — `settingsViewMain.qml` |
+| `OUTPUT_DIR` | нет | рабочая папка генерации, по умолчанию `${CMAKE_CURRENT_BINARY_DIR}/SettingsResources` |
+| `INSTALL_DESTINATION` | нет | куда установить архив (`install(FILES ...)`) |
+| `INSTALL_COMPONENT` | нет | компонент установки архива |
 
-Сгенерированный `.qrc` называется `<TARGET>Generated.qrc` и компилируется с
-`-no-compress`: в сжатом виде агент файл не найдёт.
+Архив называется `<OUTPUT_NAME цели или TARGET>.settingsResources.zip` и
+создаётся в папке вывода бинарника (`RUNTIME_OUTPUT_DIRECTORY`). Если папка вывода
+неизвестна при конфигурации или генератор многоконфигурационный, архив
+создаётся в `OUTPUT_DIR` и копируется к бинарнику после его сборки. Записи лежат в
+корне архива и сжаты обычным deflate.

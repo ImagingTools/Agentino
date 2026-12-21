@@ -18,6 +18,7 @@
 
 // Agentino includes
 #include <agentgql/CServiceConfiguratorRunner.h>
+#include <agentgql/CSettingsResourcesArchive.h>
 #include <agentinodata/agentinodata.h>
 #include <agentinodata/CServiceInfo.h>
 
@@ -581,12 +582,12 @@ sdl::V1_0::agentino::CPluginInfo CServiceControllerComp::OnLoadPlugin(
 			// Same derivation as CServiceCollectionControllerComp::GetConnectionCollectionByServicePath()
 			// (pluginPath / expected plugin name) - repeated here only to explain to the user
 			// where we actually looked, since that method has no error out-param.
-			// The settings come from SettingsConfigurator.qml in the resources of the binary first, from the plug-in else.
+			// The settings come from SettingsConfigurator.qml of the settings resources first, from the plug-in else.
 			const QString pluginPath = fileInfo.dir().absoluteFilePath(QStringLiteral("Plugins"));
-			errorMessage = QString("Unable to load plugin. Error: '%1' has no SettingsConfigurator.qml in its resources "
+			errorMessage = QString("Unable to load plugin. Error: '%1' has no SettingsConfigurator.qml in its settings resources (%4) "
 									"and no connection settings plugin found next to it. "
 									"Searched '%2' for a plugin named '%3Settings'.")
-						.arg(servicePath, pluginPath, fileInfo.baseName());
+						.arg(servicePath, pluginPath, fileInfo.baseName(), QDir::toNativeSeparators(CSettingsResourcesArchive::GetArchivePath(servicePath)));
 		}
 
 		return response;
@@ -755,7 +756,8 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnGetSe
 	response.serviceId = serviceId;
 
 	QString message;
-	const QString configuratorPath = GetServiceConfiguratorPath(serviceId, message);
+	QString servicePath;
+	const QString configuratorPath = GetServiceConfiguratorPath(serviceId, servicePath, message);
 	if (configuratorPath.isEmpty()){
 		response.message = message;
 
@@ -764,10 +766,34 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnGetSe
 
 	response.configuratorPath = configuratorPath;
 
+	// The GUI of the settings from the settings resources of the service, else as the configurator gives it
+	QString viewQml;
+	if (!ReadSettingsView(servicePath, viewQml, message)){
+		SendErrorMessage(0, QString("Unable to get the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
+
+		response.message = message;
+
+		return response;
+	}
+
 	QJsonObject settings;
 	QString qml;
-	if (!CServiceConfiguratorRunner::ExportSettings(configuratorPath, settings, qml, message)){
+	if (!CServiceConfiguratorRunner::ExportSettings(configuratorPath, settings, qml, message, !viewQml.isEmpty())){
 		SendErrorMessage(0, QString("Unable to get the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
+
+		response.message = message;
+
+		return response;
+	}
+
+	if (!viewQml.isEmpty()){
+		qml = viewQml;
+	}
+
+	if (qml.isEmpty()){
+		message = QString("The service '%1' has no GUI of its settings: neither its settings resources nor its configurator '%2' give it")
+					.arg(QString::fromUtf8(serviceId), configuratorPath);
+		SendErrorMessage(0, message, "CServiceControllerComp");
 
 		response.message = message;
 
@@ -810,7 +836,8 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnUpdat
 	}
 
 	QString message;
-	const QString configuratorPath = GetServiceConfiguratorPath(serviceId, message);
+	QString servicePath;
+	const QString configuratorPath = GetServiceConfiguratorPath(serviceId, servicePath, message);
 	if (configuratorPath.isEmpty()){
 		response.message = message;
 
@@ -819,8 +846,17 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnUpdat
 
 	response.configuratorPath = configuratorPath;
 
+	// The settings resources come from the same ImtCore as the import of the configurator
+	QByteArray viewData;
+	QString archiveMessage;
+	const bool hasSettingsView = CSettingsResourcesArchive::ReadFile(
+				servicePath,
+				CSettingsResourcesArchive::s_settingsViewFileName,
+				viewData,
+				archiveMessage) == CSettingsResourcesArchive::RR_FOUND;
+
 	QJsonObject currentSettings;
-	if (!CServiceConfiguratorRunner::ImportSettings(configuratorPath, settingsDocument.object(), currentSettings, message)){
+	if (!CServiceConfiguratorRunner::ImportSettings(configuratorPath, settingsDocument.object(), currentSettings, message, hasSettingsView)){
 		SendErrorMessage(0, QString("Unable to save the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
 
 		response.message = message;
@@ -966,8 +1002,32 @@ QString CServiceControllerComp::GetServiceSettingsFilePath(const QByteArray& ser
 }
 
 
-QString CServiceControllerComp::GetServiceConfiguratorPath(const QByteArray& serviceId, QString& errorMessage) const
+bool CServiceControllerComp::ReadSettingsView(const QString& servicePath, QString& qml, QString& errorMessage) const
 {
+	qml.clear();
+
+	QByteArray data;
+	const CSettingsResourcesArchive::ReadResult result = CSettingsResourcesArchive::ReadFile(
+				servicePath,
+				CSettingsResourcesArchive::s_settingsViewFileName,
+				data,
+				errorMessage);
+	if (result == CSettingsResourcesArchive::RR_ERROR){
+		return false;
+	}
+
+	if (result == CSettingsResourcesArchive::RR_FOUND){
+		qml = QString::fromUtf8(data);
+	}
+
+	return true;
+}
+
+
+QString CServiceControllerComp::GetServiceConfiguratorPath(const QByteArray& serviceId, QString& servicePath, QString& errorMessage) const
+{
+	servicePath.clear();
+
 	if (!m_serviceCollectionCompPtr.IsValid()){
 		errorMessage = QString("Attribute 'ServiceCollection' was not set");
 
@@ -986,7 +1046,7 @@ QString CServiceControllerComp::GetServiceConfiguratorPath(const QByteArray& ser
 		return QString();
 	}
 
-	const QString servicePath = QString::fromUtf8(serviceInfoPtr->GetServicePath());
+	servicePath = QString::fromUtf8(serviceInfoPtr->GetServicePath());
 	if (servicePath.isEmpty()){
 		errorMessage = QString("Service '%1' has no path configured").arg(QString::fromUtf8(serviceId));
 

@@ -38,25 +38,46 @@ public:
 	static QString GetConfiguratorFileName(const QString& name);
 
 	/**
-		Exports the settings: \a settings is the JSON of the ParamsSet, \a qml the main QML of the GUI.
+		Exports the settings: \a settings is the JSON of the ParamsSet, \a qml the main QML of the GUI (empty if the
+		configurator gives none).
+		\param isSettingsCommandLineKnown	the configurator is known to support the export (the service has settings
+											resources): its binary is not checked, it may be packed or encrypted.
 	*/
-	static bool ExportSettings(const QString& configuratorPath, QJsonObject& settings, QString& qml, QString& errorMessage);
+	static bool ExportSettings(
+				const QString& configuratorPath,
+				QJsonObject& settings,
+				QString& qml,
+				QString& errorMessage,
+				bool isSettingsCommandLineKnown = false);
 
 	/**
 		Imports the settings (JSON of the ParamsSet). \a currentSettings are the settings after the import.
+		\param isSettingsCommandLineKnown	see ExportSettings().
 	*/
-	static bool ImportSettings(const QString& configuratorPath, const QJsonObject& settings, QJsonObject& currentSettings, QString& errorMessage);
+	static bool ImportSettings(
+				const QString& configuratorPath,
+				const QJsonObject& settings,
+				QJsonObject& currentSettings,
+				QString& errorMessage,
+				bool isSettingsCommandLineKnown = false);
 
 private:
 	/**
 		Runs the configurator with the option and the file: \a content is written to the file before, \a result is
 		read from it after.
 	*/
-	static bool Run(const QString& configuratorPath, const QString& option, const QJsonObject& content, QJsonObject& result, QString& errorMessage);
+	static bool Run(
+				const QString& configuratorPath,
+				const QString& option,
+				const QJsonObject& content,
+				QJsonObject& result,
+				QString& errorMessage,
+				bool isSettingsCommandLineKnown);
 
 	/**
 		A configurator built before the export of the settings would open its GUI instead: the option is looked for
-		in the binary before (ImtCore is linked statically).
+		in the binary before (ImtCore is linked statically). Not needed for a service with settings resources: they
+		are created by the same ImtCore that has the export.
 	*/
 	static bool SupportsSettingsCommandLine(const QString& configuratorPath);
 };

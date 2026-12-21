@@ -57,7 +57,7 @@ std::shared_ptr<CSettingsConfiguratorConnectionCollection> CSettingsConfigurator
 			QString& errorMessage)
 {
 	QByteArray qmlContent;
-	if (!CSettingsConfiguratorQml::ReadFromBinary(servicePath, qmlContent, errorMessage)){
+	if (!CSettingsConfiguratorQml::ReadForService(servicePath, qmlContent, errorMessage)){
 		return nullptr;
 	}
 

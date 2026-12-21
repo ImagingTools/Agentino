@@ -22,8 +22,8 @@ namespace agentgql
 
 
 /**
-	Connections and tracing level of a service from its settings file, over SettingsConfigurator.qml compiled into
-	the resources of the service binary (see CSettingsConfiguratorQml). Replaces the connection collection of the
+	Connections and tracing level of a service from its settings file, over SettingsConfigurator.qml in the settings
+	resources of the service (see CSettingsConfiguratorQml). Replaces the connection collection of the
 	ServiceSettings plug-in of the service (imtservice::CConnectionCollectionComp): the same ids, types and default
 	interfaces of the connections; a change is written to the settings file.
 */
@@ -32,7 +32,7 @@ class CSettingsConfiguratorConnectionCollection: virtual public imtservice::ICon
 public:
 	/**
 		Creates the collection of the service binary.
-		\return	nullptr with an empty \a errorMessage if the binary has no SettingsConfigurator.qml.
+		\return	nullptr with an empty \a errorMessage if the service has no SettingsConfigurator.qml.
 	*/
 	static std::shared_ptr<CSettingsConfiguratorConnectionCollection> CreateForService(const QString& servicePath, QString& errorMessage);
 

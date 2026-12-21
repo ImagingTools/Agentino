@@ -9,6 +9,9 @@ file(GLOB agentgqlSourceFiles CONFIGURE_DEPENDS
 	"${PROJECT_SOURCE_DIR}/../*.h"
 	"${PROJECT_SOURCE_DIR}/../*.cpp")
 
+
+# CSettingsResourcesArchive reads the settings resources of the services (zip archives next to their binaries).
+include(${IMTCOREDIR}/Config/CMake/Quazip.cmake)
 include(${IMTCOREDIR}/Config/CMake/ImtCore.cmake)
 
 ADD_DEFINITIONS(-DUNICODE)
