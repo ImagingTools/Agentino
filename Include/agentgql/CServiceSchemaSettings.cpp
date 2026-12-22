@@ -118,6 +118,9 @@ bool CServiceSchemaSettings::SetSettingsFilePath(const QString& settingsFilePath
 	m_filePath = QDir::cleanPath(QDir(m_location).absoluteFilePath(m_script.GetFilePath()));
 	m_legacyFilePath = normalizedSettingsPath;
 
+	// Paths of the settings are resolved as the service resolves them (ScriptedSettings)
+	m_script.SetLocations(m_location, m_legacyFilePath);
+
 	return true;
 }
 
