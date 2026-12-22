@@ -10,6 +10,8 @@ import imtcontrols 1.0
 import agentino 1.0
 import agentinoServicesSdl 1.0
 
+import "ServiceSettingsChanges.js" as SettingsChanges
+
 DocumentViewBase {
 	id: serviceEditorContainer
 	
@@ -2147,6 +2149,10 @@ DocumentViewBase {
 
 			property var configurator: null
 			property string errorText: ""
+			// Only the changed parameters are sent (ServiceSettingsChanges.js): the settings of the GUI as it was created
+			// or saved last, written by the GUI itself, and those being saved now
+			property string baseSettings: ""
+			property string savingSettings: ""
 			readonly property bool configuratorShown: serviceSettingsPage.configurator !== null && serviceSettingsPage.errorText === ""
 			// The configurator is shown: Undo, Redo and Save (the commands and the shortcuts) are the ones of the settings
 			readonly property bool commandsActive: serviceSettingsPage.visible && serviceSettingsPage.configuratorShown
@@ -2200,6 +2206,9 @@ DocumentViewBase {
 					}
 
 					if (successful){
+						// Not the settings of the answer: the GUI keeps showing its own, and a parameter changed by
+						// another program meanwhile is no change of the user
+						serviceSettingsPage.baseSettings = serviceSettingsPage.savingSettings
 						serviceSettingsPage.configurator.settingsSaved()
 					}
 					else{
@@ -2270,6 +2279,9 @@ DocumentViewBase {
 					configuratorObject.applyButtonVisible = false
 				}
 				configuratorObject.localSettings = serviceEditorContainer.configuratorSettings
+				// Written by the GUI as it writes the settings it saves: the same order of the keys and the same fields
+				serviceSettingsPage.baseSettings = configuratorObject.paramsSet ? configuratorObject.paramsSet.toJson() : ""
+				serviceSettingsPage.savingSettings = ""
 				configuratorObject.saveSettings.connect(serviceSettingsPage.applySettings)
 
 				serviceSettingsPage.configurator = configuratorObject
@@ -2282,7 +2294,17 @@ DocumentViewBase {
 					return
 				}
 
-				serviceEditorContainer.saveConfiguratorSettings(json)
+				let changes = SettingsChanges.getChanges(serviceSettingsPage.baseSettings, json)
+				if (changes.count === 0){
+					// Changed and changed back: nothing to save, and no restart of the service for it
+					serviceSettingsPage.baseSettings = json
+					serviceSettingsPage.configurator.settingsSaved()
+
+					return
+				}
+
+				serviceSettingsPage.savingSettings = json
+				serviceEditorContainer.saveConfiguratorSettings(changes.settings)
 			}
 
 			Item {
