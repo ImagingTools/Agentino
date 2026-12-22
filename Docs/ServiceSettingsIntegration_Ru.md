@@ -88,7 +88,7 @@ ParamSet в ACC, а схемой `settings/schema.json` в том же архи�
 конфигуратора на странице **Service Settings**; пароли он записывает в хранилище
 секретов сервиса. Как описать схему и подключить её к сервису — в инструкции
 `ImtCore/Docs/Settings/SettingsSchema.ru.md` (ветка ImtCore
-`feature/settings-schema-prototype`, образец — группа Sessions и пароль БД Puma).
+`feature/settings-schema-prototype`, образец — группы Sessions и PasswordPolicy и пароль БД Puma).
 
 ## 2. Краткий список требований
 
