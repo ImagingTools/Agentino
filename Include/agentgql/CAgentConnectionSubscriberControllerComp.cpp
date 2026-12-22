@@ -3,7 +3,7 @@
 
 
 // ImtCore includes
-#include<imtrest/IProtocolEngine.h>
+#include<imthttp/IProtocolEngine.h>
 
 
 namespace agentgql
@@ -17,7 +17,7 @@ namespace agentgql
 bool CAgentConnectionSubscriberControllerComp::RegisterSubscription(
 			const QByteArray& subscriptionId,
 			const imtgql::CGqlRequest& gqlRequest,
-			const imtrest::IRequest& networkRequest,
+			const imthttp::IRequest& networkRequest,
 			QString& errorMessage)
 {
 	bool result = BaseClass::RegisterSubscription(subscriptionId, gqlRequest, networkRequest, errorMessage);

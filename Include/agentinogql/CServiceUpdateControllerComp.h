@@ -129,7 +129,7 @@ public:
 	static QString GetOperatingSystemFamily(const QString& operatingSystem);
 
 	// reimplemented (imtrest::IHttpFileResolver)
-	virtual imtrest::IProtocolEngine::StatusCode ResolveFile(const imtrest::CHttpRequest& request, FileDescription& file) const override;
+	virtual imthttp::IProtocolEngine::StatusCode ResolveFile(const imthttp::CHttpRequest& request, FileDescription& file) const override;
 
 	// reimplemented (agentinogql::IServiceAutoUpdateRunner)
 	virtual bool RunServiceAutoUpdate(
@@ -480,7 +480,7 @@ private:
 		the file in the repository, asked for now (its ticket is valid for a short time).
 		\return the status of the answer: SC_TEMPORARY_REDIRECT with the header Location, or the status of the failure.
 	*/
-	imtrest::IProtocolEngine::StatusCode RedirectToRepositoryFile(
+	imthttp::IProtocolEngine::StatusCode RedirectToRepositoryFile(
 				const QString& folderPath,
 				const QString& fileName,
 				const QByteArray& versionId,

@@ -85,7 +85,7 @@ bool CTerminalOutputSubscriberProxyComp::IsRequestSupported(const imtgql::CGqlRe
 bool CTerminalOutputSubscriberProxyComp::RegisterSubscription(
 			const QByteArray& subscriptionId,
 			const imtgql::CGqlRequest& gqlRequest,
-			const imtrest::IRequest& networkRequest,
+			const imthttp::IRequest& networkRequest,
 			QString& errorMessage)
 {
 	if (!m_subscriptionManagerCompPtr.IsValid()){
@@ -228,7 +228,7 @@ void CTerminalOutputSubscriberProxyComp::OnResponseReceived(
 			continue;
 		}
 
-		for (const imtrest::IRequest* networkRequestPtr : entry.networkRequests.value(localSubscriptionId)){
+		for (const imthttp::IRequest* networkRequestPtr : entry.networkRequests.value(localSubscriptionId)){
 			if (networkRequestPtr == nullptr || GetConnectionId(*networkRequestPtr) != localKey.first){
 				continue;
 			}

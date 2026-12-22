@@ -6,7 +6,7 @@
 #include <QtCore/QMutexLocker>
 
 // ImtCore includes
-#include <imtrest/IProtocolEngine.h>
+#include <imthttp/IProtocolEngine.h>
 
 // Agentino includes
 #include <agentinodata/IServiceManager.h>
@@ -74,7 +74,7 @@ void CServiceCollectionSubscriberControllerComp::PublishServiceChange(const istd
 		for (auto iter = requestNetworks.networkRequests.constBegin(); iter != requestNetworks.networkRequests.constEnd(); ++iter){
 			const QByteArray& subscriptionId = iter.key();
 
-			for (const imtrest::IRequest* networkRequest: iter.value()){
+			for (const imthttp::IRequest* networkRequest: iter.value()){
 				if (networkRequest == nullptr){
 					continue;
 				}
@@ -85,9 +85,9 @@ void CServiceCollectionSubscriberControllerComp::PublishServiceChange(const istd
 							.arg(QString::fromUtf8(serviceId)).toUtf8();
 
 				QByteArray reponseTypeId = QByteArray("application/json; charset=utf-8");
-				const imtrest::IProtocolEngine& engine = networkRequest->GetProtocolEngine();
+				const imthttp::IProtocolEngine& engine = networkRequest->GetProtocolEngine();
 
-				imtrest::ConstResponsePtr responsePtr(engine.CreateResponse(*networkRequest, imtrest::IProtocolEngine::SC_OK, body, reponseTypeId).PopInterfacePtr());
+				imthttp::ConstResponsePtr responsePtr(engine.CreateResponse(*networkRequest, imthttp::IProtocolEngine::SC_OK, body, reponseTypeId).PopInterfacePtr());
 				if (responsePtr.IsValid()){
 					m_requestManagerCompPtr->SendResponse(networkRequest->GetRequestId(), responsePtr);
 				}

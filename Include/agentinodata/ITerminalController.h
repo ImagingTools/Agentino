@@ -27,7 +27,7 @@ namespace agentinodata
 	over GraphQL instead of polling GetOutput.
 
 	\note Implementations must be callable from any thread: the agent serves GraphQL
-	requests on worker threads (see \c imtrest::CWorkerManagerComp).
+	requests on worker threads (see \c imthttp::CWorkerManagerComp).
 
 	\ingroup Terminal
 */

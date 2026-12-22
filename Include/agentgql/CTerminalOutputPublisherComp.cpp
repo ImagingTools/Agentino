@@ -48,7 +48,7 @@ void CTerminalOutputPublisherComp::OnComponentDestroyed()
 bool CTerminalOutputPublisherComp::RegisterSubscription(
 			const QByteArray& subscriptionId,
 			const imtgql::CGqlRequest& gqlRequest,
-			const imtrest::IRequest& networkRequest,
+			const imthttp::IRequest& networkRequest,
 			QString& errorMessage)
 {
 	const bool retVal = BaseClass::RegisterSubscription(subscriptionId, gqlRequest, networkRequest, errorMessage);
@@ -167,7 +167,7 @@ void CTerminalOutputPublisherComp::PublishForSession(const QByteArray& sessionId
 
 		for (auto it = entry.networkRequests.constBegin(); it != entry.networkRequests.constEnd(); ++it){
 			const QByteArray& subscriptionId = it.key();
-			for (const imtrest::IRequest* networkRequestPtr : it.value()){
+			for (const imthttp::IRequest* networkRequestPtr : it.value()){
 				if (networkRequestPtr == nullptr){
 					continue;
 				}
