@@ -203,10 +203,25 @@ bool CServiceSchemaSettings::LoadValues(QJsonObject& values, QStringList& warnin
 	}
 
 	imtsettings::CSettingsScript::ValuesSource source = imtsettings::CSettingsScript::VS_DEFAULTS;
-	if (!m_script.LoadValues(fileContent, legacyContent, values, source, warnings, errorMessage)){
+	QStringList legacyMissing;
+	if (!m_script.LoadValues(fileContent, legacyContent, values, source, warnings, errorMessage, &legacyMissing)){
 		errorMessage = QString("Unable to read the settings file '%1': %2").arg(QDir::toNativeSeparators(m_filePath), errorMessage);
 
 		return false;
+	}
+
+	// Parameters missing in the settings file (e.g. new in the schema of the installed version) are taken from the
+	// legacy file, as the service takes them; the settings file holds them after the next save
+	if (!legacyMissing.isEmpty()){
+		QFile legacyFile(m_legacyFilePath);
+		if (legacyFile.exists() && legacyFile.open(QIODevice::ReadOnly)){
+			legacyContent = legacyFile.readAll();
+			if (!m_script.LoadValues(fileContent, legacyContent, values, source, warnings, errorMessage)){
+				errorMessage = QString("Unable to read the settings file '%1': %2").arg(QDir::toNativeSeparators(m_filePath), errorMessage);
+
+				return false;
+			}
+		}
 	}
 
 	return true;
