@@ -925,7 +925,7 @@
                             </AttributeInfoMap>
                         </Data>
                     </Element>
-                    <Element Id="WorkerManager" PackageId="ImtRestPck" ComponentId="WorkerManager">
+                    <Element Id="WorkerManager" PackageId="ImtHttpPck" ComponentId="WorkerManager">
                         <Data IsEnabled="true" Flags="0">
                             <AttributeInfoMap>
                                 <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
@@ -953,8 +953,8 @@
                     <Interface InterfaceId="imtclientgql::IGqlClient" ComponentId="WebSocketClient"/>
                     <Interface InterfaceId="imtcom::IConnectionController" ComponentId="WebSocketClient"/>
                     <Interface InterfaceId="imtcom::IConnectionStatusProvider" ComponentId="WebSocketClient/ConnectionStatusProvider"/>
-                    <Interface InterfaceId="imtrest::IResponseDispatcher" ComponentId="WebSocketClient"/>
-                    <Interface InterfaceId="imtrest::ITransport" ComponentId="WebSocketClient"/>
+                    <Interface InterfaceId="imthttp::IResponseDispatcher" ComponentId="WebSocketClient"/>
+                    <Interface InterfaceId="imthttp::ITransport" ComponentId="WebSocketClient"/>
                     <Interface InterfaceId="istd::IChangeable" ComponentId="WebSocketClient/ConnectionStatusProvider"/>
                     <Interface InterfaceId="istd::IPolymorphic" ComponentId="WebSocketClient"/>
                 </ExportedInterfaces>
@@ -963,7 +963,7 @@
         </EmbeddedRegistry>
     </EmbeddedRegistriesList>
     <ExportedInterfaces>
-        <Interface InterfaceId="imtrest::IResponseDispatcher" ComponentId="HttpServerFramework"/>
+        <Interface InterfaceId="imthttp::IResponseDispatcher" ComponentId="HttpServerFramework"/>
         <Interface InterfaceId="istd::IPolymorphic" ComponentId="HttpServerFramework"/>
     </ExportedInterfaces>
     <ExportedComponents>

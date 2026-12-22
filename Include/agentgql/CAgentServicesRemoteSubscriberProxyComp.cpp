@@ -10,7 +10,7 @@
 #include <imtbase/IObjectCollection.h>
 #include <imtservice/CUrlConnectionParam.h>
 #include <imtbase/CUrlParam.h>
-#include <imtrest/IProtocolEngine.h>
+#include <imthttp/IProtocolEngine.h>
 
 
 namespace agentgql
@@ -32,7 +32,7 @@ bool CAgentServicesRemoteSubscriberProxyComp::IsRequestSupported(const imtgql::C
 bool CAgentServicesRemoteSubscriberProxyComp::RegisterSubscription(
 	const QByteArray& subscriptionId,
 	const imtgql::CGqlRequest& gqlRequest,
-	const imtrest::IRequest& networkRequest,
+	const imthttp::IRequest& networkRequest,
 	QString& /*errorMessage*/)
 {
 	if (!IsRequestSupported(gqlRequest)){
@@ -136,9 +136,9 @@ bool CAgentServicesRemoteSubscriberProxyComp::UnregisterSubscription(const QByte
 }
 
 
-// reimplemented (imtrest::IRequestEventHandler)
+// reimplemented (imthttp::IRequestEventHandler)
 
-void CAgentServicesRemoteSubscriberProxyComp::OnRequestDestroyed(imtrest::IRequest* request)
+void CAgentServicesRemoteSubscriberProxyComp::OnRequestDestroyed(imthttp::IRequest* request)
 {
 	for (auto it = m_requestMap.begin(); it != m_requestMap.end(); ++it){
 		if (it.value().networkRequestPtr == request){
@@ -233,18 +233,18 @@ void CAgentServicesRemoteSubscriberProxyComp::OnWebSocketTextMessageReceived(con
 		return;
 	}
 
-	const imtrest::IRequest* networkRequest = m_requestMap.value(subscriptionId).networkRequestPtr;
+	const imthttp::IRequest* networkRequest = m_requestMap.value(subscriptionId).networkRequestPtr;
 	if (networkRequest == nullptr){
 		return;
 	}
 
 	QByteArray reponseTypeId = QByteArray("application/json; charset=utf-8");
-	const imtrest::IProtocolEngine& engine = networkRequest->GetProtocolEngine();
+	const imthttp::IProtocolEngine& engine = networkRequest->GetProtocolEngine();
 
-	imtrest::ConstResponsePtr responsePtr(
+	imthttp::ConstResponsePtr responsePtr(
 				engine.CreateResponse(
 							*networkRequest,
-							imtrest::IProtocolEngine::SC_OPERATION_NOT_AVAILABLE,
+							imthttp::IProtocolEngine::SC_OPERATION_NOT_AVAILABLE,
 							body,
 							reponseTypeId).PopInterfacePtr());
 	if (responsePtr.IsValid()){
