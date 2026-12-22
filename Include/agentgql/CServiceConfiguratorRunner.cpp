@@ -26,6 +26,10 @@ namespace
 const QString s_exportOption = QStringLiteral("--settings-export");
 const QString s_importOption = QStringLiteral("--settings-import");
 
+// The service of the folder of the configurator (ImtCore imtbase::CCommandLineTools)
+const QString s_settingsServiceOption = QStringLiteral("--settings-service");
+const QString s_settingsFileOption = QStringLiteral("--settings-file");
+
 const int s_startTimeout = 10000;
 
 // A debug build of a configurator loads for some seconds; the server waits for the agent 100 s
@@ -78,6 +82,8 @@ QString CServiceConfiguratorRunner::GetConfiguratorFileName(const QString& name)
 
 bool CServiceConfiguratorRunner::ExportSettings(
 			const QString& configuratorPath,
+			const QString& servicePath,
+			const QString& settingsFilePath,
 			QJsonObject& settings,
 			QString& qml,
 			QString& errorMessage,
@@ -87,7 +93,7 @@ bool CServiceConfiguratorRunner::ExportSettings(
 	qml.clear();
 
 	QJsonObject result;
-	if (!Run(configuratorPath, s_exportOption, QJsonObject(), result, errorMessage, isSettingsCommandLineKnown)){
+	if (!Run(configuratorPath, servicePath, settingsFilePath, s_exportOption, QJsonObject(), result, errorMessage, isSettingsCommandLineKnown)){
 		return false;
 	}
 
@@ -100,6 +106,8 @@ bool CServiceConfiguratorRunner::ExportSettings(
 
 bool CServiceConfiguratorRunner::ImportSettings(
 			const QString& configuratorPath,
+			const QString& servicePath,
+			const QString& settingsFilePath,
 			const QJsonObject& settings,
 			QJsonObject& currentSettings,
 			QString& errorMessage,
@@ -111,7 +119,7 @@ bool CServiceConfiguratorRunner::ImportSettings(
 	content[QStringLiteral("settings")] = settings;
 
 	QJsonObject result;
-	if (!Run(configuratorPath, s_importOption, content, result, errorMessage, isSettingsCommandLineKnown)){
+	if (!Run(configuratorPath, servicePath, settingsFilePath, s_importOption, content, result, errorMessage, isSettingsCommandLineKnown)){
 		return false;
 	}
 
@@ -125,6 +133,8 @@ bool CServiceConfiguratorRunner::ImportSettings(
 
 bool CServiceConfiguratorRunner::Run(
 			const QString& configuratorPath,
+			const QString& servicePath,
+			const QString& settingsFilePath,
 			const QString& option,
 			const QJsonObject& content,
 			QJsonObject& result,
@@ -178,9 +188,19 @@ bool CServiceConfiguratorRunner::Run(
 	}
 #endif
 
+	QStringList arguments;
+	arguments << option + QLatin1Char('=') + QDir::toNativeSeparators(filePath);
+
+	// The service, else the configurator would work with the settings file of another service of its folder.
+	// Both or none: the settings resources of a service with the settings file of another one would mix them.
+	if (!servicePath.isEmpty() && !settingsFilePath.isEmpty()){
+		arguments << s_settingsServiceOption + QLatin1Char('=') + QDir::toNativeSeparators(QFileInfo(servicePath).absoluteFilePath());
+		arguments << s_settingsFileOption + QLatin1Char('=') + QDir::toNativeSeparators(QFileInfo(settingsFilePath).absoluteFilePath());
+	}
+
 	QProcess process;
 	process.setProgram(configuratorPath);
-	process.setArguments(QStringList() << option + QLatin1Char('=') + QDir::toNativeSeparators(filePath));
+	process.setArguments(arguments);
 	process.setWorkingDirectory(QFileInfo(configuratorPath).absolutePath());
 	process.setProcessEnvironment(environment);
 	process.setProcessChannelMode(QProcess::MergedChannels);

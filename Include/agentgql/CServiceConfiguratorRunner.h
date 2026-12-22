@@ -22,6 +22,11 @@ namespace agentgql
 	  its GUI, read from its resources;
 	- \c --settings-import=<file>: applies the settings; the configurator writes them to the settings file.
 	The configurator reads and writes the settings file itself, with the persistence of the application.
+
+	A configurator serves the services of its folder, e.g. a server and its test server with their own settings
+	files. The service is given to it with \c --settings-service=<service binary> and \c --settings-file=<settings
+	file> (ImtCore imtbase::CCommandLineTools): a configurator that can work with the given file takes it, another
+	one refuses the command. A configurator built before ignores them and works with its own settings file.
 */
 class CServiceConfiguratorRunner
 {
@@ -40,11 +45,15 @@ public:
 	/**
 		Exports the settings: \a settings is the JSON of the ParamsSet, \a qml the main QML of the GUI (empty if the
 		configurator gives none).
+		\param servicePath, settingsFilePath	the service whose settings are exported and its settings file; not
+												given to the configurator if one of them is empty.
 		\param isSettingsCommandLineKnown	the configurator is known to support the export (the service has settings
 											resources): its binary is not checked, it may be packed or encrypted.
 	*/
 	static bool ExportSettings(
 				const QString& configuratorPath,
+				const QString& servicePath,
+				const QString& settingsFilePath,
 				QJsonObject& settings,
 				QString& qml,
 				QString& errorMessage,
@@ -56,6 +65,8 @@ public:
 	*/
 	static bool ImportSettings(
 				const QString& configuratorPath,
+				const QString& servicePath,
+				const QString& settingsFilePath,
 				const QJsonObject& settings,
 				QJsonObject& currentSettings,
 				QString& errorMessage,
@@ -68,6 +79,8 @@ private:
 	*/
 	static bool Run(
 				const QString& configuratorPath,
+				const QString& servicePath,
+				const QString& settingsFilePath,
 				const QString& option,
 				const QJsonObject& content,
 				QJsonObject& result,

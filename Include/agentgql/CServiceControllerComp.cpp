@@ -802,7 +802,14 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnGetSe
 
 	QJsonObject settings;
 	QString qml;
-	if (!configuratorPath.isEmpty() && !CServiceConfiguratorRunner::ExportSettings(configuratorPath, settings, qml, message, !viewQml.isEmpty())){
+	if (!configuratorPath.isEmpty() && !CServiceConfiguratorRunner::ExportSettings(
+				configuratorPath,
+				servicePath,
+				GetConfiguratorSettingsFilePath(serviceId),
+				settings,
+				qml,
+				message,
+				!viewQml.isEmpty())){
 		SendErrorMessage(0, QString("Unable to get the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
 
 		response.message = message;
@@ -928,7 +935,14 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnUpdat
 
 	QJsonObject currentSettings;
 	if (!configuratorPath.isEmpty()
-				&& !CServiceConfiguratorRunner::ImportSettings(configuratorPath, configuratorRepresentation, currentSettings, message, hasSettingsView)){
+				&& !CServiceConfiguratorRunner::ImportSettings(
+							configuratorPath,
+							servicePath,
+							GetConfiguratorSettingsFilePath(serviceId),
+							configuratorRepresentation,
+							currentSettings,
+							message,
+							hasSettingsView)){
 		SendErrorMessage(0, QString("Unable to save the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
 
 		response.message = message;
@@ -1039,6 +1053,15 @@ sdl::V1_0::agentino::CCancelServiceVersionUpdateResponse CServiceControllerComp:
 
 
 // private methods
+
+QString CServiceControllerComp::GetConfiguratorSettingsFilePath(const QByteArray& serviceId) const
+{
+	// Without it the configurator works with its own settings file, as before the settings file was given to it
+	QString errorMessage;
+
+	return GetServiceSettingsFilePath(serviceId, errorMessage);
+}
+
 
 QString CServiceControllerComp::GetServiceSettingsFilePath(const QByteArray& serviceId, QString& errorMessage) const
 {

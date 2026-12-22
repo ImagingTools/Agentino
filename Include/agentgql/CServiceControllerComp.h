@@ -118,6 +118,12 @@ private:
 	QString GetServiceSettingsFilePath(const QByteArray& serviceId, QString& errorMessage) const;
 
 	/**
+		The settings file of the service given to its configurator (see CServiceConfiguratorRunner), empty if the
+		service has none.
+	*/
+	QString GetConfiguratorSettingsFilePath(const QByteArray& serviceId) const;
+
+	/**
 		Path of the server configurator of the service: <service type>ServerConfigurator, else
 		<service name>ServerConfigurator, next to the service binary. Empty on failure.
 		\param servicePath	path of the service binary.
