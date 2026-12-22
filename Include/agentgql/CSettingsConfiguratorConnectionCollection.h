@@ -7,6 +7,7 @@
 
 // Qt includes
 #include <QtCore/QDateTime>
+#include <QtCore/QMap>
 #include <QtCore/QRecursiveMutex>
 
 // ImtCore includes
@@ -14,6 +15,7 @@
 #include <imtservice/IConnectionCollection.h>
 
 // Agentino includes
+#include <agentgql/CServiceSchemaSettings.h>
 #include <agentgql/CSettingsConfiguratorQml.h>
 
 
@@ -26,6 +28,11 @@ namespace agentgql
 	resources of the service (see CSettingsConfiguratorQml). Replaces the connection collection of the
 	ServiceSettings plug-in of the service (imtservice::CConnectionCollectionComp): the same ids, types and default
 	interfaces of the connections; a change is written to the settings file.
+
+	The tracing level of a service whose settings are described by a schema (CServiceSchemaSettings) is a parameter
+	of the schema of the type enum, whose legacyPath is the path of the tracing level in the settings file: it is read
+	from and written to the settings file of the schema (JSON), as the service itself does. The level is the value of
+	the option; a level without an option gives the option of the next lower value (e.g. 4 the highest option).
 */
 class CSettingsConfiguratorConnectionCollection: virtual public imtservice::IConnectionCollection
 {
@@ -75,6 +82,11 @@ private:
 
 	QDateTime GetSettingsFileTime() const;
 
+	// The tracing level as a parameter of the schema of the settings, if the service has one
+	void InitializeSchemaTracingLevel(const QString& servicePath);
+	void UpdateTracingLevelFromSchema();
+	bool SetSchemaTracingLevel(int tracingLevel, QString& errorMessage);
+
 	// Reads the settings file, lets 'change' change the content and writes it
 	template<typename Change>
 	bool ChangeSettings(Change change, QString& errorMessage);
@@ -90,6 +102,11 @@ private:
 	QString m_serviceVersion;
 	int m_tracingLevel;
 	imtbase::CObjectCollection m_collection;
+
+	std::unique_ptr<CServiceSchemaSettings> m_schemaSettingsPtr;	///< only if the tracing level is in the schema
+	QByteArray m_tracingLevelParameterPath;						///< path of the tracing level in the schema
+	QMap<QString, int> m_tracingLevelOptions;					///< tracing levels by the ids of the options
+	QDateTime m_schemaFileTime;									///< of the settings file of the schema at the last reading
 };
 
 

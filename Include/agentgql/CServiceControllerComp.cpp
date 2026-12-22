@@ -12,7 +12,6 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QMutexLocker>
 #include <QtCore/QSaveFile>
-#include <QtCore/QThread>
 
 // ACF includes
 #include <icomp/IComponent.h>
@@ -34,18 +33,6 @@
 
 namespace agentgql
 {
-
-
-namespace
-{
-
-
-// Writing the settings file of a schema is tried again for one second
-const int s_settingsFileWriteAttempts = 20;
-const unsigned long s_settingsFileWriteRetryDelay = 50;
-
-
-} // namespace
 
 
 // protected methods
@@ -793,7 +780,7 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnGetSe
 		return response;
 	}
 
-	SchemaSettings schemaSettings;
+	CServiceSchemaSettings schemaSettings;
 	bool hasSchema = false;
 	if (!ReadSchemaSettings(serviceId, servicePath, schemaSettings, hasSchema, message)){
 		SendErrorMessage(0, QString("Unable to get the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
@@ -831,7 +818,7 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnGetSe
 	if (hasSchema){
 		QJsonObject values;
 		if (!LoadSchemaValues(schemaSettings, values, message)
-					|| !schemaSettings.script.MergeRepresentation(values, settings, settings, message)){
+					|| !schemaSettings.GetScript().MergeRepresentation(values, settings, settings, message)){
 			SendErrorMessage(0, QString("Unable to get the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
 
 			response.message = message;
@@ -904,7 +891,7 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnUpdat
 				viewData,
 				archiveMessage) == CSettingsResourcesArchive::RR_FOUND;
 
-	SchemaSettings schemaSettings;
+	CServiceSchemaSettings schemaSettings;
 	bool hasSchema = false;
 	if (!ReadSchemaSettings(serviceId, servicePath, schemaSettings, hasSchema, message)){
 		SendErrorMessage(0, QString("Unable to save the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
@@ -929,8 +916,8 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnUpdat
 	QJsonObject configuratorRepresentation = representation;
 	if (hasSchema){
 		if (!LoadSchemaValues(schemaSettings, schemaValues, message)
-					|| !schemaSettings.script.ApplyRepresentation(representation, schemaValues, secrets, message)
-					|| !schemaSettings.script.RemoveRepresentation(representation, configuratorRepresentation, message)){
+					|| !schemaSettings.GetScript().ApplyRepresentation(representation, schemaValues, secrets, message)
+					|| !schemaSettings.GetScript().RemoveRepresentation(representation, configuratorRepresentation, message)){
 			SendErrorMessage(0, QString("Unable to save the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
 
 			response.message = message;
@@ -951,7 +938,7 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnUpdat
 
 	if (hasSchema){
 		if (!SaveSchemaValues(schemaSettings, schemaValues, secrets, message)
-					|| !schemaSettings.script.MergeRepresentation(schemaValues, currentSettings, currentSettings, message)){
+					|| !schemaSettings.GetScript().MergeRepresentation(schemaValues, currentSettings, currentSettings, message)){
 			message = configuratorPath.isEmpty()
 						? message
 						: QString("%1 (the other settings were saved by the configurator)").arg(message);
@@ -1126,38 +1113,16 @@ bool CServiceControllerComp::ReadSettingsView(const QString& servicePath, QStrin
 bool CServiceControllerComp::ReadSchemaSettings(
 			const QByteArray& serviceId,
 			const QString& servicePath,
-			SchemaSettings& settings,
+			CServiceSchemaSettings& settings,
 			bool& hasSchema,
 			QString& errorMessage) const
 {
-	hasSchema = false;
+	if (!settings.ReadScripts(servicePath, hasSchema, errorMessage)){
+		return false;
+	}
 
-	QByteArray schema;
-	CSettingsResourcesArchive::ReadResult result = CSettingsResourcesArchive::ReadFile(
-				servicePath,
-				imtsettings::CSettingsScript::s_schemaFileName,
-				schema,
-				errorMessage);
-	if (result == CSettingsResourcesArchive::RR_NOT_FOUND){
+	if (!hasSchema){
 		return true;
-	}
-
-	if (result == CSettingsResourcesArchive::RR_ERROR){
-		return false;
-	}
-
-	QByteArray modelScript;
-	result = CSettingsResourcesArchive::ReadFile(servicePath, imtsettings::CSettingsScript::s_modelFileName, modelScript, errorMessage);
-	if (result == CSettingsResourcesArchive::RR_NOT_FOUND){
-		errorMessage = QString("The settings resources of the service have a schema of the settings but no %1").arg(imtsettings::CSettingsScript::s_modelFileName);
-	}
-
-	if (result != CSettingsResourcesArchive::RR_FOUND){
-		return false;
-	}
-
-	if (!settings.script.SetScripts(QString::fromUtf8(modelScript), schema, errorMessage)){
-		return false;
 	}
 
 	// The location of the settings: the settings file of the service without the relative path of the schema
@@ -1166,57 +1131,19 @@ bool CServiceControllerComp::ReadSchemaSettings(
 		return false;
 	}
 
-	const QString legacyFilePath = QDir::cleanPath(QDir::fromNativeSeparators(settings.script.GetLegacyFilePath()));
-	const QString normalizedSettingsPath = QDir::cleanPath(QDir::fromNativeSeparators(settingsPath));
-	if (legacyFilePath.isEmpty() || !normalizedSettingsPath.endsWith(QStringLiteral("/") + legacyFilePath, Qt::CaseInsensitive)){
-		errorMessage = QString("The settings file '%1' of the service is not the legacy settings file '%2' of its schema: the location of the settings is unknown")
-					.arg(QDir::toNativeSeparators(settingsPath), legacyFilePath);
-
-		return false;
-	}
-
-	settings.location = normalizedSettingsPath.left(normalizedSettingsPath.size() - legacyFilePath.size() - 1);
-	settings.filePath = QDir::cleanPath(QDir(settings.location).absoluteFilePath(settings.script.GetFilePath()));
-	settings.legacyFilePath = normalizedSettingsPath;
-
-	hasSchema = true;
-
-	return true;
+	return settings.SetSettingsFilePath(settingsPath, errorMessage);
 }
 
 
-bool CServiceControllerComp::LoadSchemaValues(const SchemaSettings& settings, QJsonObject& values, QString& errorMessage) const
+bool CServiceControllerComp::LoadSchemaValues(const CServiceSchemaSettings& settings, QJsonObject& values, QString& errorMessage) const
 {
-	QByteArray fileContent;
-	QByteArray legacyContent;
-
-	QFile file(settings.filePath);
-	if (file.exists()){
-		if (!file.open(QIODevice::ReadOnly)){
-			errorMessage = QString("Unable to read the settings file '%1'").arg(QDir::toNativeSeparators(settings.filePath));
-
-			return false;
-		}
-
-		fileContent = file.readAll();
-	}
-	else{
-		QFile legacyFile(settings.legacyFilePath);
-		if (legacyFile.exists() && legacyFile.open(QIODevice::ReadOnly)){
-			legacyContent = legacyFile.readAll();
-		}
-	}
-
-	imtsettings::CSettingsScript::ValuesSource source = imtsettings::CSettingsScript::VS_DEFAULTS;
 	QStringList warnings;
-	if (!settings.script.LoadValues(fileContent, legacyContent, values, source, warnings, errorMessage)){
-		errorMessage = QString("Unable to read the settings file '%1': %2").arg(QDir::toNativeSeparators(settings.filePath), errorMessage);
-
+	if (!settings.LoadValues(values, warnings, errorMessage)){
 		return false;
 	}
 
 	for (const QString& warning : warnings){
-		SendWarningMessage(0, QString("%1: %2").arg(QDir::toNativeSeparators(settings.filePath), warning), "CServiceControllerComp");
+		SendWarningMessage(0, QString("%1: %2").arg(QDir::toNativeSeparators(settings.GetFilePath()), warning), "CServiceControllerComp");
 	}
 
 	return true;
@@ -1224,13 +1151,14 @@ bool CServiceControllerComp::LoadSchemaValues(const SchemaSettings& settings, QJ
 
 
 bool CServiceControllerComp::SaveSchemaValues(
-			const SchemaSettings& settings,
+			const CServiceSchemaSettings& settings,
 			const QJsonObject& values,
 			const QMap<QByteArray, QByteArray>& secrets,
 			QString& errorMessage) const
 {
+	// Serialized first: a refused value writes no secret
 	QByteArray fileContent;
-	if (!settings.script.SerializeValues(values, fileContent, errorMessage)){
+	if (!settings.GetScript().SerializeValues(values, fileContent, errorMessage)){
 		return false;
 	}
 
@@ -1238,37 +1166,11 @@ bool CServiceControllerComp::SaveSchemaValues(
 		return false;
 	}
 
-	const QFileInfo fileInfo(settings.filePath);
-	if (!fileInfo.absoluteDir().exists() && !QDir().mkpath(fileInfo.absolutePath())){
-		errorMessage = QString("Unable to create the folder '%1'").arg(QDir::toNativeSeparators(fileInfo.absolutePath()));
-
-		return false;
-	}
-
-	// Through a temporary file: a failed write never damages the settings file. A running service reads the file
-	// when its folder changes (e.g. when the configurator has just written the other settings); Windows does not
-	// replace a file that is open for reading, so the file is written again for a moment.
-	QString writeError;
-	for (int attempt = 0; attempt < s_settingsFileWriteAttempts; ++attempt){
-		if (attempt > 0){
-			QThread::msleep(s_settingsFileWriteRetryDelay);
-		}
-
-		QSaveFile saveFile(settings.filePath);
-		if (saveFile.open(QIODevice::WriteOnly) && saveFile.write(fileContent) == fileContent.size() && saveFile.commit()){
-			return true;
-		}
-
-		writeError = saveFile.errorString();
-	}
-
-	errorMessage = QString("Unable to write the settings file '%1': %2").arg(QDir::toNativeSeparators(settings.filePath), writeError);
-
-	return false;
+	return settings.WriteFile(fileContent, errorMessage);
 }
 
 
-bool CServiceControllerComp::WriteServiceSecrets(const SchemaSettings& settings, const QMap<QByteArray, QByteArray>& secrets, QString& errorMessage) const
+bool CServiceControllerComp::WriteServiceSecrets(const CServiceSchemaSettings& settings, const QMap<QByteArray, QByteArray>& secrets, QString& errorMessage) const
 {
 	if (secrets.isEmpty()){
 		return true;
@@ -1280,8 +1182,8 @@ bool CServiceControllerComp::WriteServiceSecrets(const SchemaSettings& settings,
 		return false;
 	}
 
-	const QString storeFilePath = settings.script.GetSecretStoreFilePath();
-	const QString masterKeyFilePath = settings.script.GetMasterKeyFilePath();
+	const QString storeFilePath = settings.GetScript().GetSecretStoreFilePath();
+	const QString masterKeyFilePath = settings.GetScript().GetMasterKeyFilePath();
 	if (storeFilePath.isEmpty() || masterKeyFilePath.isEmpty()){
 		errorMessage = QString("The schema of the settings of the service gives no secret store");
 
@@ -1303,7 +1205,7 @@ bool CServiceControllerComp::WriteServiceSecrets(const SchemaSettings& settings,
 		return false;
 	}
 
-	const QDir locationDir(settings.location);
+	const QDir locationDir(settings.GetLocation());
 	storeFilePtr->SetPath(QDir::cleanPath(locationDir.absoluteFilePath(storeFilePath)));
 	masterKeyFilePtr->SetPath(QDir::cleanPath(locationDir.absoluteFilePath(masterKeyFilePath)));
 

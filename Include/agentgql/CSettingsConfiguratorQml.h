@@ -88,6 +88,12 @@ public:
 	int GetTracingLevel(const QString& content) const;
 
 	/**
+		Ids of the parameters of the tracing level in the settings file separated by '/' (e.g. Log/TracingLevel),
+		empty if the file has no tracing level or SettingsConfigurator.qml does not give its path.
+	*/
+	QByteArray GetTracingLevelPath() const;
+
+	/**
 		Change the connection or the tracing level in \a content.
 		\return	false if the content has not the parameter.
 	*/

@@ -7,11 +7,11 @@
 #include <imtcrypt/ISecretStore.h>
 #include <imtservice/IConnectionCollectionProvider.h>
 #include <imtservergql/CGqlRequestHandlerCompBase.h>
-#include <imtsettings/CSettingsScript.h>
 
 // Agentino includes
 #include <agentinodata/IServiceController.h>
 #include <agentgql/CServiceLog.h>
+#include <agentgql/CServiceSchemaSettings.h>
 #include <agentgql/IServiceVersionInstaller.h>
 #include <GeneratedFiles/agentinosdl/SDL/1.0/CPP/Services_fwd.h>
 
@@ -131,45 +131,32 @@ private:
 	bool ReadSettingsView(const QString& servicePath, QString& qml, QString& errorMessage) const;
 
 	/**
-		Settings of the service described by a schema in its settings resources (settings/schema.json,
-		settings/SettingsModel.js): read and written here with the SettingsModel.js of the service, without its
-		configurator. The paths of the schema are relative to the location of the settings: the settings file of the
-		service is the legacy settings file of the schema.
-	*/
-	struct SchemaSettings
-	{
-		imtsettings::CSettingsScript script;
-		QString location;
-		QString filePath;
-		QString legacyFilePath;
-	};
-
-	/**
+		Settings of the service described by a schema in its settings resources (see CServiceSchemaSettings).
 		\param hasSchema	False if the service has no schema (then true is returned).
 	*/
 	bool ReadSchemaSettings(
 				const QByteArray& serviceId,
 				const QString& servicePath,
-				SchemaSettings& settings,
+				CServiceSchemaSettings& settings,
 				bool& hasSchema,
 				QString& errorMessage) const;
 
 	/**
-		Values of the settings file of the schema; without the file those of the legacy settings file (the service
-		writes its settings file at its next start).
+		Values of the settings file of the schema (see CServiceSchemaSettings::LoadValues); the refused values are
+		reported as warnings.
 	*/
-	bool LoadSchemaValues(const SchemaSettings& settings, QJsonObject& values, QString& errorMessage) const;
+	bool LoadSchemaValues(const CServiceSchemaSettings& settings, QJsonObject& values, QString& errorMessage) const;
 
 	/**
 		Writes the secrets into the secret store of the service, then the values into the settings file of the schema.
 	*/
 	bool SaveSchemaValues(
-				const SchemaSettings& settings,
+				const CServiceSchemaSettings& settings,
 				const QJsonObject& values,
 				const QMap<QByteArray, QByteArray>& secrets,
 				QString& errorMessage) const;
 
-	bool WriteServiceSecrets(const SchemaSettings& settings, const QMap<QByteArray, QByteArray>& secrets, QString& errorMessage) const;
+	bool WriteServiceSecrets(const CServiceSchemaSettings& settings, const QMap<QByteArray, QByteArray>& secrets, QString& errorMessage) const;
 
 protected:
 	I_REF(agentinodata::IServiceController, m_serviceControllerCompPtr);

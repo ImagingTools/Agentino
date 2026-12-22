@@ -398,6 +398,30 @@ bool CSettingsConfiguratorQml::SetConnection(QString& content, const QByteArray&
 }
 
 
+QByteArray CSettingsConfiguratorQml::GetTracingLevelPath() const
+{
+	QMutexLocker locker(&m_mutex);
+
+	QByteArray retVal;
+
+	RunInEngineThread([&](){
+		if (m_configuratorPtr == nullptr){
+			return;
+		}
+
+		// A property of the type var gives a JavaScript array as QJSValue
+		QVariant path = m_configuratorPtr->property("tracingLevelPath");
+		if (path.userType() == qMetaTypeId<QJSValue>()){
+			path = path.value<QJSValue>().toVariant();
+		}
+
+		retVal = path.toStringList().join(QLatin1Char('/')).toUtf8();
+	});
+
+	return retVal;
+}
+
+
 bool CSettingsConfiguratorQml::SetTracingLevel(QString& content, int tracingLevel) const
 {
 	QMutexLocker locker(&m_mutex);

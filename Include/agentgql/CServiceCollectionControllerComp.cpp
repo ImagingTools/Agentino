@@ -333,6 +333,11 @@ bool CServiceCollectionControllerComp::UpdateObjectFromRepresentationRequest(
 		}
 
 		const bool connectionsApplied = UpdateConnectionCollectionFromService(*serviceInfoPtr, *connectionCollectionPtr);
+
+		// The service may have no such level (e.g. its schema has fewer levels than the editor): the level it uses
+		// is kept, else the next change of the service would find the level changed again and restart the service
+		serviceInfoPtr->SetTracingLevel(connectionCollectionPtr->GetTracingLevel());
+
 		if (!connectionsApplied){
 			errorMessage = QString("Unable to update connection from the service '%1'").arg(qPrintable(serviceTypeName));
 			SendErrorMessage(0, errorMessage, "CServiceCollectionControllerComp");
