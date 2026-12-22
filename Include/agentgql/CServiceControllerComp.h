@@ -4,8 +4,10 @@
 
 // ImtCore includes
 #include <imtbase/IObjectCollection.h>
+#include <imtcrypt/ISecretStore.h>
 #include <imtservice/IConnectionCollectionProvider.h>
 #include <imtservergql/CGqlRequestHandlerCompBase.h>
+#include <imtsettings/CSettingsScript.h>
 
 // Agentino includes
 #include <agentinodata/IServiceController.h>
@@ -30,6 +32,7 @@ public:
 		I_ASSIGN(m_connectionCollectionProviderCompPtr, "ConnectionCollectionProvider", "Connection collection provider", true, "ConnectionCollectionProvider");
 		I_ASSIGN(m_serviceCollectionCompPtr, "ServiceCollection", "Service collection used to resolve service settings", false, "ServiceCollection");
 		I_ASSIGN(m_serviceVersionInstallerCompPtr, "ServiceVersionInstaller", "Updates the services to the versions uploaded to the server (UpdateServiceVersion)", false, "ServiceVersionInstaller");
+		I_ASSIGN(m_serviceSecretStoreFactPtr, "ServiceSecretStoreFactory", "Secret store of a service, with the exported components StoreFile and MasterKeyFile set to the files of the service; for the secrets of settings described by a schema", false, "ServiceSecretStoreFactory");
 	I_END_COMPONENT;
 
 protected:
@@ -127,11 +130,53 @@ private:
 	*/
 	bool ReadSettingsView(const QString& servicePath, QString& qml, QString& errorMessage) const;
 
+	/**
+		Settings of the service described by a schema in its settings resources (settings/schema.json,
+		settings/SettingsModel.js): read and written here with the SettingsModel.js of the service, without its
+		configurator. The paths of the schema are relative to the location of the settings: the settings file of the
+		service is the legacy settings file of the schema.
+	*/
+	struct SchemaSettings
+	{
+		imtsettings::CSettingsScript script;
+		QString location;
+		QString filePath;
+		QString legacyFilePath;
+	};
+
+	/**
+		\param hasSchema	False if the service has no schema (then true is returned).
+	*/
+	bool ReadSchemaSettings(
+				const QByteArray& serviceId,
+				const QString& servicePath,
+				SchemaSettings& settings,
+				bool& hasSchema,
+				QString& errorMessage) const;
+
+	/**
+		Values of the settings file of the schema; without the file those of the legacy settings file (the service
+		writes its settings file at its next start).
+	*/
+	bool LoadSchemaValues(const SchemaSettings& settings, QJsonObject& values, QString& errorMessage) const;
+
+	/**
+		Writes the secrets into the secret store of the service, then the values into the settings file of the schema.
+	*/
+	bool SaveSchemaValues(
+				const SchemaSettings& settings,
+				const QJsonObject& values,
+				const QMap<QByteArray, QByteArray>& secrets,
+				QString& errorMessage) const;
+
+	bool WriteServiceSecrets(const SchemaSettings& settings, const QMap<QByteArray, QByteArray>& secrets, QString& errorMessage) const;
+
 protected:
 	I_REF(agentinodata::IServiceController, m_serviceControllerCompPtr);
 	I_REF(imtservice::IConnectionCollectionProvider, m_connectionCollectionProviderCompPtr);
 	I_REF(imtbase::IObjectCollection, m_serviceCollectionCompPtr);
 	I_REF(IServiceVersionInstaller, m_serviceVersionInstallerCompPtr);
+	I_FACT(imtcrypt::ISecretStore, m_serviceSecretStoreFactPtr);
 };
 
 

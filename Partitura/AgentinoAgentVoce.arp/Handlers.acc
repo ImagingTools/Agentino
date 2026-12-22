@@ -388,10 +388,22 @@
                     <AttributeInfo Id="ServiceController" Type="Reference" ExportId="ServiceController">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="ServiceSecretStoreFactory" Type="Factory" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceSecretStore"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="ServiceVersionInstaller" Type="Reference" ExportId="ServiceVersionInstaller">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
                     <AttributeInfo Id="TranslationManager" Type="Reference" ExportId="TranslationManager">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="ServiceSecretStore" PackageId="AgentinoAgentVoce" ComponentId="ServiceSecretStore">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
                 </AttributeInfoMap>

@@ -12,6 +12,12 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QMutexLocker>
 #include <QtCore/QSaveFile>
+#include <QtCore/QThread>
+
+// ACF includes
+#include <icomp/IComponent.h>
+#include <ifile/IFileNameParam.h>
+#include <istd/CClassInfo.h>
 
 // ImtCore includes
 #include <imtcom/CServerConnectionInterfaceParam.h>
@@ -28,6 +34,18 @@
 
 namespace agentgql
 {
+
+
+namespace
+{
+
+
+// Writing the settings file of a schema is tried again for one second
+const int s_settingsFileWriteAttempts = 20;
+const unsigned long s_settingsFileWriteRetryDelay = 50;
+
+
+} // namespace
 
 
 // protected methods
@@ -757,14 +775,13 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnGetSe
 
 	QString message;
 	QString servicePath;
-	const QString configuratorPath = GetServiceConfiguratorPath(serviceId, servicePath, message);
-	if (configuratorPath.isEmpty()){
-		response.message = message;
+	QString configuratorMessage;
+	const QString configuratorPath = GetServiceConfiguratorPath(serviceId, servicePath, configuratorMessage);
+	if (servicePath.isEmpty()){
+		response.message = configuratorMessage;
 
 		return response;
 	}
-
-	response.configuratorPath = configuratorPath;
 
 	// The GUI of the settings from the settings resources of the service, else as the configurator gives it
 	QString viewQml;
@@ -776,9 +793,29 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnGetSe
 		return response;
 	}
 
+	SchemaSettings schemaSettings;
+	bool hasSchema = false;
+	if (!ReadSchemaSettings(serviceId, servicePath, schemaSettings, hasSchema, message)){
+		SendErrorMessage(0, QString("Unable to get the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
+
+		response.message = message;
+
+		return response;
+	}
+
+	// Settings described by a schema and the GUI of the settings in the settings resources need no configurator
+	const bool isConfiguratorNeeded = !hasSchema || viewQml.isEmpty();
+	if (configuratorPath.isEmpty() && isConfiguratorNeeded){
+		response.message = configuratorMessage;
+
+		return response;
+	}
+
+	response.configuratorPath = configuratorPath;
+
 	QJsonObject settings;
 	QString qml;
-	if (!CServiceConfiguratorRunner::ExportSettings(configuratorPath, settings, qml, message, !viewQml.isEmpty())){
+	if (!configuratorPath.isEmpty() && !CServiceConfiguratorRunner::ExportSettings(configuratorPath, settings, qml, message, !viewQml.isEmpty())){
 		SendErrorMessage(0, QString("Unable to get the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
 
 		response.message = message;
@@ -788,6 +825,19 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnGetSe
 
 	if (!viewQml.isEmpty()){
 		qml = viewQml;
+	}
+
+	// The settings of the schema are put into those of the configurator, replacing parameters of the same ID
+	if (hasSchema){
+		QJsonObject values;
+		if (!LoadSchemaValues(schemaSettings, values, message)
+					|| !schemaSettings.script.MergeRepresentation(values, settings, settings, message)){
+			SendErrorMessage(0, QString("Unable to get the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
+
+			response.message = message;
+
+			return response;
+		}
 	}
 
 	if (qml.isEmpty()){
@@ -837,14 +887,13 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnUpdat
 
 	QString message;
 	QString servicePath;
-	const QString configuratorPath = GetServiceConfiguratorPath(serviceId, servicePath, message);
-	if (configuratorPath.isEmpty()){
-		response.message = message;
+	QString configuratorMessage;
+	const QString configuratorPath = GetServiceConfiguratorPath(serviceId, servicePath, configuratorMessage);
+	if (servicePath.isEmpty()){
+		response.message = configuratorMessage;
 
 		return response;
 	}
-
-	response.configuratorPath = configuratorPath;
 
 	// The settings resources come from the same ImtCore as the import of the configurator
 	QByteArray viewData;
@@ -855,13 +904,63 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnUpdat
 				viewData,
 				archiveMessage) == CSettingsResourcesArchive::RR_FOUND;
 
-	QJsonObject currentSettings;
-	if (!CServiceConfiguratorRunner::ImportSettings(configuratorPath, settingsDocument.object(), currentSettings, message, hasSettingsView)){
+	SchemaSettings schemaSettings;
+	bool hasSchema = false;
+	if (!ReadSchemaSettings(serviceId, servicePath, schemaSettings, hasSchema, message)){
 		SendErrorMessage(0, QString("Unable to save the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
 
 		response.message = message;
 
 		return response;
+	}
+
+	if (configuratorPath.isEmpty() && (!hasSchema || !hasSettingsView)){
+		response.message = configuratorMessage;
+
+		return response;
+	}
+
+	response.configuratorPath = configuratorPath;
+
+	// The settings of the schema are checked first: refused values change nothing
+	const QJsonObject representation = settingsDocument.object();
+	QJsonObject schemaValues;
+	QMap<QByteArray, QByteArray> secrets;
+	QJsonObject configuratorRepresentation = representation;
+	if (hasSchema){
+		if (!LoadSchemaValues(schemaSettings, schemaValues, message)
+					|| !schemaSettings.script.ApplyRepresentation(representation, schemaValues, secrets, message)
+					|| !schemaSettings.script.RemoveRepresentation(representation, configuratorRepresentation, message)){
+			SendErrorMessage(0, QString("Unable to save the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
+
+			response.message = message;
+
+			return response;
+		}
+	}
+
+	QJsonObject currentSettings;
+	if (!configuratorPath.isEmpty()
+				&& !CServiceConfiguratorRunner::ImportSettings(configuratorPath, configuratorRepresentation, currentSettings, message, hasSettingsView)){
+		SendErrorMessage(0, QString("Unable to save the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
+
+		response.message = message;
+
+		return response;
+	}
+
+	if (hasSchema){
+		if (!SaveSchemaValues(schemaSettings, schemaValues, secrets, message)
+					|| !schemaSettings.script.MergeRepresentation(schemaValues, currentSettings, currentSettings, message)){
+			message = configuratorPath.isEmpty()
+						? message
+						: QString("%1 (the other settings were saved by the configurator)").arg(message);
+			SendErrorMessage(0, QString("Unable to save the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
+
+			response.message = message;
+
+			return response;
+		}
 	}
 
 	response.settings = QString::fromUtf8(QJsonDocument(currentSettings).toJson(QJsonDocument::Compact));
@@ -1018,6 +1117,203 @@ bool CServiceControllerComp::ReadSettingsView(const QString& servicePath, QStrin
 
 	if (result == CSettingsResourcesArchive::RR_FOUND){
 		qml = QString::fromUtf8(data);
+	}
+
+	return true;
+}
+
+
+bool CServiceControllerComp::ReadSchemaSettings(
+			const QByteArray& serviceId,
+			const QString& servicePath,
+			SchemaSettings& settings,
+			bool& hasSchema,
+			QString& errorMessage) const
+{
+	hasSchema = false;
+
+	QByteArray schema;
+	CSettingsResourcesArchive::ReadResult result = CSettingsResourcesArchive::ReadFile(
+				servicePath,
+				imtsettings::CSettingsScript::s_schemaFileName,
+				schema,
+				errorMessage);
+	if (result == CSettingsResourcesArchive::RR_NOT_FOUND){
+		return true;
+	}
+
+	if (result == CSettingsResourcesArchive::RR_ERROR){
+		return false;
+	}
+
+	QByteArray modelScript;
+	result = CSettingsResourcesArchive::ReadFile(servicePath, imtsettings::CSettingsScript::s_modelFileName, modelScript, errorMessage);
+	if (result == CSettingsResourcesArchive::RR_NOT_FOUND){
+		errorMessage = QString("The settings resources of the service have a schema of the settings but no %1").arg(imtsettings::CSettingsScript::s_modelFileName);
+	}
+
+	if (result != CSettingsResourcesArchive::RR_FOUND){
+		return false;
+	}
+
+	if (!settings.script.SetScripts(QString::fromUtf8(modelScript), schema, errorMessage)){
+		return false;
+	}
+
+	// The location of the settings: the settings file of the service without the relative path of the schema
+	const QString settingsPath = GetServiceSettingsFilePath(serviceId, errorMessage);
+	if (settingsPath.isEmpty()){
+		return false;
+	}
+
+	const QString legacyFilePath = QDir::cleanPath(QDir::fromNativeSeparators(settings.script.GetLegacyFilePath()));
+	const QString normalizedSettingsPath = QDir::cleanPath(QDir::fromNativeSeparators(settingsPath));
+	if (legacyFilePath.isEmpty() || !normalizedSettingsPath.endsWith(QStringLiteral("/") + legacyFilePath, Qt::CaseInsensitive)){
+		errorMessage = QString("The settings file '%1' of the service is not the legacy settings file '%2' of its schema: the location of the settings is unknown")
+					.arg(QDir::toNativeSeparators(settingsPath), legacyFilePath);
+
+		return false;
+	}
+
+	settings.location = normalizedSettingsPath.left(normalizedSettingsPath.size() - legacyFilePath.size() - 1);
+	settings.filePath = QDir::cleanPath(QDir(settings.location).absoluteFilePath(settings.script.GetFilePath()));
+	settings.legacyFilePath = normalizedSettingsPath;
+
+	hasSchema = true;
+
+	return true;
+}
+
+
+bool CServiceControllerComp::LoadSchemaValues(const SchemaSettings& settings, QJsonObject& values, QString& errorMessage) const
+{
+	QByteArray fileContent;
+	QByteArray legacyContent;
+
+	QFile file(settings.filePath);
+	if (file.exists()){
+		if (!file.open(QIODevice::ReadOnly)){
+			errorMessage = QString("Unable to read the settings file '%1'").arg(QDir::toNativeSeparators(settings.filePath));
+
+			return false;
+		}
+
+		fileContent = file.readAll();
+	}
+	else{
+		QFile legacyFile(settings.legacyFilePath);
+		if (legacyFile.exists() && legacyFile.open(QIODevice::ReadOnly)){
+			legacyContent = legacyFile.readAll();
+		}
+	}
+
+	imtsettings::CSettingsScript::ValuesSource source = imtsettings::CSettingsScript::VS_DEFAULTS;
+	QStringList warnings;
+	if (!settings.script.LoadValues(fileContent, legacyContent, values, source, warnings, errorMessage)){
+		errorMessage = QString("Unable to read the settings file '%1': %2").arg(QDir::toNativeSeparators(settings.filePath), errorMessage);
+
+		return false;
+	}
+
+	for (const QString& warning : warnings){
+		SendWarningMessage(0, QString("%1: %2").arg(QDir::toNativeSeparators(settings.filePath), warning), "CServiceControllerComp");
+	}
+
+	return true;
+}
+
+
+bool CServiceControllerComp::SaveSchemaValues(
+			const SchemaSettings& settings,
+			const QJsonObject& values,
+			const QMap<QByteArray, QByteArray>& secrets,
+			QString& errorMessage) const
+{
+	QByteArray fileContent;
+	if (!settings.script.SerializeValues(values, fileContent, errorMessage)){
+		return false;
+	}
+
+	if (!WriteServiceSecrets(settings, secrets, errorMessage)){
+		return false;
+	}
+
+	const QFileInfo fileInfo(settings.filePath);
+	if (!fileInfo.absoluteDir().exists() && !QDir().mkpath(fileInfo.absolutePath())){
+		errorMessage = QString("Unable to create the folder '%1'").arg(QDir::toNativeSeparators(fileInfo.absolutePath()));
+
+		return false;
+	}
+
+	// Through a temporary file: a failed write never damages the settings file. A running service reads the file
+	// when its folder changes (e.g. when the configurator has just written the other settings); Windows does not
+	// replace a file that is open for reading, so the file is written again for a moment.
+	QString writeError;
+	for (int attempt = 0; attempt < s_settingsFileWriteAttempts; ++attempt){
+		if (attempt > 0){
+			QThread::msleep(s_settingsFileWriteRetryDelay);
+		}
+
+		QSaveFile saveFile(settings.filePath);
+		if (saveFile.open(QIODevice::WriteOnly) && saveFile.write(fileContent) == fileContent.size() && saveFile.commit()){
+			return true;
+		}
+
+		writeError = saveFile.errorString();
+	}
+
+	errorMessage = QString("Unable to write the settings file '%1': %2").arg(QDir::toNativeSeparators(settings.filePath), writeError);
+
+	return false;
+}
+
+
+bool CServiceControllerComp::WriteServiceSecrets(const SchemaSettings& settings, const QMap<QByteArray, QByteArray>& secrets, QString& errorMessage) const
+{
+	if (secrets.isEmpty()){
+		return true;
+	}
+
+	if (!m_serviceSecretStoreFactPtr.IsValid()){
+		errorMessage = QString("The agent has no secret store for the services (ServiceSecretStoreFactory): the secrets of the service cannot be saved");
+
+		return false;
+	}
+
+	const QString storeFilePath = settings.script.GetSecretStoreFilePath();
+	const QString masterKeyFilePath = settings.script.GetMasterKeyFilePath();
+	if (storeFilePath.isEmpty() || masterKeyFilePath.isEmpty()){
+		errorMessage = QString("The schema of the settings of the service gives no secret store");
+
+		return false;
+	}
+
+	// A new store for each use: a store keeps the master key once read, it must never meet the key of another service
+	icomp::IComponentUniquePtr componentPtr = m_serviceSecretStoreFactPtr.CreateComponent();
+	imtcrypt::ISecretStore* storePtr = m_serviceSecretStoreFactPtr.ExtractInterface(componentPtr.get());
+	ifile::IFileNameParam* storeFilePtr = (componentPtr != nullptr)
+				? static_cast<ifile::IFileNameParam*>(componentPtr->GetInterface(istd::CClassInfo::GetInfo<ifile::IFileNameParam>(), "StoreFile"))
+				: nullptr;
+	ifile::IFileNameParam* masterKeyFilePtr = (componentPtr != nullptr)
+				? static_cast<ifile::IFileNameParam*>(componentPtr->GetInterface(istd::CClassInfo::GetInfo<ifile::IFileNameParam>(), "MasterKeyFile"))
+				: nullptr;
+	if (storePtr == nullptr || storeFilePtr == nullptr || masterKeyFilePtr == nullptr){
+		errorMessage = QString("The secret store of the services (ServiceSecretStoreFactory) has no store or no files StoreFile and MasterKeyFile");
+
+		return false;
+	}
+
+	const QDir locationDir(settings.location);
+	storeFilePtr->SetPath(QDir::cleanPath(locationDir.absoluteFilePath(storeFilePath)));
+	masterKeyFilePtr->SetPath(QDir::cleanPath(locationDir.absoluteFilePath(masterKeyFilePath)));
+
+	for (auto iterator = secrets.constBegin(); iterator != secrets.constEnd(); ++iterator){
+		if (!storePtr->SetSecret(iterator.key(), iterator.value())){
+			errorMessage = QString("Unable to save the secret '%1' in the secret store '%2' of the service: the store or its master key '%3' cannot be used by the account of the agent")
+						.arg(QString::fromUtf8(iterator.key()), QDir::toNativeSeparators(storeFilePtr->GetPath()), QDir::toNativeSeparators(masterKeyFilePtr->GetPath()));
+
+			return false;
+		}
 	}
 
 	return true;
