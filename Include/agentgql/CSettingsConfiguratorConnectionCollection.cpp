@@ -18,6 +18,24 @@ namespace agentgql
 {
 
 
+namespace
+{
+
+
+// The same value of the settings; a number read from a file and the number given compare as numbers
+bool IsSameValue(const QJsonValue& value, const QJsonValue& otherValue)
+{
+	if (value.isDouble() && otherValue.isDouble()){
+		return value.toDouble() == otherValue.toDouble();
+	}
+
+	return value == otherValue;
+}
+
+
+} // namespace
+
+
 // Reads the settings file, lets CHANGE change the content and writes it (defined first: used by the methods below)
 template<typename Change>
 bool CSettingsConfiguratorConnectionCollection::ChangeSettings(Change change, QString& errorMessage)
@@ -55,6 +73,7 @@ bool CSettingsConfiguratorConnectionCollection::ChangeSettings(Change change, QS
 
 std::shared_ptr<CSettingsConfiguratorConnectionCollection> CSettingsConfiguratorConnectionCollection::CreateForService(
 			const QString& servicePath,
+			const QString& settingsPath,
 			QString& errorMessage)
 {
 	QByteArray qmlContent;
@@ -63,7 +82,7 @@ std::shared_ptr<CSettingsConfiguratorConnectionCollection> CSettingsConfigurator
 	}
 
 	std::shared_ptr<CSettingsConfiguratorConnectionCollection> collectionPtr(new CSettingsConfiguratorConnectionCollection);
-	if (!collectionPtr->Initialize(qmlContent, servicePath, errorMessage)){
+	if (!collectionPtr->Initialize(qmlContent, servicePath, settingsPath, errorMessage)){
 		return nullptr;
 	}
 
@@ -77,12 +96,12 @@ void CSettingsConfiguratorConnectionCollection::UpdateFromSettingsFile()
 
 	const QDateTime settingsFileTime = GetSettingsFileTime();
 
-	// The level of the schema is read again when its settings file changes; while that file does not exist yet, the
-	// level is taken from the settings file of the service, then also when that one changes
+	// The values of the schema are read again when its settings file changes; while that file does not exist yet,
+	// they are taken from the settings file of the service, then also when that one changes
 	if (m_schemaSettingsPtr != nullptr){
 		const QDateTime schemaFileTime = m_schemaSettingsPtr->GetFileTime();
 		if (schemaFileTime != m_schemaFileTime || (!schemaFileTime.isValid() && settingsFileTime != m_settingsFileTime)){
-			UpdateTracingLevelFromSchema();
+			UpdateFromSchema();
 		}
 	}
 
@@ -187,6 +206,21 @@ bool CSettingsConfiguratorConnectionCollection::SetServerConnectionInterface(
 	const QString host = connectionInterface.GetHost();
 
 	QString errorMessage;
+	const auto schemaConnectionIter = m_schemaConnections.constFind(id);
+	if (schemaConnectionIter != m_schemaConnections.constEnd()){
+		if (!SetSchemaConnection(id, host, httpPort, webSocketPort, errorMessage)){
+			qWarning("Unable to set the connection '%s' of the service '%s': %s", id.constData(), qPrintable(m_servicePath), qPrintable(errorMessage));
+
+			return false;
+		}
+
+		// All values in the schema: the settings file of the service is written by the service
+		const SchemaConnection& schemaConnection = schemaConnectionIter.value();
+		if (!schemaConnection.hostPath.isEmpty() && !schemaConnection.httpPortPath.isEmpty() && !schemaConnection.webSocketPortPath.isEmpty()){
+			return true;
+		}
+	}
+
 	const bool retVal = ChangeSettings(
 				[&](QString& content){
 					return m_configuratorPtr->SetConnection(content, id, host, httpPort, webSocketPort);
@@ -227,7 +261,7 @@ void CSettingsConfiguratorConnectionCollection::SetTracingLevel(int tracingLevel
 	QMutexLocker locker(&m_mutex);
 
 	QString errorMessage;
-	if (m_schemaSettingsPtr != nullptr){
+	if (!m_tracingLevelParameterPath.isEmpty()){
 		if (!SetSchemaTracingLevel(tracingLevel, errorMessage)){
 			qWarning("Unable to set the tracing level of the service '%s': %s", qPrintable(m_servicePath), qPrintable(errorMessage));
 		}
@@ -257,7 +291,11 @@ CSettingsConfiguratorConnectionCollection::CSettingsConfiguratorConnectionCollec
 }
 
 
-bool CSettingsConfiguratorConnectionCollection::Initialize(const QByteArray& qmlContent, const QString& servicePath, QString& errorMessage)
+bool CSettingsConfiguratorConnectionCollection::Initialize(
+			const QByteArray& qmlContent,
+			const QString& servicePath,
+			const QString& settingsPath,
+			QString& errorMessage)
 {
 	QMutexLocker locker(&m_mutex);
 
@@ -266,6 +304,9 @@ bool CSettingsConfiguratorConnectionCollection::Initialize(const QByteArray& qml
 	if (!m_configuratorPtr->Load(qmlContent, servicePath, errorMessage)){
 		return false;
 	}
+
+	// The settings file the service is registered with in Agentino may be another than the default file of the QML
+	m_configuratorPtr->SetSettingsPath(settingsPath);
 
 	m_serviceTypeId = m_configuratorPtr->GetServiceTypeId();
 	m_serviceVersion = m_configuratorPtr->GetServiceVersion();
@@ -290,7 +331,7 @@ bool CSettingsConfiguratorConnectionCollection::Initialize(const QByteArray& qml
 
 	UpdateFromContent(content, true);
 
-	InitializeSchemaTracingLevel(servicePath);
+	InitializeSchema(servicePath, m_configuratorPtr->GetConnections(content));
 
 	return true;
 }
@@ -329,17 +370,31 @@ void CSettingsConfiguratorConnectionCollection::UpdateFromContent(const QString&
 			continue;
 		}
 
-		imtcom::IServerConnectionInterface* connectionInterfacePtr =
-					dynamic_cast<imtcom::IServerConnectionInterface*>(const_cast<istd::IChangeable*>(m_collection.GetObjectPtr(connection.id)));
-		if (connectionInterfacePtr != nullptr){
-			connectionInterfacePtr->SetHost(connection.host);
-			connectionInterfacePtr->SetPort(imtcom::IServerConnectionInterface::PT_HTTP, connection.httpPort);
-			connectionInterfacePtr->SetPort(imtcom::IServerConnectionInterface::PT_WEBSOCKET, connection.webSocketPort);
+		// The values in the schema are only copies in the settings file of the service
+		QString host = connection.host;
+		int httpPort = connection.httpPort;
+		int webSocketPort = connection.webSocketPort;
+		const auto schemaConnectionIter = m_schemaConnections.constFind(connection.id);
+		const imtcom::IServerConnectionInterface* currentInterfacePtr = GetServerConnection(connection.id);
+		if ((schemaConnectionIter != m_schemaConnections.constEnd()) && (currentInterfacePtr != nullptr)){
+			if (!schemaConnectionIter->hostPath.isEmpty()){
+				host = currentInterfacePtr->GetHost();
+			}
+
+			if (!schemaConnectionIter->httpPortPath.isEmpty()){
+				httpPort = currentInterfacePtr->GetPort(imtcom::IServerConnectionInterface::PT_HTTP);
+			}
+
+			if (!schemaConnectionIter->webSocketPortPath.isEmpty()){
+				webSocketPort = currentInterfacePtr->GetPort(imtcom::IServerConnectionInterface::PT_WEBSOCKET);
+			}
 		}
+
+		SetConnectionValues(connection.id, host, httpPort, webSocketPort);
 	}
 
 	// The level in the settings file is only a copy if it is in the schema
-	if (m_schemaSettingsPtr == nullptr){
+	if (m_tracingLevelParameterPath.isEmpty()){
 		m_tracingLevel = m_configuratorPtr->GetTracingLevel(content);
 	}
 }
@@ -356,10 +411,48 @@ QDateTime CSettingsConfiguratorConnectionCollection::GetSettingsFileTime() const
 }
 
 
-void CSettingsConfiguratorConnectionCollection::InitializeSchemaTracingLevel(const QString& servicePath)
+void CSettingsConfiguratorConnectionCollection::SetConnectionValues(const QByteArray& id, const QString& host, int httpPort, int webSocketPort)
 {
-	const QByteArray legacyPath = m_configuratorPtr->GetTracingLevelPath();
-	if (legacyPath.isEmpty()){
+	imtservice::CUrlConnectionParam* connectionPtr =
+				dynamic_cast<imtservice::CUrlConnectionParam*>(const_cast<istd::IChangeable*>(m_collection.GetObjectPtr(id)));
+	if (connectionPtr == nullptr){
+		return;
+	}
+
+	connectionPtr->SetHost(host);
+	connectionPtr->SetPort(imtcom::IServerConnectionInterface::PT_HTTP, httpPort);
+	connectionPtr->SetPort(imtcom::IServerConnectionInterface::PT_WEBSOCKET, webSocketPort);
+
+	// As imtservice::CConnectionCollectionComp, whose default interface is the interface of the settings: the service
+	// listens on the values of its settings file
+	const imtcom::IServerConnectionInterface& currentDefaultInterface = connectionPtr->GetDefaultInterface();
+	if ((currentDefaultInterface.GetHost() == host)
+				&& (currentDefaultInterface.GetPort(imtcom::IServerConnectionInterface::PT_HTTP) == httpPort)
+				&& (currentDefaultInterface.GetPort(imtcom::IServerConnectionInterface::PT_WEBSOCKET) == webSocketPort)){
+		return;
+	}
+
+	imtcom::CServerConnectionInterfaceParam defaultInterface;
+	defaultInterface.RegisterProtocol(imtcom::IServerConnectionInterface::PT_HTTP);
+	defaultInterface.RegisterProtocol(imtcom::IServerConnectionInterface::PT_WEBSOCKET);
+	defaultInterface.SetConnectionFlags(currentDefaultInterface.GetConnectionFlags());
+	defaultInterface.SetHost(host);
+	defaultInterface.SetPort(imtcom::IServerConnectionInterface::PT_HTTP, httpPort);
+	defaultInterface.SetPort(imtcom::IServerConnectionInterface::PT_WEBSOCKET, webSocketPort);
+	connectionPtr->SetDefaultServiceInterface(defaultInterface);
+}
+
+
+void CSettingsConfiguratorConnectionCollection::InitializeSchema(const QString& servicePath, const CSettingsConfiguratorQml::Connections& connections)
+{
+	const QByteArray tracingLevelLegacyPath = m_configuratorPtr->GetTracingLevelPath();
+
+	bool hasConnectionPath = false;
+	for (const CSettingsConfiguratorQml::Connection& connection : connections){
+		hasConnectionPath = hasConnectionPath || !connection.path.isEmpty();
+	}
+
+	if (tracingLevelLegacyPath.isEmpty() && !hasConnectionPath){
 		return;
 	}
 
@@ -368,7 +461,7 @@ void CSettingsConfiguratorConnectionCollection::InitializeSchemaTracingLevel(con
 	bool hasSchema = false;
 	QString errorMessage;
 	if (!schemaSettingsPtr->ReadScripts(servicePath, hasSchema, errorMessage)){
-		qWarning("Unable to read the schema of the settings of the service '%s', its tracing level is taken from its settings file: %s",
+		qWarning("Unable to read the schema of the settings of the service '%s', its tracing level and connections are taken from its settings file: %s",
 					qPrintable(servicePath),
 					qPrintable(errorMessage));
 
@@ -379,24 +472,32 @@ void CSettingsConfiguratorConnectionCollection::InitializeSchemaTracingLevel(con
 		return;
 	}
 
-	const QByteArray parameterPath = schemaSettingsPtr->FindParameterByLegacyPath(legacyPath);
-	if (parameterPath.isEmpty()){
+	// The tracing level: an enum with the levels as the values of its options
+	QByteArray tracingLevelParameterPath = schemaSettingsPtr->FindParameterByLegacyPath(tracingLevelLegacyPath);
+
+	// The connections: the elements of the connection in the settings file (see CServerConnectionInterfaceParam)
+	QMap<QByteArray, SchemaConnection> schemaConnections;
+	for (const CSettingsConfiguratorQml::Connection& connection : connections){
+		if (connection.path.isEmpty()){
+			continue;
+		}
+
+		SchemaConnection schemaConnection;
+		schemaConnection.hostPath = schemaSettingsPtr->FindParameterByLegacyPath(connection.path, QByteArrayLiteral("Host"));
+		schemaConnection.httpPortPath = schemaSettingsPtr->FindParameterByLegacyPath(connection.path, QByteArrayLiteral("Interfaces/Interface[Protocol=http]"));
+		schemaConnection.webSocketPortPath = schemaSettingsPtr->FindParameterByLegacyPath(connection.path, QByteArrayLiteral("Interfaces/Interface[Protocol=websocket]"));
+		if (!schemaConnection.hostPath.isEmpty() || !schemaConnection.httpPortPath.isEmpty() || !schemaConnection.webSocketPortPath.isEmpty()){
+			schemaConnections.insert(connection.id, schemaConnection);
+		}
+	}
+
+	if (tracingLevelParameterPath.isEmpty() && schemaConnections.isEmpty()){
 		return;
 	}
 
 	// The settings file of the service gives the location of the settings of the schema
 	if (!schemaSettingsPtr->SetSettingsFilePath(m_settingsPath, errorMessage)){
-		qWarning("The tracing level of the service '%s' is in the schema of its settings, but they cannot be found, the level is taken from its settings file: %s",
-					qPrintable(servicePath),
-					qPrintable(errorMessage));
-
-		return;
-	}
-
-	QJsonObject info;
-	if (!schemaSettingsPtr->GetScript().GetParameterInfo(parameterPath, info, errorMessage)){
-		qWarning("Unable to read the tracing level '%s' in the schema of the settings of the service '%s': %s",
-					parameterPath.constData(),
+		qWarning("The tracing level or connections of the service '%s' are in the schema of its settings, but they cannot be found, they are taken from its settings file: %s",
 					qPrintable(servicePath),
 					qPrintable(errorMessage));
 
@@ -404,32 +505,50 @@ void CSettingsConfiguratorConnectionCollection::InitializeSchemaTracingLevel(con
 	}
 
 	QMap<QString, int> options;
-	const QJsonArray optionItems = info.value(QStringLiteral("options")).toArray();
-	for (const QJsonValue& optionItem : optionItems){
-		const QJsonObject option = optionItem.toObject();
-		const QJsonValue level = option.value(QStringLiteral("value"));
-		if (level.isDouble()){
-			options.insert(option.value(QStringLiteral("id")).toString(), level.toInt());
+	if (!tracingLevelParameterPath.isEmpty()){
+		QJsonObject info;
+		if (!schemaSettingsPtr->GetScript().GetParameterInfo(tracingLevelParameterPath, info, errorMessage)){
+			qWarning("Unable to read the tracing level '%s' in the schema of the settings of the service '%s': %s",
+						tracingLevelParameterPath.constData(),
+						qPrintable(servicePath),
+						qPrintable(errorMessage));
+
+			info = QJsonObject();
+		}
+
+		const QJsonArray optionItems = info.value(QStringLiteral("options")).toArray();
+		for (const QJsonValue& optionItem : optionItems){
+			const QJsonObject option = optionItem.toObject();
+			const QJsonValue level = option.value(QStringLiteral("value"));
+			if (level.isDouble()){
+				options.insert(option.value(QStringLiteral("id")).toString(), level.toInt());
+			}
+		}
+
+		if (info.value(QStringLiteral("type")).toString() != QStringLiteral("enum") || options.isEmpty()){
+			qWarning("The tracing level '%s' in the schema of the settings of the service '%s' is no enum with the levels as the values of its options, the level is taken from its settings file",
+						tracingLevelParameterPath.constData(),
+						qPrintable(servicePath));
+
+			tracingLevelParameterPath.clear();
+			options.clear();
 		}
 	}
 
-	if (info.value(QStringLiteral("type")).toString() != QStringLiteral("enum") || options.isEmpty()){
-		qWarning("The tracing level '%s' in the schema of the settings of the service '%s' is no enum with the levels as the values of its options, the level is taken from its settings file",
-					parameterPath.constData(),
-					qPrintable(servicePath));
-
+	if (tracingLevelParameterPath.isEmpty() && schemaConnections.isEmpty()){
 		return;
 	}
 
 	m_schemaSettingsPtr = std::move(schemaSettingsPtr);
-	m_tracingLevelParameterPath = parameterPath;
+	m_tracingLevelParameterPath = tracingLevelParameterPath;
 	m_tracingLevelOptions = options;
+	m_schemaConnections = schemaConnections;
 
-	UpdateTracingLevelFromSchema();
+	UpdateFromSchema();
 }
 
 
-void CSettingsConfiguratorConnectionCollection::UpdateTracingLevelFromSchema()
+void CSettingsConfiguratorConnectionCollection::UpdateFromSchema()
 {
 	// Taken before the reading: a change meanwhile is read at the next update
 	m_schemaFileTime = m_schemaSettingsPtr->GetFileTime();
@@ -439,14 +558,45 @@ void CSettingsConfiguratorConnectionCollection::UpdateTracingLevelFromSchema()
 	QStringList warnings;
 	QString errorMessage;
 	if (!m_schemaSettingsPtr->LoadValues(values, warnings, errorMessage)){
-		qWarning("Unable to read the tracing level of the service '%s': %s", qPrintable(m_servicePath), qPrintable(errorMessage));
+		qWarning("Unable to read the settings of the schema of the service '%s': %s", qPrintable(m_servicePath), qPrintable(errorMessage));
 
 		return;
 	}
 
-	const QString optionId = CServiceSchemaSettings::GetValue(values, m_tracingLevelParameterPath).toString();
-	if (m_tracingLevelOptions.contains(optionId)){
-		m_tracingLevel = m_tracingLevelOptions.value(optionId);
+	if (!m_tracingLevelParameterPath.isEmpty()){
+		const QString optionId = CServiceSchemaSettings::GetValue(values, m_tracingLevelParameterPath).toString();
+		if (m_tracingLevelOptions.contains(optionId)){
+			m_tracingLevel = m_tracingLevelOptions.value(optionId);
+		}
+	}
+
+	for (auto iterator = m_schemaConnections.constBegin(); iterator != m_schemaConnections.constEnd(); ++iterator){
+		const imtcom::IServerConnectionInterface* currentInterfacePtr = GetServerConnection(iterator.key());
+		if (currentInterfacePtr == nullptr){
+			continue;
+		}
+
+		const SchemaConnection& schemaConnection = iterator.value();
+		QString host = currentInterfacePtr->GetHost();
+		int httpPort = currentInterfacePtr->GetPort(imtcom::IServerConnectionInterface::PT_HTTP);
+		int webSocketPort = currentInterfacePtr->GetPort(imtcom::IServerConnectionInterface::PT_WEBSOCKET);
+
+		const QJsonValue hostValue = CServiceSchemaSettings::GetValue(values, schemaConnection.hostPath);
+		if (!schemaConnection.hostPath.isEmpty() && hostValue.isString()){
+			host = hostValue.toString();
+		}
+
+		const QJsonValue httpPortValue = CServiceSchemaSettings::GetValue(values, schemaConnection.httpPortPath);
+		if (!schemaConnection.httpPortPath.isEmpty() && httpPortValue.isDouble()){
+			httpPort = httpPortValue.toInt();
+		}
+
+		const QJsonValue webSocketPortValue = CServiceSchemaSettings::GetValue(values, schemaConnection.webSocketPortPath);
+		if (!schemaConnection.webSocketPortPath.isEmpty() && webSocketPortValue.isDouble()){
+			webSocketPort = webSocketPortValue.toInt();
+		}
+
+		SetConnectionValues(iterator.key(), host, httpPort, webSocketPort);
 	}
 }
 
@@ -491,6 +641,60 @@ bool CSettingsConfiguratorConnectionCollection::SetSchemaTracingLevel(int tracin
 
 	m_schemaFileTime = m_schemaSettingsPtr->GetFileTime();
 	m_tracingLevel = optionLevel;
+
+	return true;
+}
+
+
+bool CSettingsConfiguratorConnectionCollection::SetSchemaConnection(
+			const QByteArray& id,
+			const QString& host,
+			int httpPort,
+			int webSocketPort,
+			QString& errorMessage)
+{
+	const SchemaConnection schemaConnection = m_schemaConnections.value(id);
+
+	QJsonObject values;
+	QStringList warnings;
+	if (!m_schemaSettingsPtr->LoadValues(values, warnings, errorMessage)){
+		return false;
+	}
+
+	// The values are checked by the schema (e.g. the range of a port); unchanged values write nothing: the running
+	// service would read the file again
+	const QList<QPair<QByteArray, QJsonValue>> changes = {
+				{schemaConnection.hostPath, QJsonValue(host)},
+				{schemaConnection.httpPortPath, QJsonValue(httpPort)},
+				{schemaConnection.webSocketPortPath, QJsonValue(webSocketPort)}};
+	bool isChanged = false;
+	for (const QPair<QByteArray, QJsonValue>& change : changes){
+		if (change.first.isEmpty() || IsSameValue(CServiceSchemaSettings::GetValue(values, change.first), change.second)){
+			continue;
+		}
+
+		if (!m_schemaSettingsPtr->GetScript().SetValue(values, change.first, change.second, errorMessage)){
+			return false;
+		}
+
+		isChanged = true;
+	}
+
+	if (isChanged && !m_schemaSettingsPtr->SaveValues(values, errorMessage)){
+		return false;
+	}
+
+	m_schemaFileTime = m_schemaSettingsPtr->GetFileTime();
+
+	// A value that is no parameter of the schema is set with the settings file of the service
+	const imtcom::IServerConnectionInterface* currentInterfacePtr = GetServerConnection(id);
+	if (currentInterfacePtr != nullptr){
+		SetConnectionValues(
+					id,
+					schemaConnection.hostPath.isEmpty() ? currentInterfacePtr->GetHost() : host,
+					schemaConnection.httpPortPath.isEmpty() ? currentInterfacePtr->GetPort(imtcom::IServerConnectionInterface::PT_HTTP) : httpPort,
+					schemaConnection.webSocketPortPath.isEmpty() ? currentInterfacePtr->GetPort(imtcom::IServerConnectionInterface::PT_WEBSOCKET) : webSocketPort);
+	}
 
 	return true;
 }

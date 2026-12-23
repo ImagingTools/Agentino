@@ -102,6 +102,14 @@ private:
 				agentinodata::IServiceInfo& serviceInfo,
 				const imtservice::IConnectionCollection& connectionCollection) const;
 
+	/**
+		Takes the connections and the tracing level of the settings file of the service into its copy in the
+		services of the agent (see agentinodata::UpdateServiceFromConnectionCollection()).
+		\param serviceDataPtr	the service, read from the services of the agent.
+		\return	true if the copy was changed.
+	*/
+	bool UpdateServiceCopy(const QByteArray& serviceId, imtbase::IObjectCollection::DataPtr& serviceDataPtr) const;
+
 	// Checks whether another service in the collection already uses the given path.
 	bool IsServicePathInUse(const QByteArray& servicePath, const QByteArray& excludeObjectId) const;
 
@@ -109,7 +117,13 @@ private:
 		Connection collection over SettingsConfigurator.qml in the settings resources of the service, nullptr if the
 		service has no SettingsConfigurator.qml: then the ServiceSettings plug-in of the service is used.
 	*/
-	imtservice::IConnectionCollectionSharedPtr GetSettingsConfiguratorConnectionCollection(const QString& servicePath) const;
+	imtservice::IConnectionCollectionSharedPtr GetSettingsConfiguratorConnectionCollection(const QString& servicePath, const QString& settingsPath) const;
+
+	/**
+		Connection collection of the service with its settings file \a settingsPath (its SettingsPath), empty: the
+		default settings file of the service.
+	*/
+	imtservice::IConnectionCollectionSharedPtr GetConnectionCollection(const QString& servicePath, const QString& settingsPath) const;
 
 	// Connection collection of the ServiceSettings plug-in of the service.
 	imtservice::IConnectionCollectionSharedPtr GetPluginConnectionCollection(const QString& servicePath) const;

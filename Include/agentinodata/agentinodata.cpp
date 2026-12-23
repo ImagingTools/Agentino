@@ -730,6 +730,60 @@ void AppendAvailableConnectionsFromServiceCollection(
 
 
 
+bool UpdateServiceFromConnectionCollection(
+			agentinodata::IServiceInfo& serviceInfo,
+			const imtservice::IConnectionCollection& connectionCollection)
+{
+	bool isChanged = false;
+
+	imtbase::IObjectCollection* inputConnectionsPtr = serviceInfo.GetInputConnections();
+	const imtbase::ICollectionInfo::Ids connectionIds = (inputConnectionsPtr != nullptr) ? inputConnectionsPtr->GetElementIds() : imtbase::ICollectionInfo::Ids();
+	for (const imtbase::ICollectionInfo::Id& connectionId : connectionIds){
+		const imtcom::IServerConnectionInterface* currentInterfacePtr = connectionCollection.GetServerConnection(connectionId);
+
+		imtbase::IObjectCollection::DataPtr connectionDataPtr;
+		if ((currentInterfacePtr == nullptr) || !inputConnectionsPtr->GetObjectData(connectionId, connectionDataPtr)){
+			continue;
+		}
+
+		imtservice::CUrlConnectionParam* connectionParamPtr = dynamic_cast<imtservice::CUrlConnectionParam*>(connectionDataPtr.GetPtr());
+		if (connectionParamPtr == nullptr){
+			continue;
+		}
+
+		const QString host = currentInterfacePtr->GetHost();
+		const int httpPort = currentInterfacePtr->GetPort(imtcom::IServerConnectionInterface::PT_HTTP);
+		const int webSocketPort = currentInterfacePtr->GetPort(imtcom::IServerConnectionInterface::PT_WEBSOCKET);
+		if ((connectionParamPtr->GetHost() == host)
+					&& (connectionParamPtr->GetPort(imtcom::IServerConnectionInterface::PT_HTTP) == httpPort)
+					&& (connectionParamPtr->GetPort(imtcom::IServerConnectionInterface::PT_WEBSOCKET) == webSocketPort)){
+			continue;
+		}
+
+		connectionParamPtr->SetHost(host);
+		connectionParamPtr->SetPort(imtcom::IServerConnectionInterface::PT_HTTP, httpPort);
+		connectionParamPtr->SetPort(imtcom::IServerConnectionInterface::PT_WEBSOCKET, webSocketPort);
+
+		const imtservice::IServiceConnectionInfo* metaInfoPtr = connectionCollection.GetConnectionMetaInfo(connectionId);
+		if (metaInfoPtr != nullptr){
+			connectionParamPtr->SetDefaultServiceInterface(metaInfoPtr->GetDefaultInterface());
+		}
+
+		if (inputConnectionsPtr->SetObjectData(connectionId, *connectionParamPtr)){
+			isChanged = true;
+		}
+	}
+
+	const int tracingLevel = connectionCollection.GetTracingLevel();
+	if (serviceInfo.GetTracingLevel() != tracingLevel){
+		serviceInfo.SetTracingLevel(tracingLevel);
+
+		isChanged = true;
+	}
+
+	return isChanged;
+}
+
 
 } // namespace agentinodata
 

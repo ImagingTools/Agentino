@@ -54,6 +54,18 @@ bool GetRepresentationFromConnectionCollection(
 			sdl::V1_0::agentino::CPluginInfo& connectionCollectionRepresentation);
 
 /**
+	Takes the host and the ports of the input connections and the tracing level of the service from its connection
+	collection into \a serviceInfo, the copy of the agent. The default interface of a changed connection is that of
+	the collection: the interface the service listens on. The settings of the service may have been changed besides
+	the editor of the service (Service Settings, the settings of the schema), and an old copy given to the editor
+	would be written back at its next save.
+	\return	true if \a serviceInfo was changed.
+*/
+bool UpdateServiceFromConnectionCollection(
+			agentinodata::IServiceInfo& serviceInfo,
+			const imtservice::IConnectionCollection& connectionCollection);
+
+/**
 	Append the candidate producers for one output slot (\a connectionUsageId) from the
 	services in \a serviceCollection: every service whose input connection id matches,
 	as one stable endpoint each (see agentinodata::ServiceEndpointId). Used by the

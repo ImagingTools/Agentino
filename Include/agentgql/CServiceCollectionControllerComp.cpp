@@ -11,6 +11,9 @@
 #undef GetObject
 #undef StartService
 
+// Qt includes
+#include <QtCore/QDir>
+
 // ACF includes
 #include <iprm/CTextParam.h>
 
@@ -152,7 +155,14 @@ bool CServiceCollectionControllerComp::CreateRepresentationFromObject(
 		SendErrorMessage(0, errorMessage, "CServiceCollectionControllerComp");
 		return false; 
 	}
-	
+
+	// The editor gets the connections the service has now: they may have been changed besides the editor, and the
+	// editor writes what it got back at its next save
+	imtbase::IObjectCollection::DataPtr currentDataPtr;
+	if (UpdateServiceCopy(*arguments.input->id, currentDataPtr)){
+		serviceInfoPtr = dynamic_cast<const agentinodata::CServiceInfo*>(currentDataPtr.GetPtr());
+	}
+
 	if (!agentinodata::GetRepresentationFromService(serviceData, *serviceInfoPtr)){
 		errorMessage = QString("Unable to create representation for the agent object. Error: Representation failed");
 		SendErrorMessage(0, errorMessage, "CServiceCollectionControllerComp");
@@ -227,7 +237,7 @@ istd::IChangeableUniquePtr CServiceCollectionControllerComp::CreateObjectFromRep
 		return nullptr;
 	}
 
-	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr = GetConnectionCollectionByServicePath(servicePath);
+	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr = GetConnectionCollection(servicePath, QString::fromUtf8(serviceInfoImplPtr->GetServiceSettingsPath()));
 	if (connectionCollectionPtr.IsValid()){
 		serviceInfoImplPtr->SetTracingLevel(connectionCollectionPtr->GetTracingLevel());
 
@@ -364,13 +374,19 @@ bool CServiceCollectionControllerComp::UpdateObjectFromRepresentationRequest(
 
 imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::GetConnectionCollectionByServicePath(const QString& servicePath) const
 {
+	return GetConnectionCollection(servicePath, QString());
+}
+
+
+imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::GetConnectionCollection(const QString& servicePath, const QString& settingsPath) const
+{
 	if (!QFileInfo::exists(servicePath)){
 		return nullptr;
 	}
 
 	// The settings of the service from its settings file over SettingsConfigurator.qml in the settings resources of
 	// the service; a service built without it still has the ServiceSettings plug-in
-	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr = GetSettingsConfiguratorConnectionCollection(servicePath);
+	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr = GetSettingsConfiguratorConnectionCollection(servicePath, settingsPath);
 	if (connectionCollectionPtr.IsValid()){
 		return connectionCollectionPtr;
 	}
@@ -379,12 +395,15 @@ imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::Get
 }
 
 
-imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::GetSettingsConfiguratorConnectionCollection(const QString& servicePath) const
+imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::GetSettingsConfiguratorConnectionCollection(const QString& servicePath, const QString& settingsPath) const
 {
 	const QFileInfo binaryFileInfo(servicePath);
 	const QDateTime binaryTime = binaryFileInfo.lastModified();
 	const QDateTime archiveTime = CSettingsResourcesArchive::GetArchiveTime(servicePath);
-	const QByteArray key = servicePath.toUtf8();
+
+	// The binary with another settings file is another service (e.g. a copy of the settings for a test)
+	const QString cleanSettingsPath = settingsPath.isEmpty() ? QString() : QDir::cleanPath(QDir::fromNativeSeparators(settingsPath));
+	const QByteArray key = servicePath.toUtf8() + '\n' + cleanSettingsPath.toUtf8();
 
 	QMutexLocker locker(&m_settingsConfiguratorMutex);
 
@@ -396,7 +415,7 @@ imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::Get
 		info.archiveTime = archiveTime;
 
 		QString errorMessage;
-		info.collectionPtr = CSettingsConfiguratorConnectionCollection::CreateForService(servicePath, errorMessage);
+		info.collectionPtr = CSettingsConfiguratorConnectionCollection::CreateForService(servicePath, cleanSettingsPath, errorMessage);
 		if (info.collectionPtr == nullptr && !errorMessage.isEmpty()){
 			SendErrorMessage(0,
 						QStringLiteral("Unable to get the settings of '%1' from its SettingsConfigurator.qml, the settings plug-in is used: %2").arg(servicePath, errorMessage),
@@ -513,7 +532,7 @@ imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::Get
 		return nullptr;
 	}
 
-	return GetConnectionCollectionByServicePath(servicePath);
+	return GetConnectionCollection(QString::fromUtf8(servicePath), QString::fromUtf8(serviceInfoPtr->GetServiceSettingsPath()));
 }
 
 
@@ -621,6 +640,38 @@ bool HasChangedConnection(
 
 
 } // namespace
+
+
+bool CServiceCollectionControllerComp::UpdateServiceCopy(const QByteArray& serviceId, imtbase::IObjectCollection::DataPtr& serviceDataPtr) const
+{
+	if (!m_objectCollectionCompPtr.IsValid() || !m_objectCollectionCompPtr->GetObjectData(serviceId, serviceDataPtr)){
+		return false;
+	}
+
+	agentinodata::CServiceInfo* serviceInfoPtr = dynamic_cast<agentinodata::CServiceInfo*>(serviceDataPtr.GetPtr());
+	if (serviceInfoPtr == nullptr || serviceInfoPtr->GetServicePath().isEmpty()){
+		return false;
+	}
+
+	// Only the settings file read over SettingsConfigurator.qml is changed besides the editor; the settings plug-in
+	// keeps what the editor gave it
+	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr = GetConnectionCollectionByServiceId(serviceId);
+	if (dynamic_cast<const CSettingsConfiguratorConnectionCollection*>(connectionCollectionPtr.GetPtr()) == nullptr){
+		return false;
+	}
+
+	if (!agentinodata::UpdateServiceFromConnectionCollection(*serviceInfoPtr, *connectionCollectionPtr)){
+		return false;
+	}
+
+	if (!m_objectCollectionCompPtr->SetObjectData(serviceId, *serviceInfoPtr)){
+		SendErrorMessage(0,
+					QString("Unable to update the connections of the service '%1' in the services of the agent").arg(QString::fromUtf8(serviceId)),
+					"CServiceCollectionControllerComp");
+	}
+
+	return true;
+}
 
 
 bool CServiceCollectionControllerComp::IsConnectionUpdateRequired(

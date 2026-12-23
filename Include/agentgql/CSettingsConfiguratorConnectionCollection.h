@@ -33,15 +33,27 @@ namespace agentgql
 	of the schema of the type enum, whose legacyPath is the path of the tracing level in the settings file: it is read
 	from and written to the settings file of the schema (JSON), as the service itself does. The level is the value of
 	the option; a level without an option gives the option of the next lower value (e.g. 4 the highest option).
+
+	The host and the ports of a connection may be parameters of the schema too: their legacyPath is the path of the
+	connection in the settings file (e.g. Server/ServerConnectionInterface), their legacyElement the element there
+	(Host, Interfaces/Interface[Protocol=http], Interfaces/Interface[Protocol=websocket]). Those are read from and
+	written to the settings file of the schema; a value that is no parameter of the schema stays in the settings file
+	of the service. The default interface of a connection follows its values, as the service listens on them (the
+	proxy of the agent connects to it).
 */
 class CSettingsConfiguratorConnectionCollection: virtual public imtservice::IConnectionCollection
 {
 public:
 	/**
 		Creates the collection of the service binary.
+		\param settingsPath	settings file of the service (its SettingsPath in Agentino), empty: the file of
+							getSettingsPath() of SettingsConfigurator.qml.
 		\return	nullptr with an empty \a errorMessage if the service has no SettingsConfigurator.qml.
 	*/
-	static std::shared_ptr<CSettingsConfiguratorConnectionCollection> CreateForService(const QString& servicePath, QString& errorMessage);
+	static std::shared_ptr<CSettingsConfiguratorConnectionCollection> CreateForService(
+				const QString& servicePath,
+				const QString& settingsPath,
+				QString& errorMessage);
 
 	/**
 		Reads the settings file again if it changed since the last reading.
@@ -75,17 +87,21 @@ public:
 private:
 	CSettingsConfiguratorConnectionCollection();
 
-	bool Initialize(const QByteArray& qmlContent, const QString& servicePath, QString& errorMessage);
+	bool Initialize(const QByteArray& qmlContent, const QString& servicePath, const QString& settingsPath, QString& errorMessage);
 
 	// Fills the connections and the tracing level from the content of the settings file (empty: the defaults)
 	void UpdateFromContent(const QString& content, bool isInitial);
 
 	QDateTime GetSettingsFileTime() const;
 
-	// The tracing level as a parameter of the schema of the settings, if the service has one
-	void InitializeSchemaTracingLevel(const QString& servicePath);
-	void UpdateTracingLevelFromSchema();
+	// The values of the connection and of its default interface
+	void SetConnectionValues(const QByteArray& id, const QString& host, int httpPort, int webSocketPort);
+
+	// The tracing level and the connections as parameters of the schema of the settings, if the service has one
+	void InitializeSchema(const QString& servicePath, const CSettingsConfiguratorQml::Connections& connections);
+	void UpdateFromSchema();
 	bool SetSchemaTracingLevel(int tracingLevel, QString& errorMessage);
+	bool SetSchemaConnection(const QByteArray& id, const QString& host, int httpPort, int webSocketPort, QString& errorMessage);
 
 	// Reads the settings file, lets 'change' change the content and writes it
 	template<typename Change>
@@ -103,9 +119,18 @@ private:
 	int m_tracingLevel;
 	imtbase::CObjectCollection m_collection;
 
-	std::unique_ptr<CServiceSchemaSettings> m_schemaSettingsPtr;	///< only if the tracing level is in the schema
-	QByteArray m_tracingLevelParameterPath;						///< path of the tracing level in the schema
+	// The parameters of the schema of a connection, empty if a value is none
+	struct SchemaConnection
+	{
+		QByteArray hostPath;
+		QByteArray httpPortPath;
+		QByteArray webSocketPortPath;
+	};
+
+	std::unique_ptr<CServiceSchemaSettings> m_schemaSettingsPtr;	///< only if the tracing level or a connection is in the schema
+	QByteArray m_tracingLevelParameterPath;						///< path of the tracing level in the schema, empty if it is not there
 	QMap<QString, int> m_tracingLevelOptions;					///< tracing levels by the ids of the options
+	QMap<QByteArray, SchemaConnection> m_schemaConnections;		///< the connections in the schema by their ids
 	QDateTime m_schemaFileTime;									///< of the settings file of the schema at the last reading
 };
 

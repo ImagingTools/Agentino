@@ -44,6 +44,7 @@ public:
 		QString host;
 		int httpPort = 0;
 		int webSocketPort = 0;
+		QByteArray path;		///< of the parameter in the settings file, e.g. Server/ServerConnectionInterface; empty for an older archive
 	};
 
 	typedef QList<Connection> Connections;
@@ -70,6 +71,13 @@ public:
 		\param binaryPath	binary the QML is read from, for the messages only.
 	*/
 	bool Load(const QByteArray& qmlContent, const QString& binaryPath, QString& errorMessage);
+
+	/**
+		Settings file of the service in place of getSettingsPath() of the QML, e.g. the SettingsPath of the service
+		in Agentino; empty: the file of getSettingsPath(). Then readSettings() and writeSettings() of the QML are
+		not used: the file is read and written here.
+	*/
+	void SetSettingsPath(const QString& settingsPath);
 
 	QString GetSettingsPath() const;
 	QString GetServiceTypeId() const;
@@ -109,6 +117,10 @@ private:
 	bool CallAsyncFunction(const QString& functionName, QJSValueList arguments, QJSValue& callbackArguments, QString& errorMessage) const;
 	QString GetStringProperty(const char* propertyName) const;
 
+	// The settings file of SetSettingsPath()
+	static bool ReadSettingsFile(const QString& filePath, QString& content, QString& errorMessage);
+	static bool WriteSettingsFile(const QString& filePath, const QString& content, QString& errorMessage);
+
 private:
 	mutable QMutex m_mutex;
 
@@ -117,6 +129,7 @@ private:
 	QQmlEngine* m_enginePtr;			///< lives in m_engineThread
 	QObject* m_configuratorPtr;			///< the SettingsConfigurator object, lives in m_engineThread
 	QString m_binaryPath;
+	QString m_settingsPath;	///< see SetSettingsPath()
 };
 
 

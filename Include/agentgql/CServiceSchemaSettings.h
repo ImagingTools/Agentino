@@ -61,8 +61,10 @@ public:
 	/**
 		Path of the parameter of the schema whose values were taken from \a legacyPath of the legacy settings file
 		(its legacyPath, e.g. Log/TracingLevel), empty if there is none.
+		\param legacyElement	The legacyElement of the parameter, e.g. Interfaces/Interface[Protocol=http] of a
+								connection; empty: a parameter without one.
 	*/
-	QByteArray FindParameterByLegacyPath(const QByteArray& legacyPath) const;
+	QByteArray FindParameterByLegacyPath(const QByteArray& legacyPath, const QByteArray& legacyElement = QByteArray()) const;
 
 	/**
 		Values of the settings file of the schema; without the file those of the legacy settings file (the service

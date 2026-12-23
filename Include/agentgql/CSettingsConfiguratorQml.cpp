@@ -7,6 +7,7 @@
 
 // Qt includes
 #include <QtCore/QDeadlineTimer>
+#include <QtCore/QDir>
 #include <QtCore/QEventLoop>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
@@ -233,9 +234,21 @@ bool CSettingsConfiguratorQml::Load(const QByteArray& qmlContent, const QString&
 }
 
 
+void CSettingsConfiguratorQml::SetSettingsPath(const QString& settingsPath)
+{
+	QMutexLocker locker(&m_mutex);
+
+	m_settingsPath = settingsPath.isEmpty() ? QString() : QDir::cleanPath(QDir::fromNativeSeparators(settingsPath));
+}
+
+
 QString CSettingsConfiguratorQml::GetSettingsPath() const
 {
 	QMutexLocker locker(&m_mutex);
+
+	if (!m_settingsPath.isEmpty()){
+		return m_settingsPath;
+	}
 
 	QString retVal;
 
@@ -282,6 +295,10 @@ bool CSettingsConfiguratorQml::ReadSettings(QString& content, QString& errorMess
 	bool retVal = false;
 	content.clear();
 
+	if (!m_settingsPath.isEmpty()){
+		return ReadSettingsFile(m_settingsPath, content, errorMessage);
+	}
+
 	RunInEngineThread([&](){
 		// readSettings(callback(ok, content, errorMessage))
 		QJSValue callbackArguments;
@@ -305,6 +322,10 @@ bool CSettingsConfiguratorQml::ReadSettings(QString& content, QString& errorMess
 bool CSettingsConfiguratorQml::WriteSettings(const QString& content, QString& errorMessage) const
 {
 	QMutexLocker locker(&m_mutex);
+
+	if (!m_settingsPath.isEmpty()){
+		return WriteSettingsFile(m_settingsPath, content, errorMessage);
+	}
 
 	bool retVal = false;
 
@@ -350,6 +371,10 @@ CSettingsConfiguratorQml::Connections CSettingsConfiguratorQml::GetConnections(c
 			connection.host = item.property(QStringLiteral("host")).toString();
 			connection.httpPort = item.property(QStringLiteral("httpPort")).toInt();
 			connection.webSocketPort = item.property(QStringLiteral("webSocketPort")).toInt();
+			const QJSValue path = item.property(QStringLiteral("path"));
+			if (path.isString()){
+				connection.path = path.toString().toUtf8();
+			}
 
 			retVal.append(connection);
 		}
@@ -519,6 +544,47 @@ bool CSettingsConfiguratorQml::CallAsyncFunction(const QString& functionName, QJ
 	callbackArguments = state.property(QStringLiteral("arguments"));
 
 	return true;
+}
+
+
+bool CSettingsConfiguratorQml::ReadSettingsFile(const QString& filePath, QString& content, QString& errorMessage)
+{
+	// As readSettings() of the QML: an empty file is no settings file
+	QFile file(filePath);
+	if (file.open(QIODevice::ReadOnly)){
+		content = QString::fromUtf8(file.readAll());
+	}
+
+	if (content.isEmpty()){
+		errorMessage = QStringLiteral("Unable to read the settings file %1").arg(filePath);
+
+		return false;
+	}
+
+	return true;
+}
+
+
+bool CSettingsConfiguratorQml::WriteSettingsFile(const QString& filePath, const QString& content, QString& errorMessage)
+{
+	// As writeSettings() of the QML: the directory of the file must exist, the file is read back to check the write
+	const QByteArray data = content.toUtf8();
+
+	QFile file(filePath);
+	bool isWritten = file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(data) == data.size();
+	file.close();
+
+	if (isWritten){
+		QString writtenContent;
+		QString readErrorMessage;
+		isWritten = ReadSettingsFile(filePath, writtenContent, readErrorMessage) && writtenContent == content;
+	}
+
+	if (!isWritten){
+		errorMessage = QStringLiteral("Unable to write the settings file %1").arg(filePath);
+	}
+
+	return isWritten;
 }
 
 

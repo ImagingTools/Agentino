@@ -164,6 +164,13 @@ private:
 
 	bool WriteServiceSecrets(const CServiceSchemaSettings& settings, const QMap<QByteArray, QByteArray>& secrets, QString& errorMessage) const;
 
+	/**
+		Takes the host and the ports of the input connections and the tracing level from the settings of the service
+		into its copy in the service collection (ServicesSettings.xml): the editor of the service shows the copy, and a
+		change of the service with the old values in it would write them back to the settings.
+	*/
+	void UpdateServiceCopy(const QByteArray& serviceId) const;
+
 protected:
 	I_REF(agentinodata::IServiceController, m_serviceControllerCompPtr);
 	I_REF(imtservice::IConnectionCollectionProvider, m_connectionCollectionProviderCompPtr);

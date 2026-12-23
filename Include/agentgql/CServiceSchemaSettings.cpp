@@ -27,8 +27,9 @@ const int s_settingsFileWriteAttempts = 20;
 const unsigned long s_settingsFileWriteRetryDelay = 50;
 
 
-// Path of the value parameter of NODES (or of their groups) with the legacy path LEGACY_PATH
-QByteArray FindLegacyParameter(const QJsonArray& nodes, const QString& parentPath, const QString& legacyPath)
+// Path of the value parameter of NODES (or of their groups) with the legacy path LEGACY_PATH and the legacy element
+// LEGACY_ELEMENT (empty: none)
+QByteArray FindLegacyParameter(const QJsonArray& nodes, const QString& parentPath, const QString& legacyPath, const QString& legacyElement)
 {
 	for (const QJsonValue& nodeValue : nodes){
 		const QJsonObject node = nodeValue.toObject();
@@ -39,7 +40,7 @@ QByteArray FindLegacyParameter(const QJsonArray& nodes, const QString& parentPat
 
 		const QString path = parentPath.isEmpty() ? id : parentPath + QLatin1Char('/') + id;
 		if (node.value(QStringLiteral("type")).toString() == QStringLiteral("group")){
-			const QByteArray foundPath = FindLegacyParameter(node.value(QStringLiteral("parameters")).toArray(), path, legacyPath);
+			const QByteArray foundPath = FindLegacyParameter(node.value(QStringLiteral("parameters")).toArray(), path, legacyPath, legacyElement);
 			if (!foundPath.isEmpty()){
 				return foundPath;
 			}
@@ -47,7 +48,9 @@ QByteArray FindLegacyParameter(const QJsonArray& nodes, const QString& parentPat
 			continue;
 		}
 
-		if (node.value(QStringLiteral("legacyPath")).toString() == legacyPath){
+		// Without legacyElement in the schema the value is the parameter itself (or an attribute of it)
+		if (node.value(QStringLiteral("legacyPath")).toString() == legacyPath
+					&& node.value(QStringLiteral("legacyElement")).toString() == legacyElement){
 			return path.toUtf8();
 		}
 	}
@@ -170,13 +173,13 @@ QDateTime CServiceSchemaSettings::GetFileTime() const
 }
 
 
-QByteArray CServiceSchemaSettings::FindParameterByLegacyPath(const QByteArray& legacyPath) const
+QByteArray CServiceSchemaSettings::FindParameterByLegacyPath(const QByteArray& legacyPath, const QByteArray& legacyElement) const
 {
 	if (legacyPath.isEmpty()){
 		return QByteArray();
 	}
 
-	return FindLegacyParameter(m_parameters, QString(), QString::fromUtf8(legacyPath));
+	return FindLegacyParameter(m_parameters, QString(), QString::fromUtf8(legacyPath), QString::fromUtf8(legacyElement));
 }
 
 

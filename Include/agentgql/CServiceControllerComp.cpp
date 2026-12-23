@@ -964,6 +964,11 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnUpdat
 		}
 	}
 
+	// E.g. a port of the service or its tracing level was changed in the settings of the schema
+	if (hasSchema){
+		UpdateServiceCopy(serviceId);
+	}
+
 	response.settings = QString::fromUtf8(QJsonDocument(currentSettings).toJson(QJsonDocument::Compact));
 	response.successful = true;
 
@@ -1242,6 +1247,37 @@ bool CServiceControllerComp::WriteServiceSecrets(const CServiceSchemaSettings& s
 	}
 
 	return true;
+}
+
+
+void CServiceControllerComp::UpdateServiceCopy(const QByteArray& serviceId) const
+{
+	if (!m_serviceCollectionCompPtr.IsValid() || !m_connectionCollectionProviderCompPtr.IsValid()){
+		return;
+	}
+
+	// Reads the settings of the service again if they changed
+	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr =
+				m_connectionCollectionProviderCompPtr->GetConnectionCollectionByServiceId(serviceId);
+	if (!connectionCollectionPtr.IsValid()){
+		return;
+	}
+
+	imtbase::IObjectCollection::DataPtr serviceDataPtr;
+	if (!m_serviceCollectionCompPtr->GetObjectData(serviceId, serviceDataPtr)){
+		return;
+	}
+
+	agentinodata::IServiceInfo* serviceInfoPtr = dynamic_cast<agentinodata::IServiceInfo*>(serviceDataPtr.GetPtr());
+	if (serviceInfoPtr == nullptr){
+		return;
+	}
+
+	const bool isChanged = agentinodata::UpdateServiceFromConnectionCollection(*serviceInfoPtr, *connectionCollectionPtr);
+
+	if (isChanged && !m_serviceCollectionCompPtr->SetObjectData(serviceId, *serviceInfoPtr)){
+		SendErrorMessage(0, QString("Unable to update the connections of the service '%1' in the services of the agent").arg(QString::fromUtf8(serviceId)), "CServiceControllerComp");
+	}
 }
 
 
