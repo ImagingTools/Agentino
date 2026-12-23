@@ -354,6 +354,11 @@ Puma для Windows (`Install/PumaServerPg/PumaServerPg.iss`) забирает �
    (`Preference` и `ParamsSet`). Нестандартные редакторы, которым нужны
    C++-контроллеры, в Агентино работать не будут.
 
+Один стандартный редактор Агентино заменяет своим: путь `FileNameParam`
+вводится текстом или выбирается кнопкой **Browse...** в файловой системе машины
+агента, а не браузера (`SettingsController.setParamEditor` перед построением
+формы). Папку или файл редактор выбирает по типу пути параметра.
+
 Пример из `Puma/Impl/PumaServerConfigurator/Qml/PumaServerConfigurator.qml`:
 расширения страниц загружаются, только если файлы найдены.
 
@@ -506,9 +511,11 @@ PumaServerPg, PumaServerSl и тестовые серверы со своими 
 
 ## 7. Сообщения об ошибках и их причины
 
-Подробности пишутся в журнал агента. Пользователь на странице видит только
+Подробности пишутся в журнал агента. Пользователь на странице видит
 «Unable to show the settings of the service» или «Unable to save the settings of
-the service».
+the service». Если сохранение отклонил агент (например, путь вне папки данных
+сервиса), к сообщению добавляется его причина: «Unable to save the settings of the
+service: Security audit file: 'D:/x.log' is out of the settings location».
 
 | Сообщение | Причина и решение |
 |---|---|
