@@ -191,12 +191,17 @@ type ServiceConfiguratorPayload {
 	successful: Boolean
 	# Why the request failed (no configurator, the configurator failed or refused the settings)
 	message: String
+	# The settings were not saved with whileRunning: the service takes some of them only when it is started again
+	restartRequired: Boolean
 }
 
 input ServiceConfiguratorSettingsInput {
 	serviceId: ID!
 	# JSON of the ParamsSet of the GUI of the configurator
 	settings: String!
+	# The service runs: the settings are saved only if it takes all of them without a restart (parameters of its
+	# schema without "restart"), else nothing is saved and restartRequired is answered
+	whileRunning: Boolean
 }
 
 type PluginInfo {

@@ -643,9 +643,12 @@ is saved.
   agent runs the configurator again, which writes the settings to the
   settings file of the service. If the configurator refuses a value, no
   change is written.
-* The settings of a running service are not written while it runs. Before
-  saving, a warning about the restart of the service appears. If you accept,
-  the service is stopped, the settings are written, and the service is
+* A running service takes most of the settings described by its schema
+  itself, e.g. its ports: they are written while it runs, without a restart.
+  Other settings (of a service without a schema, or ones the service takes
+  only at its start, e.g. the password of the database) are not written while
+  it runs. Then a warning about the restart of the service appears. If you
+  accept, the service is stopped, the settings are written, and the service is
   started again, also if the settings could not be written. If you decline,
   nothing is written and the changes stay on the page. While the service is
   being started, stopped or updated, the settings are not saved: wait until

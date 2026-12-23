@@ -21,7 +21,9 @@ QtObject {
 	signal outputConnectionSet(string connectionId, bool successful, var connectionParam)
 	// "Service Settings" page: GUI (QML) and settings (JSON) of the server configurator of the service
 	signal configuratorLoaded(bool successful, string qml, string settings, string message)
-	signal configuratorSettingsSaved(bool successful, string settings, string message)
+	// restartRequired: saved with whileRunning, nothing was saved: the service takes some of the settings only when it
+	// is started again
+	signal configuratorSettingsSaved(bool successful, string settings, string message, bool restartRequired)
 
 	function getHeaders() {
 		if (headersProvider && headersProvider.getHeaders)
@@ -49,10 +51,12 @@ QtObject {
 		getServiceConfiguratorRequestSender.send(getServiceConfiguratorInput)
 	}
 
-	// Apply of the configurator: the agent lets the configurator write the settings to the settings file
-	function saveConfiguratorSettings(serviceId, settings) {
+	// Apply of the configurator: the agent lets the configurator write the settings to the settings file.
+	// whileRunning: the service runs, the settings are saved only if it takes them without a restart
+	function saveConfiguratorSettings(serviceId, settings, whileRunning) {
 		updateServiceConfiguratorSettingsInput.m_serviceId = "" + serviceId
 		updateServiceConfiguratorSettingsInput.m_settings = "" + settings
+		updateServiceConfiguratorSettingsInput.m_whileRunning = whileRunning === true
 		updateServiceConfiguratorSettingsRequestSender.send(updateServiceConfiguratorSettingsInput)
 	}
 
@@ -161,11 +165,11 @@ QtObject {
 		releasePreviousResponse: true
 		onFinished: {
 			if (status === -1)
-				root.configuratorSettingsSaved(false, "", qsTr("The request to the agent failed"))
+				root.configuratorSettingsSaved(false, "", qsTr("The request to the agent failed"), false)
 		}
 		sdlObjectComp: Component {
 			ServiceConfiguratorPayload {
-				onFinished: root.configuratorSettingsSaved(m_successful === true, m_settings ? m_settings : "", m_message ? m_message : "")
+				onFinished: root.configuratorSettingsSaved(m_successful === true, m_settings ? m_settings : "", m_message ? m_message : "", m_restartRequired === true)
 			}
 		}
 		function getHeaders() { return root.getHeaders() }

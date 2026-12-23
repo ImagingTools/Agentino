@@ -871,6 +871,7 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnUpdat
 	response.serviceId = serviceId;
 
 	const QString settingsJson = arguments.input->settings.has_value() ? *arguments.input->settings : QString();
+	const bool isWhileRunning = arguments.input->whileRunning.has_value() && *arguments.input->whileRunning;
 	QJsonParseError parseError;
 	const QJsonDocument settingsDocument = QJsonDocument::fromJson(settingsJson.toUtf8(), &parseError);
 	if (parseError.error != QJsonParseError::NoError || !settingsDocument.isObject()){
@@ -921,9 +922,11 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnUpdat
 	QJsonObject schemaValues;
 	QMap<QByteArray, QByteArray> secrets;
 	QJsonObject configuratorRepresentation = representation;
+	QStringList restartPaths;
+	bool isRestartKnown = false;
 	if (hasSchema){
 		if (!LoadSchemaValues(schemaSettings, schemaValues, message)
-					|| !schemaSettings.GetScript().ApplyRepresentation(representation, schemaValues, secrets, message)
+					|| !schemaSettings.GetScript().ApplyRepresentation(representation, schemaValues, secrets, message, &restartPaths, &isRestartKnown)
 					|| !schemaSettings.GetScript().RemoveRepresentation(representation, configuratorRepresentation, message)){
 			SendErrorMessage(0, QString("Unable to save the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
 
@@ -933,8 +936,54 @@ sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerComp::OnUpdat
 		}
 	}
 
+	// Parameters of the configurator are written to the settings file of the service: the running service does not
+	// take them, and it may write the file itself
+	const bool hasConfiguratorParameters = !configuratorRepresentation.value(QStringLiteral("parameters")).toArray().isEmpty();
+	if (isWhileRunning){
+		QString restartReason;
+		if (!hasSchema){
+			restartReason = QStringLiteral("its settings have no schema");
+		}
+		else if (hasConfiguratorParameters){
+			restartReason = QStringLiteral("parameters out of its schema are changed");
+		}
+		else if (!isRestartKnown){
+			restartReason = QStringLiteral("the model of its settings does not tell the parameters needing a restart");
+		}
+		else if (!restartPaths.isEmpty()){
+			restartReason = QStringLiteral("it takes %1 only when it is started").arg(restartPaths.join(QStringLiteral(", ")));
+		}
+
+		if (!restartReason.isEmpty()){
+			SendVerboseMessage(QString("The settings of the running service '%1' are not saved, it needs a restart: %2")
+						.arg(QString::fromUtf8(serviceId), restartReason), "CServiceControllerComp");
+
+			response.restartRequired = true;
+
+			return response;
+		}
+	}
+
+	// Nothing for the configurator: it only reads the settings, so the file of a running service is not written
 	QJsonObject currentSettings;
-	if (!configuratorPath.isEmpty()
+	QString configuratorQml;
+	if (!configuratorPath.isEmpty() && !hasConfiguratorParameters
+				&& !CServiceConfiguratorRunner::ExportSettings(
+							configuratorPath,
+							servicePath,
+							GetConfiguratorSettingsFilePath(serviceId),
+							currentSettings,
+							configuratorQml,
+							message,
+							hasSettingsView)){
+		SendErrorMessage(0, QString("Unable to save the settings of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
+
+		response.message = message;
+
+		return response;
+	}
+
+	if (!configuratorPath.isEmpty() && hasConfiguratorParameters
 				&& !CServiceConfiguratorRunner::ImportSettings(
 							configuratorPath,
 							servicePath,

@@ -75,32 +75,40 @@ ServiceEditor {
 			return
 		}
 
-		// The settings of a running service are not saved under it: it is stopped and started again if the user agrees
 		if (serviceEditor.settingsRestartPhase !== "" || !serviceEditor.canSaveSettingsNow()){
 			serviceEditor.cancelConfiguratorSettingsSave()
 			return
 		}
 
+		// A running service takes the parameters of its schema itself: the agent saves them under it. Other ones are
+		// not saved under it (restartRequired): it is stopped and started again if the user agrees
 		if (serviceEditor.serviceStatusModel.isRunning(serviceEditor.serviceState)){
-			ModalDialogManager.showConfirmationDialog(
-						qsTr("Restart the service"),
-						qsTr("The service is running. To save the settings it will be stopped and then started again. Restart the service?"),
-						function(result){
-							if (result === Enums.yes){
-								serviceEditor.saveSettingsWithRestart(settings)
-							}
-							else{
-								serviceEditor.cancelConfiguratorSettingsSave()
-							}
-						})
+			serviceEditor.pendingConfiguratorSettings = settings
+			serviceEditor.setSettingsRestartPhase("trying")
+			transport.saveConfiguratorSettings(serviceEditor.serviceId, settings, true)
 			return
 		}
 
-		transport.saveConfiguratorSettings(serviceEditor.serviceId, settings)
+		transport.saveConfiguratorSettings(serviceEditor.serviceId, settings, false)
 	}
 
-	// Saving the settings of a running service: "stopping" - it is stopped, "saving" - the settings are saved,
-	// "starting" - it is started again; "" - no such saving
+	function askSettingsRestart(settings){
+		ModalDialogManager.showConfirmationDialog(
+					qsTr("Restart the service"),
+					qsTr("The service is running and takes some of the changed settings only when it is started again. To save the settings it will be stopped and then started again. Restart the service?"),
+					function(result){
+						if (result === Enums.yes){
+							serviceEditor.saveSettingsWithRestart(settings)
+						}
+						else{
+							serviceEditor.cancelConfiguratorSettingsSave()
+						}
+					})
+	}
+
+	// Saving the settings of a running service: "trying" - they are saved under it if it takes them without a restart,
+	// "stopping" - it is stopped, "saving" - the settings are saved, "starting" - it is started again; "" - no such
+	// saving
 	property string settingsRestartPhase: ""
 	property string pendingConfiguratorSettings: ""
 
@@ -124,7 +132,7 @@ ServiceEditor {
 		}
 
 		if (!serviceEditor.serviceStatusModel.isRunning(serviceEditor.serviceState)){
-			transport.saveConfiguratorSettings(serviceEditor.serviceId, settings)
+			transport.saveConfiguratorSettings(serviceEditor.serviceId, settings, false)
 			return
 		}
 
@@ -181,7 +189,7 @@ ServiceEditor {
 
 			// Stopped (or failed, crashed): the process does not run, the settings can be written
 			serviceEditor.setSettingsRestartPhase("saving")
-			transport.saveConfiguratorSettings(serviceEditor.serviceId, serviceEditor.pendingConfiguratorSettings)
+			transport.saveConfiguratorSettings(serviceEditor.serviceId, serviceEditor.pendingConfiguratorSettings, false)
 		}
 		else if (phase === "starting"){
 			if (statusModel.isTransitional(state)){
@@ -258,7 +266,16 @@ ServiceEditor {
 			serviceEditor.setConfigurator(successful, qml, settings, message)
 		}
 
-		function onConfiguratorSettingsSaved(successful, settings, message){
+		function onConfiguratorSettingsSaved(successful, settings, message, restartRequired){
+			if (serviceEditor.settingsRestartPhase === "trying"){
+				let pendingSettings = serviceEditor.pendingConfiguratorSettings
+				serviceEditor.setSettingsRestartPhase("")
+				if (restartRequired){
+					serviceEditor.askSettingsRestart(pendingSettings)
+					return
+				}
+			}
+
 			serviceEditor.setConfiguratorSettingsSaved(successful, settings, message)
 			serviceEditor.finishSettingsSaving()
 		}
