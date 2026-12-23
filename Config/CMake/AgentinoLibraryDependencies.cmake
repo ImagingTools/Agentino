@@ -28,7 +28,10 @@
 # targets have been created.
 # ---------------------------------------------------------------------------
 
-declare_target_dependencies(ImtCore::imtbasesdl		LINK_SCOPE INTERFACE	ImtCore::imtgql)
+# The generated GraphQL handlers of imtbasesdl (e.g. CFileSystemGqlHandlerCompBase) are derived from the handler classes
+# of imtservergql. GNU ld reads the static libraries once and in order, it needs this edge to put imtservergql behind
+# imtbasesdl (agentinogqlTest). ImtCore::imtgql comes with imtservergql.
+declare_target_dependencies(ImtCore::imtbasesdl		LINK_SCOPE INTERFACE	ImtCore::imtservergql)
 
 # --- SDL generated libraries ------------------------------------------------
 # Agentino's SDL is GraphQL-oriented, so keep imtgql explicit on the local SDL
