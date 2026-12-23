@@ -2216,7 +2216,10 @@ DocumentViewBase {
 						if (message !== ""){
 							console.warn("Service Settings: " + message)
 						}
-						PopupManager.addErrorMessage(qsTr("Unable to save the settings of the service"), true)
+						// The reason of the agent, e.g. a path refused by the schema of the settings
+						PopupManager.addErrorMessage(message !== ""
+													 ? qsTr("Unable to save the settings of the service: %1").arg(message)
+													 : qsTr("Unable to save the settings of the service"), true)
 					}
 				}
 
@@ -2271,6 +2274,12 @@ DocumentViewBase {
 					return
 				}
 
+				// A path is one of the machine of the service: typed, or chosen in the file system of its agent. The editor
+				// of the configurator chooses it in the file system of the browser
+				if (configuratorObject.settingsController && configuratorObject.settingsController.setParamEditor){
+					configuratorObject.settingsController.setParamEditor("FileNameParam", agentFileNameParamEditorComp)
+				}
+
 				configuratorObject.readOnly = serviceEditorContainer.readOnly
 				// the shortcuts of the document are off meanwhile (setViewHandlesEditCommands): two enabled ones are ambiguous
 				if (serviceSettingsPage.hasCommands(configuratorObject)){
@@ -2313,6 +2322,56 @@ DocumentViewBase {
 				visible: serviceSettingsPage.configuratorShown
 
 				readonly property bool isConfiguratorHost: true
+			}
+
+			// Editor of a path of the settings (FileNameParam): the path is typed, or chosen with Browse in the file
+			// system of the agent of the service (FileSystemBrowserDialog, the headers of the service as for its path)
+			Component {
+				id: agentFileNameParamEditorComp
+
+				FileNameParamEditor {
+					id: agentFileNameParamEditor
+
+					sourceComp: Component {
+						ServerPathPickerElementView {
+							id: agentPathPicker
+
+							width: agentFileNameParamEditor.width
+							name: agentFileNameParamEditor.name
+							description: agentFileNameParamEditor.description
+							controlWidth: Style.sizeHintL
+							path: agentFileNameParamEditor.fileNameParam ? agentFileNameParamEditor.fileNameParam.m_path : ""
+							// FileNameParam: path type 2 is a directory
+							pathKind: (agentFileNameParamEditor.fileNameParam && agentFileNameParamEditor.fileNameParam.m_pathType === 2)
+									  ? Enums.pathKindDir : Enums.pathKindFile
+							titleText: agentFileNameParamEditor.name
+							readOnlyPath: serviceEditorContainer.readOnly
+							browseEnabled: !serviceEditorContainer.readOnly && serviceEditorContainer.pathBrowseEnabled
+							placeHolderText: qsTr("Enter the path on the computer of the service")
+
+							function getHeaders(){
+								return serviceEditorContainer.getHeaders()
+							}
+
+							onPathEdited: {
+								if (agentFileNameParamEditor.fileNameParam && agentFileNameParamEditor.fileNameParam.m_path !== agentPathPicker.path){
+									agentFileNameParamEditor.fileNameParam.m_path = agentPathPicker.path
+								}
+							}
+
+							// The path given by the settings anew (Undo, Redo, the settings loaded again)
+							Connections {
+								target: agentFileNameParamEditor.fileNameParam
+
+								function onM_pathChanged(){
+									if (agentPathPicker.path !== agentFileNameParamEditor.fileNameParam.m_path){
+										agentPathPicker.path = agentFileNameParamEditor.fileNameParam.m_path
+									}
+								}
+							}
+						}
+					}
+				}
 			}
 
 			Column {
