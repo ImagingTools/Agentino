@@ -17,7 +17,6 @@
 #include <agentinodata/CAgentStatusInfo.h>
 #include <agentinodata/CProcessHostComp.h>
 #include <agentinodata/CServiceSupervisorComp.h>
-#include <agentinodata/CServiceTypeCatalogComp.h>
 #include <agentinodata/CTopologyGroup.h>
 #include <agentinodata/CTopologyView.h>
 #include <agentinodata/CServiceVersionInfo.h>
@@ -59,7 +58,6 @@ typedef icomp::TMakeComponentWrap<
 					iser::ISerializable,
 					istd::IChangeable> AgentStatusInfo;
 typedef icomp::TModelCompWrap<agentinodata::CProcessHostComp> ProcessHost;
-typedef icomp::TModelCompWrap<agentinodata::CServiceTypeCatalogComp> ServiceTypeCatalog;
 typedef icomp::TMakeComponentWrap<
 					agentinodata::CTopologyGroup,
 					i2d::IObject2d,

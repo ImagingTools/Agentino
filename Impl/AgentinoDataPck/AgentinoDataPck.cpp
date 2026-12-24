@@ -66,11 +66,6 @@ I_EXPORT_COMPONENT(
 			"Process Host");
 
 I_EXPORT_COMPONENT(
-			ServiceTypeCatalog,
-			"Service-type plugin catalog (load once per type)",
-			"Service Type Catalog");
-
-I_EXPORT_COMPONENT(
 			TopologyGroup,
 			"User-defined group of the service topology",
 			"Topology Group Composite");

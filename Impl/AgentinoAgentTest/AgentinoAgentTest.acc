@@ -77,7 +77,6 @@
                                 <Value>AgentServer/AgentRegistrationClient</Value>
                                 <Value>AgentServer/AgentServiceCollectionSyncClient</Value>
                                 <Value>AgentServer/ProcessHost</Value>
-                                <Value>AgentServer/ServiceTypeCatalog</Value>
                                 <Value>AgentServer/ServiceController</Value>
                                 <Value>AgentServer/TerminalSessionManager</Value>
                                 <Value>AgentServer/HttpServerFramework</Value>
