@@ -23,6 +23,13 @@ include(${IMTCOREDIR}/Config/CMake/OpenSSL.cmake)
 include(${IMTCOREDIR}/Config/CMake/Quazip.cmake)
 include(${ACFDIR}/Config/CMake/DeployQt.cmake)
 
+# The executable needs the DLLs of OpenSSL (linked by OpenSSL.cmake): copied next to it, as in Puma.
+if(WIN32 AND NOT USE_FIND_PACKAGE)
+	get_target_property(openSslBinDir ${PROJECT_NAME} RUNTIME_OUTPUT_DIRECTORY)
+	file(COPY ${OPENSSLDIR}/lib/x64/libcrypto-3-x64.dll DESTINATION ${openSslBinDir})
+	file(COPY ${OPENSSLDIR}/lib/x64/libssl-3-x64.dll DESTINATION ${openSslBinDir})
+endif()
+
 if(DEFINED WEB_COMPILE AND WEB_COMPILE)
 	add_compile_definitions(WEB_COMPILE)
 endif()
