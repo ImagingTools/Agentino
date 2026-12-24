@@ -65,6 +65,12 @@ public:
 	*/
 	QString GetSettingsPath() const;
 
+	/**
+		Whether the running service takes a new tracing level without a restart: the level is a parameter of the
+		schema of its settings without "restart", and the service watches the settings file of the schema.
+	*/
+	bool IsTracingLevelTakenLive() const;
+
 	// reimplemented (imtservice::IConnectionCollection)
 	virtual QString GetServiceVersion() const override;
 	virtual QString GetServiceTypeId() const override;
@@ -130,6 +136,7 @@ private:
 	std::unique_ptr<CServiceSchemaSettings> m_schemaSettingsPtr;	///< only if the tracing level or a connection is in the schema
 	QByteArray m_tracingLevelParameterPath;						///< path of the tracing level in the schema, empty if it is not there
 	QMap<QString, int> m_tracingLevelOptions;					///< tracing levels by the ids of the options
+	bool m_isTracingLevelRestartRequired;						///< "restart" of the tracing level in the schema
 	QMap<QByteArray, SchemaConnection> m_schemaConnections;		///< the connections in the schema by their ids
 	QDateTime m_schemaFileTime;									///< of the settings file of the schema at the last reading
 };

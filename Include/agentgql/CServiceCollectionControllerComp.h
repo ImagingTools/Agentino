@@ -92,6 +92,14 @@ private:
 				agentinodata::IServiceInfo& serviceInfo,
 				const imtservice::IConnectionCollection& connectionCollection) const;
 
+	/**
+		True when the host/ports of an input connection or dependant link of the edited descriptor differ from the
+		connections of the service.
+	*/
+	bool HasChangedConnections(
+				agentinodata::IServiceInfo& serviceInfo,
+				const imtservice::IConnectionCollection& connectionCollection) const;
+
 	bool UpdateConnectionCollectionFromService(agentinodata::IServiceInfo& serviceInfo, imtservice::IConnectionCollection& connectionCollection) const;
 
 	/**

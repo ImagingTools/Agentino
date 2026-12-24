@@ -329,6 +329,25 @@ bool CServiceCollectionControllerComp::UpdateObjectFromRepresentationRequest(
 			return true;
 		}
 
+		// Only the tracing level changed and the service takes it from the schema of its settings while it runs
+		const CSettingsConfiguratorConnectionCollection* settingsConfiguratorCollectionPtr =
+					dynamic_cast<const CSettingsConfiguratorConnectionCollection*>(connectionCollectionPtr.GetPtr());
+		if (settingsConfiguratorCollectionPtr != nullptr
+					&& settingsConfiguratorCollectionPtr->IsTracingLevelTakenLive()
+					&& !HasChangedConnections(*serviceInfoPtr, *connectionCollectionPtr)){
+			connectionCollectionPtr->SetTracingLevel(serviceInfoPtr->GetTracingLevel());
+
+			// The level of the schema nearest to the requested one, see the restart below
+			serviceInfoPtr->SetTracingLevel(connectionCollectionPtr->GetTracingLevel());
+
+			SendVerboseMessage(QString("The tracing level of the service '%1' is changed to %2 without a restart: the service takes it from the schema of its settings")
+						.arg(QString::fromUtf8(objectId))
+						.arg(serviceInfoPtr->GetTracingLevel()),
+						"CServiceCollectionControllerComp");
+
+			return true;
+		}
+
 		bool wasRunning = false;
 		agentinodata::IServiceStatusInfo::ServiceStatus serviceStatus = m_serviceControllerCompPtr->GetServiceStatus(objectId);
 		if (serviceStatus == agentinodata::IServiceStatusInfo::SS_RUNNING){
@@ -682,6 +701,14 @@ bool CServiceCollectionControllerComp::IsConnectionUpdateRequired(
 		return true;
 	}
 
+	return HasChangedConnections(serviceInfo, connectionCollection);
+}
+
+
+bool CServiceCollectionControllerComp::HasChangedConnections(
+			agentinodata::IServiceInfo& serviceInfo,
+			const imtservice::IConnectionCollection& connectionCollection) const
+{
 	return HasChangedConnection(serviceInfo.GetInputConnections(), connectionCollection)
 				|| HasChangedConnection(serviceInfo.GetDependantServiceConnections(), connectionCollection);
 }

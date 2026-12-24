@@ -248,6 +248,14 @@ QByteArray CSettingsConfiguratorConnectionCollection::InsertNewConnection(
 
 // reimplemented (ilog::ITracingConfiguration)
 
+bool CSettingsConfiguratorConnectionCollection::IsTracingLevelTakenLive() const
+{
+	QMutexLocker locker(&m_mutex);
+
+	return !m_tracingLevelParameterPath.isEmpty() && !m_isTracingLevelRestartRequired;
+}
+
+
 int CSettingsConfiguratorConnectionCollection::GetTracingLevel() const
 {
 	QMutexLocker locker(&m_mutex);
@@ -283,7 +291,8 @@ void CSettingsConfiguratorConnectionCollection::SetTracingLevel(int tracingLevel
 // private methods
 
 CSettingsConfiguratorConnectionCollection::CSettingsConfiguratorConnectionCollection()
-	:m_tracingLevel(-1)
+	:m_tracingLevel(-1),
+	m_isTracingLevelRestartRequired(false)
 {
 	// The same type of the connections as in imtservice::CConnectionCollectionComp
 	typedef istd::TSingleFactory<istd::IChangeable, imtservice::CUrlConnectionParam> FactoryConnectionImpl;
@@ -505,6 +514,7 @@ void CSettingsConfiguratorConnectionCollection::InitializeSchema(const QString& 
 	}
 
 	QMap<QString, int> options;
+	bool isTracingLevelRestartRequired = false;
 	if (!tracingLevelParameterPath.isEmpty()){
 		QJsonObject info;
 		if (!schemaSettingsPtr->GetScript().GetParameterInfo(tracingLevelParameterPath, info, errorMessage)){
@@ -515,6 +525,8 @@ void CSettingsConfiguratorConnectionCollection::InitializeSchema(const QString& 
 
 			info = QJsonObject();
 		}
+
+		isTracingLevelRestartRequired = info.value(QStringLiteral("restart")).toBool();
 
 		const QJsonArray optionItems = info.value(QStringLiteral("options")).toArray();
 		for (const QJsonValue& optionItem : optionItems){
@@ -542,6 +554,7 @@ void CSettingsConfiguratorConnectionCollection::InitializeSchema(const QString& 
 	m_schemaSettingsPtr = std::move(schemaSettingsPtr);
 	m_tracingLevelParameterPath = tracingLevelParameterPath;
 	m_tracingLevelOptions = options;
+	m_isTracingLevelRestartRequired = isTracingLevelRestartRequired;
 	m_schemaConnections = schemaConnections;
 
 	UpdateFromSchema();
