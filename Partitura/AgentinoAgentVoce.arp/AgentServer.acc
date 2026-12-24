@@ -109,11 +109,17 @@
         <Element Id="AgentRegistrationClient" PackageId="AgentGqlPck" ComponentId="AgentRegistrationClient">
             <Data IsEnabled="true" Flags="0">
                 <AttributeInfoMap>
+                    <AttributeInfo Id="AgentIdentity" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/AgentIdentity"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="ApplicationInfo" Type="Reference" ExportId="ApplicationInfo">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
                     <AttributeInfo Id="ClientIdParam" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ServerSettings/ClientId"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ConnectionController" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="WebSocketClient"/>
                     </AttributeInfo>
                     <AttributeInfo Id="GqlClient" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="WebSocketClient"/>

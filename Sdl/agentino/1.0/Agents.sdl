@@ -38,6 +38,8 @@ type AgentItem {
 	services: String
 	status: String
 	enrollmentStatus: String
+	# Set while the identity of the agent is in doubt, e.g. another computer reports the same agent id
+	identityWarning: String
 	lastConnection: String
 	version: String
 }
