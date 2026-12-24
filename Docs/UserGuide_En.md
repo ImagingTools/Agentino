@@ -528,6 +528,15 @@ Select the agent in the list and use the toolbar commands:
 > Approve only agents you expect to see. An unknown agent in the Pending
 > status is a reason to check who connected it and from where.
 
+If the settings of an agent were copied from another computer, the agent
+creates a new identifier itself and appears in the list as a new one
+(**Pending**).
+
+The mark **ID conflict** next to the status means that another computer
+connects with the identifier of this agent, or that the computer name has
+changed. The server log has the details. If the computer was really renamed,
+use **Suspend** and then **Resume**: the new name is accepted.
+
 ### 8.3. Agent editor
 
 Double-clicking an approved agent (or the **Edit** command) opens the agent

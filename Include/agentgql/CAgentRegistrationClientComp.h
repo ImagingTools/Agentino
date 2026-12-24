@@ -13,8 +13,12 @@
 
 // ImtCore includes
 #include <imtclientgql/IGqlClient.h>
+#include <imtcom/IConnectionController.h>
 #include <imtcom/IConnectionStatusProvider.h>
 #include <imtcom/IServerConnectionInterface.h>
+
+// Agentino includes
+#include <agentgql/IAgentIdentity.h>
 
 
 namespace agentgql
@@ -53,9 +57,11 @@ public:
 		I_ASSIGN(m_loginStatusCompPtr, "WebLoginStatus", "Connection status to the central server", true, "WebLoginStatus");
 		I_ASSIGN_TO(m_webLoginStatusModelCompPtr, m_loginStatusCompPtr, true);
 		I_ASSIGN(m_clientIdCompPtr, "ClientIdParam", "Stable id this agent reports to the server", false, "ClientIdParam");
+		I_ASSIGN(m_agentIdentityCompPtr, "AgentIdentity", "Identity of this installation: reported to the server and renewed if another computer uses the same agent id", false, "AgentIdentity");
+		I_ASSIGN(m_connectionControllerCompPtr, "ConnectionController", "Connection to the central server, reopened to register under the current agent id", false, "ConnectionController");
 		I_ASSIGN(m_applicationInfoCompPtr, "ApplicationInfo", "Application info", true, "ApplicationInfo");
 		I_ASSIGN(m_serverConnectionInterfaceCompPtr, "ServerConnectionInterface", "This agent's own advertised host/HTTP/WS interface, reported to the server as-is", true, "ServerConnectionInterface");
-		I_ASSIGN(m_reannounceIntervalSecAttrPtr, "ReannounceIntervalSec", "How often to resend AgentAdd while connected, so a server-side enrollment decision (approve/reject/reset) is picked up without an actual reconnect. 0 disables the timer (announce only on connect).", false, 60);
+		I_ASSIGN(m_reannounceIntervalSecAttrPtr, "ReannounceIntervalSec", "How often to resend AgentAdd while connected, so a server-side enrollment decision (approve/reject/reset) is picked up without an actual reconnect. 0 disables the timer (announce only on connect).", true, 60);
 	I_END_COMPONENT;
 
 protected:
@@ -73,6 +79,11 @@ private:
 	*/
 	QByteArray ResolveAgentId(const QString& hostName) const;
 
+	/** Reacts to the identity status the server returned for 'AgentAdd'. */
+	void ProcessIdentityStatus(const QByteArray& responseData);
+	/** The server routes its requests by the id sent on connect, so a reconnect is needed to take the route (back). */
+	void Reconnect();
+
 	/** Send 'AgentAdd' if currently connected; no-op otherwise. Called on connect and on timer. */
 	void Announce();
 
@@ -80,6 +91,8 @@ private:
 	I_REF(imtcom::IConnectionStatusProvider, m_loginStatusCompPtr);
 	I_REF(imod::IModel, m_webLoginStatusModelCompPtr);
 	I_REF(iprm::ITextParam, m_clientIdCompPtr);
+	I_REF(IAgentIdentity, m_agentIdentityCompPtr);
+	I_REF(imtcom::IConnectionController, m_connectionControllerCompPtr);
 	I_REF(ibase::IApplicationInfo, m_applicationInfoCompPtr);
 	I_REF(imtcom::IServerConnectionInterface, m_serverConnectionInterfaceCompPtr);
 	I_ATTR(int, m_reannounceIntervalSecAttrPtr);

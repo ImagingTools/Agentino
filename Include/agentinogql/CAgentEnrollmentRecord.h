@@ -30,6 +30,7 @@ public:
 
 private:
 	// agentId excluded on purpose - see IAgentEnrollmentRecord.
+	QString m_installationId;
 	EnrollmentStatus m_status;
 	QString m_claimedName;
 	QString m_computerName;

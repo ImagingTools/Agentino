@@ -22,6 +22,7 @@ RemoteCollectionView {
 	hasSort: false
 
 	collectionId: "Agents";
+	additionalFieldIds: ["identityWarning"]
 
 	AgentinoCollectionTableStyle {
 		id: collectionTableStyle
@@ -240,6 +241,7 @@ RemoteCollectionView {
 			id: content
 
 			property string rowStatus: "";
+			property string identityWarning: "";
 
 			// Filled pill badge, matching the style previously used on the standalone
 			// Enrollment page: reads at a glance for both connection state (Connected/
@@ -255,7 +257,7 @@ RemoteCollectionView {
 				width: lable.implicitWidth + 2 * Style.marginM;
 				height: lable.implicitHeight + Style.marginS;
 				radius: height / 2;
-				color: agentsView.colorForStatus(content.rowStatus);
+				color: content.identityWarning !== "" ? Style.negativeAccentColor : agentsView.colorForStatus(content.rowStatus);
 				opacity: 0.14;
 			}
 
@@ -267,7 +269,7 @@ RemoteCollectionView {
 				font.pixelSize: Style.fontSizeS;
 				font.family: Style.fontFamily;
 				font.bold: true;
-				color: agentsView.colorForStatus(content.rowStatus);
+				color: content.identityWarning !== "" ? Style.negativeAccentColor : agentsView.colorForStatus(content.rowStatus);
 
 				elide: Text.ElideRight;
 			}
@@ -276,11 +278,15 @@ RemoteCollectionView {
 				if (rowIndex >= 0){
 					let status = agentsView.table.elements.getData("status", rowIndex);
 					content.rowStatus = status !== undefined ? status : "";
+
+					let warning = agentsView.table.elements.containsKey("identityWarning", rowIndex)
+								? agentsView.table.elements.getData("identityWarning", rowIndex) : "";
+					content.identityWarning = warning ? warning : "";
 				}
 
 				let value = getValue();
 				if (value !== undefined){
-					lable.text = value;
+					lable.text = content.identityWarning !== "" ? value + " - " + qsTr("ID conflict") : value;
 				}
 			}
 		}

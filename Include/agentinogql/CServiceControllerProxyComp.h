@@ -340,6 +340,8 @@ private:
 		const sdl::V1_0::imtbase::CServerConnectionParam& connectionParam) const;
 
 	QByteArrayList GetMirrorServiceIds(const QByteArray& agentId) const;
+	/** Service ids have to be unique among all agents (statuses and topology use them alone); copied settings break this. */
+	void ReportDuplicateServices(const QByteArray& agentId, const QByteArrayList& serviceIds);
 	void RemoveServiceStatuses(const QByteArrayList& serviceIds) const;
 	static void AppendServicesListFields(imtgql::CGqlRequest& gqlRequest);
 	static void AppendServiceDataFields(imtgql::CGqlRequest& gqlRequest);
@@ -357,6 +359,7 @@ protected:
 	// (Per-service GetService inside ApplyServicesListReconcile is async + list-seeded, so a
 	// notify can re-enter during that pass — this guard keeps the passes serialized.)
 	QSet<QByteArray> m_agentsBeingReconciled;
+	QSet<QByteArray> m_reportedDuplicateServices;
 	// Agents that need another reconcile after the in-flight one completes (queued).
 	// Touched only on this component's thread (via QueuedConnection).
 	mutable QSet<QByteArray> m_pendingReconcile;

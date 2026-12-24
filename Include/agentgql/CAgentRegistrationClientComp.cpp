@@ -22,6 +22,9 @@ namespace agentgql
 
 void CAgentRegistrationClientComp::OnComponentCreated()
 {
+	// Connects the log
+	BaseClass::OnComponentCreated();
+
 	if (m_webLoginStatusModelCompPtr.IsValid()){
 		m_webLoginStatusModelCompPtr->AttachObserver(this);
 	}
@@ -93,6 +96,9 @@ void CAgentRegistrationClientComp::Announce()
 	item.insert("webSocketUrl", webSocketUrl.toString());
 	item.insert("version", version);
 	item.insert("os", QSysInfo::prettyProductName());
+	if (m_agentIdentityCompPtr.IsValid()){
+		item.insert("installationId", m_agentIdentityCompPtr->GetInstallationId());
+	}
 
 	QJsonDocument itemDocument;
 	itemDocument.setObject(item);
@@ -118,6 +124,44 @@ void CAgentRegistrationClientComp::Announce()
 								"will retry on the next re-announce.")
 								.arg(QString::fromUtf8(agentId)),
 					"CAgentRegistrationClientComp");
+
+		return;
+	}
+
+	ProcessIdentityStatus(responsePtr->GetResponseData());
+}
+
+
+void CAgentRegistrationClientComp::ProcessIdentityStatus(const QByteArray& responseData)
+{
+	// A server without the identity check, or without anything to report, sends no status
+	const QString identityStatus = QJsonDocument::fromJson(responseData).object()
+				.value(QStringLiteral("data")).toObject()
+				.value(QStringLiteral("AgentAdd")).toObject()
+				.value(QStringLiteral("identityStatus")).toString();
+
+	if (identityStatus == QStringLiteral("Conflict")){
+		if (m_agentIdentityCompPtr.IsValid()
+					&& m_agentIdentityCompPtr->RenewIdentity(QStringLiteral("another computer uses it on the server"))){
+			Reconnect();
+		}
+	}
+	else if (identityStatus == QStringLiteral("ReconnectRequired")){
+		SendInfoMessage(
+					0,
+					QStringLiteral("Another computer was connected with the id of this agent, the connection to the server is reopened"),
+					"CAgentRegistrationClientComp");
+
+		Reconnect();
+	}
+}
+
+
+void CAgentRegistrationClientComp::Reconnect()
+{
+	if (m_connectionControllerCompPtr.IsValid()){
+		m_connectionControllerCompPtr->Disconnect();
+		m_connectionControllerCompPtr->Connect();
 	}
 }
 
