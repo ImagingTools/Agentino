@@ -157,6 +157,16 @@ protected:
 		const sdl::V1_0::agentino::CUpdateServiceConfiguratorSettingsGqlRequest& updateServiceConfiguratorSettingsRequest,
 		const ::imtgql::CGqlRequest& gqlRequest,
 		QString& errorMessage) const override;
+	// "Secret Store" page: forwarded to the agent of the service, which opens the secret store of the service with its
+	// own account
+	virtual sdl::V1_0::agentino::CServiceSecretStorePayload OnGetServiceSecretStore(
+		const sdl::V1_0::agentino::CGetServiceSecretStoreGqlRequest& getServiceSecretStoreRequest,
+		const ::imtgql::CGqlRequest& gqlRequest,
+		QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceSecretStorePayload OnImportServiceMasterKeyRecovery(
+		const sdl::V1_0::agentino::CImportServiceMasterKeyRecoveryGqlRequest& importServiceMasterKeyRecoveryRequest,
+		const ::imtgql::CGqlRequest& gqlRequest,
+		QString& errorMessage) const override;
 	// Candidate producers across the whole fleet, answered from the mirror without
 	// forwarding to any agent (the pick-list is inherently cross-agent).
 	virtual sdl::V1_0::agentino::CAvailableConnectionsPayload OnAvailableConnections(

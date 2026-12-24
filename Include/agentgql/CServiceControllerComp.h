@@ -5,6 +5,7 @@
 // ImtCore includes
 #include <imtbase/IObjectCollection.h>
 #include <imtcrypt/ISecretStore.h>
+#include <imtcrypt/ISecretStoreMaintenance.h>
 #include <imtservice/IConnectionCollectionProvider.h>
 #include <imtservergql/CGqlRequestHandlerCompBase.h>
 
@@ -91,6 +92,18 @@ protected:
 				const sdl::V1_0::agentino::CUpdateServiceConfiguratorSettingsGqlRequest& updateServiceConfiguratorSettingsRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
 				QString& errorMessage) const override;
+	// "Secret Store" page: the secret store of the service given by the schema of its settings, as the account of the
+	// agent sees it. A service without one is not an error of the request: the payload tells it (exists == false).
+	virtual sdl::V1_0::agentino::CServiceSecretStorePayload OnGetServiceSecretStore(
+				const sdl::V1_0::agentino::CGetServiceSecretStoreGqlRequest& getServiceSecretStoreRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	// The master key of the secret store of the service restored from a recovery file: protected for the account of the
+	// agent, that the services started by the agent run under.
+	virtual sdl::V1_0::agentino::CServiceSecretStorePayload OnImportServiceMasterKeyRecovery(
+				const sdl::V1_0::agentino::CImportServiceMasterKeyRecoveryGqlRequest& importServiceMasterKeyRecoveryRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
 	// Candidate producers, resolved over this agent's own services only. An agent cannot
 	// see its peers, so cross-agent picks are answered by the server proxy instead.
 	virtual sdl::V1_0::agentino::CAvailableConnectionsPayload OnAvailableConnections(
@@ -163,6 +176,60 @@ private:
 				QString& errorMessage) const;
 
 	bool WriteServiceSecrets(const CServiceSchemaSettings& settings, const QMap<QByteArray, QByteArray>& secrets, QString& errorMessage) const;
+
+	/**
+		Secret store of a service made by ServiceSecretStoreFactory, with its files set to the given ones.
+	*/
+	struct ServiceSecretStore
+	{
+		icomp::IComponentUniquePtr componentPtr;
+		imtcrypt::ISecretStore* storePtr = nullptr;
+		imtcrypt::ISecretStoreMaintenance* maintenancePtr = nullptr;
+	};
+
+	/**
+		A new secret store of the service for each use: a store keeps the master key once read, it must never meet the
+		key of another service.
+	*/
+	bool CreateServiceSecretStore(
+				const QString& storeFilePath,
+				const QString& masterKeyFilePath,
+				ServiceSecretStore& store,
+				QString& errorMessage) const;
+
+	/**
+		Absolute paths of the files of the secret store given by the schema of the settings of the service.
+		param hasSecretStore	False if the service has no schema or its schema gives no secret store (then true is returned).
+	*/
+	bool GetServiceSecretStoreFiles(
+				const QByteArray& serviceId,
+				QString& storeFilePath,
+				QString& masterKeyFilePath,
+				bool& hasSecretStore,
+				QString& errorMessage) const;
+
+	/**
+		The state of the secret store with the given files into \a payload.
+	*/
+	bool ReadServiceSecretStoreStatus(
+				const QString& storeFilePath,
+				const QString& masterKeyFilePath,
+				sdl::V1_0::agentino::CServiceSecretStorePayload& payload,
+				QString& errorMessage) const;
+
+	/**
+		Restores the master key from the recovery file. A key file the account of the agent cannot use is replaced if
+		\a replaceUnusableKey: the key is written to a new file next to it first, then the files are renamed, so the store
+		is never without a key file for long. The replaced file is kept (\a keptKeyFilePath).
+	*/
+	bool ImportServiceMasterKey(
+				const QString& storeFilePath,
+				const QString& masterKeyFilePath,
+				const QByteArray& recoveryDocument,
+				const QByteArray& passphrase,
+				bool replaceUnusableKey,
+				QString& keptKeyFilePath,
+				QString& errorMessage) const;
 
 	/**
 		Takes the host and the ports of the input connections and the tracing level from the settings of the service

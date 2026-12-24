@@ -204,6 +204,57 @@ input ServiceConfiguratorSettingsInput {
 	whileRunning: Boolean
 }
 
+# Secret store of a service ("Secret Store" page of the service editor): the store file and the master key file given by
+# the schema of the settings of the service (secretStore, relative to the location of its settings). The agent opens them
+# with the account it runs under. The master key is protected for that account (e.g. Windows DPAPI of the user): the
+# services started by the agent run under the same account and use it, other accounts cannot. A key made by another
+# account (e.g. by the configurator of the service run by a user) is restored from a recovery file of the configurator
+# (ImportServiceMasterKeyRecovery).
+type ServiceSecretStorePayload {
+	serviceId: ID
+	# The schema of the settings of the service gives a secret store; else the other fields are empty
+	exists: Boolean
+	storeFile: String
+	masterKeyFile: String
+	# Account the agent runs under: only this account can use the master key the agent restores
+	account: String
+	# The store file could be read (a missing file is an empty store)
+	readable: Boolean
+	secretCount: Int
+	# The master key is there and can be used by the account of the agent
+	keyAvailable: Boolean
+	# There is no master key file yet
+	keyMissing: Boolean
+	# The master key file is there, but the account of the agent cannot use it (e.g. made by another account)
+	keyUnusable: Boolean
+	keyId: String
+	# Other master keys some stored secrets were encrypted with, separated by ", "
+	foreignKeyIds: String
+	# How the master key is protected, e.g. "Windows DPAPI"
+	keyProtection: String
+	# The first problem of the store; empty if it is usable
+	problem: String
+	# The request succeeded (for ImportServiceMasterKeyRecovery: the master key was restored)
+	successful: Boolean
+	# Why the request failed
+	message: String
+}
+
+# Restore the master key of the secret store of a service from a recovery file (ImtCore CMasterKeyRecovery, as the
+# configurator of the service exports it). The key is protected for the account of the agent. Refused if the key of the
+# file is not the one the stored secrets were encrypted with, or if a usable master key exists.
+input ImportServiceMasterKeyInput {
+	serviceId: ID!
+	# Content of the recovery file
+	recoveryDocument: String!
+	# Passphrase of the recovery file
+	passphrase: String!
+	# The master key file exists but the account of the agent cannot use it: it is renamed
+	# (<file>.unusable-<date and time>) and replaced with the key of the recovery file. Without it such a file refuses the
+	# import. If the import fails, the file is given its name back.
+	replaceUnusableKey: Boolean
+}
+
 type PluginInfo {
 	servicePath: String!
 	inputConnections: [InputConnection]
@@ -264,6 +315,7 @@ type Query {
 	GetServiceStatus (input: InputId): ServiceStatusResponse!
 	GetServiceSettings (input: ServiceInput): ServiceSettingsPayload!
 	GetServiceConfigurator (input: ServiceInput): ServiceConfiguratorPayload!
+	GetServiceSecretStore (input: ServiceInput): ServiceSecretStorePayload!
 	AvailableConnections (input: AvailableConnectionsInput): AvailableConnectionsPayload!
 }
 
@@ -280,6 +332,7 @@ type Mutation {
 	UpdateConnectionUrl (input: ConnectionUrlInput): UpdateConnectionUrlResponse!
 	UpdateServiceSettings (input: ServiceSettingsInput): ServiceSettingsPayload!
 	UpdateServiceConfiguratorSettings (input: ServiceConfiguratorSettingsInput): ServiceConfiguratorPayload!
+	ImportServiceMasterKeyRecovery (input: ImportServiceMasterKeyInput): ServiceSecretStorePayload!
 	SetOutputConnection (input: SetOutputConnectionInput): SetOutputConnectionResponse!
 	UpdateServiceVersion (input: UpdateServiceVersionInput): UpdateServiceVersionResponse!
 	CancelServiceVersionUpdate (input: CancelServiceVersionUpdateInput): CancelServiceVersionUpdateResponse!

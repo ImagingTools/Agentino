@@ -6,6 +6,7 @@
 
 
 // Qt includes
+#include <QtCore/QDateTime>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
@@ -27,12 +28,73 @@
 #include <agentinodata/agentinodata.h>
 #include <agentinodata/CServiceInfo.h>
 
+#if defined(Q_OS_WIN)
+#	ifndef WIN32_LEAN_AND_MEAN
+#		define WIN32_LEAN_AND_MEAN
+#	endif
+#	include <windows.h>
+#	ifdef _MSC_VER
+#		pragma comment(lib, "Advapi32.lib")
+#	endif
+#else
+#	include <pwd.h>
+#	include <unistd.h>
+#endif
+
 
 #undef StartService
 
 
 namespace agentgql
 {
+
+
+namespace
+{
+
+
+/// A recovery file of a master key is a small JSON document; a larger one is no recovery file
+const qsizetype s_maxRecoveryDocumentSize = 64 * 1024;
+
+
+void Wipe(QByteArray& data)
+{
+	volatile char* dataPtr = data.data();
+	for (qsizetype index = 0; index < data.size(); ++index){
+		dataPtr[index] = 0;
+	}
+
+	data.clear();
+}
+
+
+/**
+	The account the agent runs under: the master keys it writes are protected for this account.
+*/
+QString GetAgentAccountName()
+{
+#if defined(Q_OS_WIN)
+	wchar_t name[257];
+	DWORD size = DWORD(sizeof(name) / sizeof(name[0]));
+	if (::GetUserNameW(name, &size) && size > 0){
+		// the size includes the terminating null
+		return QString::fromWCharArray(name, int(size) - 1);
+	}
+
+	return qEnvironmentVariable("USERNAME");
+#else
+	const passwd* userPtr = ::getpwuid(::geteuid());
+	if (userPtr != nullptr && userPtr->pw_name != nullptr){
+		return QString::fromLocal8Bit(userPtr->pw_name);
+	}
+
+	return qEnvironmentVariable("USER");
+#endif
+}
+
+
+} // anonymous namespace
+
 
 
 // protected methods
@@ -1106,6 +1168,119 @@ sdl::V1_0::agentino::CCancelServiceVersionUpdateResponse CServiceControllerComp:
 }
 
 
+sdl::V1_0::agentino::CServiceSecretStorePayload CServiceControllerComp::OnGetServiceSecretStore(
+			const sdl::V1_0::agentino::CGetServiceSecretStoreGqlRequest& getServiceSecretStoreRequest,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& /*errorMessage*/) const
+{
+	sdl::V1_0::agentino::CServiceSecretStorePayload response;
+	response.successful = false;
+	response.exists = false;
+	response.account = GetAgentAccountName();
+
+	sdl::V1_0::agentino::GetServiceSecretStoreRequestArguments arguments = getServiceSecretStoreRequest.GetRequestedArguments();
+	if (!arguments.input.has_value() || !arguments.input->serviceId.has_value()){
+		response.message = QString("Unable to get the secret store of a service with empty ID");
+
+		return response;
+	}
+
+	const QByteArray serviceId = *arguments.input->serviceId;
+	response.serviceId = serviceId;
+
+	QString storeFilePath;
+	QString masterKeyFilePath;
+	bool hasSecretStore = false;
+	QString message;
+	if (!GetServiceSecretStoreFiles(serviceId, storeFilePath, masterKeyFilePath, hasSecretStore, message)
+				|| (hasSecretStore && !ReadServiceSecretStoreStatus(storeFilePath, masterKeyFilePath, response, message))){
+		SendErrorMessage(0, QString("Unable to get the secret store of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
+
+		response.message = message;
+
+		return response;
+	}
+
+	response.successful = true;
+
+	return response;
+}
+
+
+sdl::V1_0::agentino::CServiceSecretStorePayload CServiceControllerComp::OnImportServiceMasterKeyRecovery(
+			const sdl::V1_0::agentino::CImportServiceMasterKeyRecoveryGqlRequest& importServiceMasterKeyRecoveryRequest,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& /*errorMessage*/) const
+{
+	sdl::V1_0::agentino::CServiceSecretStorePayload response;
+	response.successful = false;
+	response.exists = false;
+
+	const QString accountName = GetAgentAccountName();
+	response.account = accountName;
+
+	sdl::V1_0::agentino::ImportServiceMasterKeyRecoveryRequestArguments arguments = importServiceMasterKeyRecoveryRequest.GetRequestedArguments();
+	if (!arguments.input.has_value() || !arguments.input->serviceId.has_value()){
+		response.message = QString("Unable to restore the master key of a service with empty ID");
+
+		return response;
+	}
+
+	const QByteArray serviceId = *arguments.input->serviceId;
+	response.serviceId = serviceId;
+
+	QByteArray passphrase = arguments.input->passphrase.has_value() ? arguments.input->passphrase->toUtf8() : QByteArray();
+	const QByteArray recoveryDocument = arguments.input->recoveryDocument.has_value() ? arguments.input->recoveryDocument->toUtf8() : QByteArray();
+	const bool replaceUnusableKey = arguments.input->replaceUnusableKey.has_value() && *arguments.input->replaceUnusableKey;
+
+	QString storeFilePath;
+	QString masterKeyFilePath;
+	bool hasSecretStore = false;
+	QString keptKeyFilePath;
+	QString message;
+	bool isImported = false;
+	if (recoveryDocument.isEmpty() || recoveryDocument.size() > s_maxRecoveryDocumentSize){
+		message = QString("The file is no recovery file of a master key");
+	}
+	else if (GetServiceSecretStoreFiles(serviceId, storeFilePath, masterKeyFilePath, hasSecretStore, message)){
+		if (!hasSecretStore){
+			message = QString("The service has no secret store: the schema of its settings gives none");
+		}
+		else{
+			isImported = ImportServiceMasterKey(storeFilePath, masterKeyFilePath, recoveryDocument, passphrase, replaceUnusableKey, keptKeyFilePath, message);
+		}
+	}
+
+	Wipe(passphrase);
+
+	if (!isImported){
+		SendErrorMessage(0, QString("Unable to restore the master key of the secret store of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
+
+		response.message = message;
+	}
+	else{
+		const QString keptText = keptKeyFilePath.isEmpty()
+					? QString()
+					: QString("; the key file the account could not use is kept as '%1'").arg(QDir::toNativeSeparators(keptKeyFilePath));
+		SendInfoMessage(0, QString("The master key of the secret store of the service '%1' was restored from a recovery file for the account '%2'%3")
+					.arg(QString::fromUtf8(serviceId), accountName, keptText), "CServiceControllerComp");
+
+		response.successful = true;
+		if (!keptKeyFilePath.isEmpty()){
+			response.message = QString("The key file the agent could not use is kept as '%1'").arg(QDir::toNativeSeparators(keptKeyFilePath));
+		}
+	}
+
+	// The state after the import, also after a failed one: the page shows it
+	QString statusMessage;
+	if (hasSecretStore && !ReadServiceSecretStoreStatus(storeFilePath, masterKeyFilePath, response, statusMessage)){
+		SendWarningMessage(0, QString("Unable to get the secret store of the service '%1': %2").arg(QString::fromUtf8(serviceId), statusMessage), "CServiceControllerComp");
+	}
+
+	return response;
+}
+
+
 // private methods
 
 QString CServiceControllerComp::GetConfiguratorSettingsFilePath(const QByteArray& serviceId) const
@@ -1253,47 +1428,235 @@ bool CServiceControllerComp::WriteServiceSecrets(const CServiceSchemaSettings& s
 		return true;
 	}
 
-	if (!m_serviceSecretStoreFactPtr.IsValid()){
-		errorMessage = QString("The agent has no secret store for the services (ServiceSecretStoreFactory): the secrets of the service cannot be saved");
-
-		return false;
-	}
-
-	const QString storeFilePath = settings.GetScript().GetSecretStoreFilePath();
-	const QString masterKeyFilePath = settings.GetScript().GetMasterKeyFilePath();
-	if (storeFilePath.isEmpty() || masterKeyFilePath.isEmpty()){
+	const QString storeFile = settings.GetScript().GetSecretStoreFilePath();
+	const QString masterKeyFile = settings.GetScript().GetMasterKeyFilePath();
+	if (storeFile.isEmpty() || masterKeyFile.isEmpty()){
 		errorMessage = QString("The schema of the settings of the service gives no secret store");
 
 		return false;
 	}
 
-	// A new store for each use: a store keeps the master key once read, it must never meet the key of another service
-	icomp::IComponentUniquePtr componentPtr = m_serviceSecretStoreFactPtr.CreateComponent();
-	imtcrypt::ISecretStore* storePtr = m_serviceSecretStoreFactPtr.ExtractInterface(componentPtr.get());
+	const QDir locationDir(settings.GetLocation());
+	const QString storeFilePath = QDir::cleanPath(locationDir.absoluteFilePath(storeFile));
+	const QString masterKeyFilePath = QDir::cleanPath(locationDir.absoluteFilePath(masterKeyFile));
+
+	ServiceSecretStore store;
+	if (!CreateServiceSecretStore(storeFilePath, masterKeyFilePath, store, errorMessage)){
+		errorMessage = QString("%1: the secrets of the service cannot be saved").arg(errorMessage);
+
+		return false;
+	}
+
+	for (auto iterator = secrets.constBegin(); iterator != secrets.constEnd(); ++iterator){
+		if (!store.storePtr->SetSecret(iterator.key(), iterator.value())){
+			errorMessage = QString("Unable to save the secret '%1' in the secret store '%2' of the service: the store or its master key '%3' cannot be used by the account '%4' of the agent. A key made by another account is restored from a recovery file on the page \"Secret Store\" of the service")
+						.arg(QString::fromUtf8(iterator.key()), QDir::toNativeSeparators(storeFilePath), QDir::toNativeSeparators(masterKeyFilePath), GetAgentAccountName());
+
+			return false;
+		}
+	}
+
+	return true;
+}
+
+
+bool CServiceControllerComp::CreateServiceSecretStore(
+			const QString& storeFilePath,
+			const QString& masterKeyFilePath,
+			ServiceSecretStore& store,
+			QString& errorMessage) const
+{
+	if (!m_serviceSecretStoreFactPtr.IsValid()){
+		errorMessage = QString("The agent has no secret store for the services (ServiceSecretStoreFactory)");
+
+		return false;
+	}
+
+	store.componentPtr = m_serviceSecretStoreFactPtr.CreateComponent();
+	icomp::IComponent* componentPtr = store.componentPtr.get();
+	store.storePtr = m_serviceSecretStoreFactPtr.ExtractInterface(componentPtr);
+	store.maintenancePtr = (componentPtr != nullptr)
+				? static_cast<imtcrypt::ISecretStoreMaintenance*>(componentPtr->GetInterface(istd::CClassInfo::GetInfo<imtcrypt::ISecretStoreMaintenance>()))
+				: nullptr;
 	ifile::IFileNameParam* storeFilePtr = (componentPtr != nullptr)
 				? static_cast<ifile::IFileNameParam*>(componentPtr->GetInterface(istd::CClassInfo::GetInfo<ifile::IFileNameParam>(), "StoreFile"))
 				: nullptr;
 	ifile::IFileNameParam* masterKeyFilePtr = (componentPtr != nullptr)
 				? static_cast<ifile::IFileNameParam*>(componentPtr->GetInterface(istd::CClassInfo::GetInfo<ifile::IFileNameParam>(), "MasterKeyFile"))
 				: nullptr;
-	if (storePtr == nullptr || storeFilePtr == nullptr || masterKeyFilePtr == nullptr){
-		errorMessage = QString("The secret store of the services (ServiceSecretStoreFactory) has no store or no files StoreFile and MasterKeyFile");
+	if (store.storePtr == nullptr || store.maintenancePtr == nullptr || storeFilePtr == nullptr || masterKeyFilePtr == nullptr){
+		errorMessage = QString("The secret store of the services (ServiceSecretStoreFactory) has no store, no maintenance of the store or no files StoreFile and MasterKeyFile");
 
 		return false;
 	}
 
-	const QDir locationDir(settings.GetLocation());
-	storeFilePtr->SetPath(QDir::cleanPath(locationDir.absoluteFilePath(storeFilePath)));
-	masterKeyFilePtr->SetPath(QDir::cleanPath(locationDir.absoluteFilePath(masterKeyFilePath)));
+	storeFilePtr->SetPath(storeFilePath);
+	masterKeyFilePtr->SetPath(masterKeyFilePath);
 
-	for (auto iterator = secrets.constBegin(); iterator != secrets.constEnd(); ++iterator){
-		if (!storePtr->SetSecret(iterator.key(), iterator.value())){
-			errorMessage = QString("Unable to save the secret '%1' in the secret store '%2' of the service: the store or its master key '%3' cannot be used by the account of the agent")
-						.arg(QString::fromUtf8(iterator.key()), QDir::toNativeSeparators(storeFilePtr->GetPath()), QDir::toNativeSeparators(masterKeyFilePtr->GetPath()));
+	return true;
+}
+
+
+bool CServiceControllerComp::GetServiceSecretStoreFiles(
+			const QByteArray& serviceId,
+			QString& storeFilePath,
+			QString& masterKeyFilePath,
+			bool& hasSecretStore,
+			QString& errorMessage) const
+{
+	hasSecretStore = false;
+
+	QString servicePath;
+	QString configuratorMessage;
+	GetServiceConfiguratorPath(serviceId, servicePath, configuratorMessage);
+	if (servicePath.isEmpty()){
+		errorMessage = configuratorMessage;
+
+		return false;
+	}
+
+	CServiceSchemaSettings settings;
+	bool hasSchema = false;
+	if (!ReadSchemaSettings(serviceId, servicePath, settings, hasSchema, errorMessage)){
+		return false;
+	}
+
+	if (!hasSchema){
+		return true;
+	}
+
+	const QString storeFile = settings.GetScript().GetSecretStoreFilePath();
+	const QString masterKeyFile = settings.GetScript().GetMasterKeyFilePath();
+	if (storeFile.isEmpty() || masterKeyFile.isEmpty()){
+		return true;
+	}
+
+	const QDir locationDir(settings.GetLocation());
+	storeFilePath = QDir::cleanPath(locationDir.absoluteFilePath(storeFile));
+	masterKeyFilePath = QDir::cleanPath(locationDir.absoluteFilePath(masterKeyFile));
+	hasSecretStore = true;
+
+	return true;
+}
+
+
+bool CServiceControllerComp::ReadServiceSecretStoreStatus(
+			const QString& storeFilePath,
+			const QString& masterKeyFilePath,
+			sdl::V1_0::agentino::CServiceSecretStorePayload& payload,
+			QString& errorMessage) const
+{
+	ServiceSecretStore store;
+	if (!CreateServiceSecretStore(storeFilePath, masterKeyFilePath, store, errorMessage)){
+		return false;
+	}
+
+	const imtcrypt::ISecretStoreMaintenance::Status status = store.maintenancePtr->GetStatus();
+
+	payload.exists = true;
+	payload.storeFile = QDir::toNativeSeparators(storeFilePath);
+	payload.masterKeyFile = QDir::toNativeSeparators(masterKeyFilePath);
+	payload.readable = status.isReadable;
+	payload.secretCount = status.secretCount;
+	payload.keyAvailable = status.isKeyAvailable;
+	payload.keyMissing = status.isKeyMissing;
+	// The key file is there, but the account of the agent cannot use it: e.g. it was made by another account
+	payload.keyUnusable = status.isReadable && !status.isKeyAvailable && !status.isKeyMissing && QFileInfo::exists(masterKeyFilePath);
+	payload.keyId = QString::fromLatin1(status.keyId);
+	payload.foreignKeyIds = QString::fromLatin1(status.foreignKeyIds.join(", "));
+	payload.keyProtection = status.keyProtection;
+	payload.problem = status.problem;
+
+	return true;
+}
+
+
+bool CServiceControllerComp::ImportServiceMasterKey(
+			const QString& storeFilePath,
+			const QString& masterKeyFilePath,
+			const QByteArray& recoveryDocument,
+			const QByteArray& passphrase,
+			bool replaceUnusableKey,
+			QString& keptKeyFilePath,
+			QString& errorMessage) const
+{
+	keptKeyFilePath.clear();
+
+	ServiceSecretStore store;
+	if (!CreateServiceSecretStore(storeFilePath, masterKeyFilePath, store, errorMessage)){
+		return false;
+	}
+
+	const imtcrypt::ISecretStoreMaintenance::Status status = store.maintenancePtr->GetStatus();
+	if (!status.isReadable){
+		errorMessage = QString("The secret store '%1' cannot be read: %2").arg(QDir::toNativeSeparators(storeFilePath), status.problem);
+
+		return false;
+	}
+
+	if (status.isKeyAvailable){
+		errorMessage = QString("The secret store has a master key the agent can use (%1): it is not replaced").arg(QString::fromLatin1(status.keyId));
+
+		return false;
+	}
+
+	if (status.isKeyMissing){
+		return store.maintenancePtr->ImportRecovery(recoveryDocument, passphrase, errorMessage);
+	}
+
+	if (!QFileInfo::exists(masterKeyFilePath)){
+		errorMessage = status.problem;
+
+		return false;
+	}
+
+	if (!replaceUnusableKey){
+		errorMessage = QString("The master key file '%1' cannot be used by the account of the agent: %2")
+					.arg(QDir::toNativeSeparators(masterKeyFilePath), status.problem);
+
+		return false;
+	}
+
+	// The key is written to a new file next to the key file first: the store is without a key file only between the
+	// two renames, a service saving a secret meanwhile would make a new key
+	const QString newKeyFilePath = masterKeyFilePath + QStringLiteral(".import");
+	if (QFileInfo::exists(newKeyFilePath) && !QFile::remove(newKeyFilePath)){
+		errorMessage = QString("Unable to remove the file '%1' left by an earlier import").arg(QDir::toNativeSeparators(newKeyFilePath));
+
+		return false;
+	}
+
+	{
+		ServiceSecretStore importStore;
+		if (!CreateServiceSecretStore(storeFilePath, newKeyFilePath, importStore, errorMessage)){
+			return false;
+		}
+
+		if (!importStore.maintenancePtr->ImportRecovery(recoveryDocument, passphrase, errorMessage)){
+			QFile::remove(newKeyFilePath);
 
 			return false;
 		}
 	}
+
+	const QString keptFilePath = QString("%1.unusable-%2").arg(masterKeyFilePath, QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
+	if (!QFile::rename(masterKeyFilePath, keptFilePath)){
+		QFile::remove(newKeyFilePath);
+		errorMessage = QString("Unable to rename the master key file '%1' the agent cannot use").arg(QDir::toNativeSeparators(masterKeyFilePath));
+
+		return false;
+	}
+
+	if (!QFile::rename(newKeyFilePath, masterKeyFilePath)){
+		// The old key file gets its name back
+		QFile::rename(keptFilePath, masterKeyFilePath);
+		QFile::remove(newKeyFilePath);
+		errorMessage = QString("Unable to put the restored master key into the file '%1'").arg(QDir::toNativeSeparators(masterKeyFilePath));
+
+		return false;
+	}
+
+	keptKeyFilePath = keptFilePath;
 
 	return true;
 }

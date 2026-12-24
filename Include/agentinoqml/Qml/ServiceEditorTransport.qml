@@ -24,6 +24,10 @@ QtObject {
 	// restartRequired: saved with whileRunning, nothing was saved: the service takes some of the settings only when it
 	// is started again
 	signal configuratorSettingsSaved(bool successful, string settings, string message, bool restartRequired)
+	// "Secret Store" page: the secret store of the service as its agent sees it (store: see secretStoreObject()), and the
+	// end of the import of a recovery file of its master key
+	signal secretStoreLoaded(bool successful, var store, string message)
+	signal masterKeyImported(bool successful, var store, string message)
 
 	function getHeaders() {
 		if (headersProvider && headersProvider.getHeaders)
@@ -60,6 +64,45 @@ QtObject {
 		updateServiceConfiguratorSettingsRequestSender.send(updateServiceConfiguratorSettingsInput)
 	}
 
+	function loadSecretStore(serviceId) {
+		getServiceSecretStoreInput.m_serviceId = "" + serviceId
+		getServiceSecretStoreRequestSender.send(getServiceSecretStoreInput)
+	}
+
+	/**
+		The content of the recovery file goes to the agent with its passphrase: the agent restores the master key for its
+		own account. The input is serialized by send(), it is cleared right after.
+		replaceUnusableKey: a key file the agent cannot use is replaced (the agent keeps it under another name).
+	*/
+	function importMasterKeyRecovery(serviceId, recoveryDocument, passphrase, replaceUnusableKey) {
+		importServiceMasterKeyInput.m_serviceId = "" + serviceId
+		importServiceMasterKeyInput.m_recoveryDocument = "" + recoveryDocument
+		importServiceMasterKeyInput.m_passphrase = "" + passphrase
+		importServiceMasterKeyInput.m_replaceUnusableKey = replaceUnusableKey === true
+		importServiceMasterKeyRequestSender.send(importServiceMasterKeyInput)
+		importServiceMasterKeyInput.m_passphrase = ""
+		importServiceMasterKeyInput.m_recoveryDocument = ""
+	}
+
+	// A plain object of a ServiceSecretStorePayload: the view keeps no SDL object released with the next response
+	function secretStoreObject(payload) {
+		return {
+			exists: payload.m_exists === true,
+			storeFile: payload.m_storeFile ? payload.m_storeFile : "",
+			masterKeyFile: payload.m_masterKeyFile ? payload.m_masterKeyFile : "",
+			account: payload.m_account ? payload.m_account : "",
+			readable: payload.m_readable === true,
+			secretCount: payload.m_secretCount ? payload.m_secretCount : 0,
+			keyAvailable: payload.m_keyAvailable === true,
+			keyMissing: payload.m_keyMissing === true,
+			keyUnusable: payload.m_keyUnusable === true,
+			keyId: payload.m_keyId ? payload.m_keyId : "",
+			foreignKeyIds: payload.m_foreignKeyIds ? payload.m_foreignKeyIds : "",
+			keyProtection: payload.m_keyProtection ? payload.m_keyProtection : "",
+			problem: payload.m_problem ? payload.m_problem : ""
+		}
+	}
+
 	function loadPlugin(servicePath) {
 		loadPluginInput.m_servicePath = servicePath
 		loadPluginRequestSender.send(loadPluginInput)
@@ -91,6 +134,8 @@ QtObject {
 	property ServiceSettingsInput updateServiceSettingsInput: ServiceSettingsInput {}
 	property ServiceInput getServiceConfiguratorInput: ServiceInput {}
 	property ServiceConfiguratorSettingsInput updateServiceConfiguratorSettingsInput: ServiceConfiguratorSettingsInput {}
+	property ServiceInput getServiceSecretStoreInput: ServiceInput {}
+	property ImportServiceMasterKeyInput importServiceMasterKeyInput: ImportServiceMasterKeyInput {}
 	property LoadPluginInput loadPluginInput: LoadPluginInput {}
 	property AvailableConnectionsInput availableConnectionsInput: AvailableConnectionsInput {}
 	property SetOutputConnectionInput setOutputConnectionInput: SetOutputConnectionInput {}
@@ -170,6 +215,37 @@ QtObject {
 		sdlObjectComp: Component {
 			ServiceConfiguratorPayload {
 				onFinished: root.configuratorSettingsSaved(m_successful === true, m_settings ? m_settings : "", m_message ? m_message : "", m_restartRequired === true)
+			}
+		}
+		function getHeaders() { return root.getHeaders() }
+	}
+
+	property GqlSdlRequestSender getServiceSecretStoreRequestSender: GqlSdlRequestSender {
+		gqlCommandId: "GetServiceSecretStore"
+		releasePreviousResponse: true
+		onFinished: {
+			if (status === -1)
+				root.secretStoreLoaded(false, null, qsTr("The request to the agent failed"))
+		}
+		sdlObjectComp: Component {
+			ServiceSecretStorePayload {
+				onFinished: root.secretStoreLoaded(m_successful === true, root.secretStoreObject(this), m_message ? m_message : "")
+			}
+		}
+		function getHeaders() { return root.getHeaders() }
+	}
+
+	property GqlSdlRequestSender importServiceMasterKeyRequestSender: GqlSdlRequestSender {
+		requestType: 1
+		gqlCommandId: "ImportServiceMasterKeyRecovery"
+		releasePreviousResponse: true
+		onFinished: {
+			if (status === -1)
+				root.masterKeyImported(false, null, qsTr("The request to the agent failed"))
+		}
+		sdlObjectComp: Component {
+			ServiceSecretStorePayload {
+				onFinished: root.masterKeyImported(m_successful === true, root.secretStoreObject(this), m_message ? m_message : "")
 			}
 		}
 		function getHeaders() { return root.getHeaders() }

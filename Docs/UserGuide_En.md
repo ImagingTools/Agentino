@@ -659,9 +659,40 @@ is saved.
   saved values makes **Save** unavailable again.
 * Additional panels of the configurator that need the machine of the
   service (e.g. the database backup, the LDAP group tree, the secret store of
-  Puma) are not shown on this page.
+  Puma) are not shown on this page. The secret store has its own page, see
+  below.
 * If the configurator is not found or was built without this function, the
   page shows the reason and a **Reload** link.
+
+#### Secret Store
+
+The page is there if the schema of the settings of the service gives a secret
+store (e.g. Puma: the password of the database and of the key of the
+certificate). The agent opens the store with the account it runs under, and
+the master key of the store is protected for this account (Windows: DPAPI of
+the user). The agent and the services it starts can use only a key of this
+account. A key made by another account, e.g. by the configurator of the
+service run by a user, while the agent runs as a Windows service under
+LocalSystem, cannot be used: the page shows the state **Master key not usable
+by the agent**, and the service cannot read its passwords.
+
+* The page shows the state of the store, the master key, the account of the
+  agent, the protection of the key, the number of stored secrets, other master
+  keys some secrets were encrypted with, and the files of the store and of the
+  key. **Refresh** reads the state again.
+* **Import recovery file** restores the master key for the account of the
+  agent. Export the recovery file with the configurator of the service on the
+  machine where the key is usable (page **Security**, *Secret store*, *Export
+  recovery file*), choose it with **Choose...**, enter its passphrase (at least
+  12 characters) and press **Import**. The file is read in the browser and sent
+  to the agent with the passphrase.
+* The import is possible only while the agent has no usable master key, and
+  only the key the stored secrets were encrypted with is taken. A key file the
+  agent cannot use is replaced after a confirmation; the old file is kept next
+  to it (`master.key.unusable-<date>-<time>`).
+* After the import the key is usable only by the account of the agent: the
+  configurator run by a user cannot use it any more. Keep the recovery file
+  offline and the passphrase apart from it.
 
 ### 9.3. Starting and stopping
 

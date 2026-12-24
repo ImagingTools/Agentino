@@ -52,6 +52,10 @@ ServiceEditor {
 			loadedSettingsServiceId = serviceId
 			settingsRequested = false
 		}
+		if (serviceId !== "" && serviceEditor.secretStoreRequestPending){
+			serviceEditor.secretStoreRequestPending = false
+			transport.loadSecretStore(serviceId)
+		}
 	}
 
 	onSaveSettings: {
@@ -67,6 +71,27 @@ ServiceEditor {
 			return
 		}
 		transport.loadConfigurator(serviceEditor.serviceId)
+	}
+
+	// The pages of a service are added before its record is read: the state of the secret store is asked for once the
+	// ID of the service is known
+	property bool secretStoreRequestPending: false
+
+	onLoadSecretStore: {
+		if (serviceEditor.serviceId === ""){
+			serviceEditor.secretStoreRequestPending = true
+			return
+		}
+		serviceEditor.secretStoreRequestPending = false
+		transport.loadSecretStore(serviceEditor.serviceId)
+	}
+
+	onImportMasterKeyRecovery: {
+		if (serviceEditor.serviceId === "" || serviceEditor.readOnly){
+			serviceEditor.setMasterKeyImported(false, null, qsTr("The service cannot be changed"))
+			return
+		}
+		transport.importMasterKeyRecovery(serviceEditor.serviceId, recoveryDocument, passphrase, replaceUnusableKey)
 	}
 
 	onSaveConfiguratorSettings: {
@@ -260,6 +285,14 @@ ServiceEditor {
 
 		function onOutputConnectionSet(connectionId, successful, connectionParam){
 			serviceEditor.outputConnectionApplied(connectionId, successful, connectionParam)
+		}
+
+		function onSecretStoreLoaded(successful, store, message){
+			serviceEditor.setSecretStore(successful, store, message)
+		}
+
+		function onMasterKeyImported(successful, store, message){
+			serviceEditor.setMasterKeyImported(successful, store, message)
 		}
 
 		function onConfiguratorLoaded(successful, qml, settings, message){

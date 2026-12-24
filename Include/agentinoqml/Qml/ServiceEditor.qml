@@ -134,6 +134,57 @@ DocumentViewBase {
 	// JSON of the ParamsSet of the configurator GUI
 	property string configuratorSettings: ""
 
+	// "Secret Store" page (ServiceSecretStorePage): the secret store of the service given by the schema of its settings,
+	// as the agent of the service sees it, and the import of a recovery file of its master key. The page is there only
+	// if the service has a secret store. The L3 adapter answers with setSecretStore() and setMasterKeyImported().
+	signal loadSecretStore()
+	signal importMasterKeyRecovery(string recoveryDocument, string passphrase, bool replaceUnusableKey)
+	signal masterKeyImportFinished(bool successful, string message)
+
+	// "" - not requested yet, "loading", "loaded", "failed"
+	property string secretStoreState: ""
+	property string secretStoreMessage: ""
+	property bool secretStoreImporting: false
+	// The state of the store (ServiceEditorTransport.secretStoreObject()), null until it is read
+	property var secretStore: null
+
+	function requestSecretStore(){
+		secretStoreState = "loading"
+		secretStoreMessage = ""
+		loadSecretStore()
+	}
+
+	function setSecretStore(successful, store, message){
+		if (successful && store){
+			secretStore = store
+			secretStoreMessage = ""
+			secretStoreState = "loaded"
+			if (store.exists){
+				ensureSecretStorePage()
+			}
+		}
+		else{
+			secretStoreMessage = message !== "" ? message : qsTr("The agent gave no state of the secret store")
+			console.warn("Secret Store: " + secretStoreMessage)
+			secretStoreState = "failed"
+		}
+	}
+
+	function startMasterKeyImport(recoveryDocument, passphrase, replaceUnusableKey){
+		secretStoreImporting = true
+		importMasterKeyRecovery(recoveryDocument, passphrase, replaceUnusableKey)
+	}
+
+	// store: the state after the import, also after a failed one; null if the agent was not reached
+	function setMasterKeyImported(successful, store, message){
+		secretStoreImporting = false
+		if (store && store.exists){
+			secretStore = store
+			secretStoreState = "loaded"
+		}
+		masterKeyImportFinished(successful, message)
+	}
+
 	function requestConfigurator(){
 		configuratorState = "loading"
 		configuratorMessage = ""
@@ -456,7 +507,21 @@ DocumentViewBase {
 		}
 		multiPageView.addPage("Log", qsTr("Service Log"), serviceLogPageComp, "Icons/EventLog")
 		multiPageView.addPage("ServiceSettings", qsTr("Service Settings"), serviceSettingsPageComp, "Icons/Parameters")
+		moveAdministrationLast()
 
+		// "Secret Store" comes once the agent tells the service has a secret store
+		requestSecretStore()
+	}
+
+	function ensureSecretStorePage(){
+		if (isNewService || multiPageView.getIndexById("SecretStore") >= 0){
+			return
+		}
+		multiPageView.addPage("SecretStore", qsTr("Secret Store"), secretStorePageComp, "Icons/Key")
+		moveAdministrationLast()
+	}
+
+	function moveAdministrationLast(){
 		// A new service gets its type (and "Administration") before it is saved: "Administration" is moved
 		// after the pages added now, unless it is open
 		let administrationIndex = multiPageView.getIndexById("Administration")
@@ -2134,6 +2199,14 @@ DocumentViewBase {
 					}
 				}
 			}
+		}
+	}
+
+	Component {
+		id: secretStorePageComp
+
+		ServiceSecretStorePage {
+			editor: serviceEditorContainer
 		}
 	}
 

@@ -503,6 +503,8 @@
                                             <Value>UpdateServiceSettings</Value>
                                             <Value>GetServiceConfigurator</Value>
                                             <Value>UpdateServiceConfiguratorSettings</Value>
+                                            <Value>GetServiceSecretStore</Value>
+                                            <Value>ImportServiceMasterKeyRecovery</Value>
                                             <Value>AvailableConnections</Value>
                                             <Value>NotifyAgentServicesCollectionChanged</Value>
                                             <Value>SetOutputConnection</Value>
