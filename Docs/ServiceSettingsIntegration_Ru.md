@@ -255,6 +255,11 @@ Puma для Windows (`Install/PumaServerPg/PumaServerPg.iss`) забирает �
 | `ServerInterfaces` | ссылки на параметры `ServerConnectionInterface` в сохраняемом наборе |
 | `TracingConfiguration` | ссылка на параметр уровня трассировки |
 
+Если у интерфейса соединения есть ссылка `ExternalEnableSSL` на переключатель
+SSL в сохраняемом наборе (у Puma — `FileBasedSslConfiguration/EnableSsl`),
+генератор пишет его путь в QML (`securePath`), и агент показывает соединение
+защищённым («Secure Connection»), пока SSL включён в настройках сервиса.
+
 Число значений во всех списках должно совпадать с числом
 `ConnectionServiceTypeIds`. Ссылки должны вести на параметры, которые реально
 сохраняются в файл настроек (входят в `Object`). Ссылка на составной компонент

@@ -45,6 +45,8 @@ public:
 		int httpPort = 0;
 		int webSocketPort = 0;
 		QByteArray path;		///< of the parameter in the settings file, e.g. Server/ServerConnectionInterface; empty for an older archive
+		bool isSecure = false;	///< SSL of the connection in the settings file (see securePath)
+		QByteArray securePath;	///< of the SSL switch of the connection in the settings file, e.g. SslConfiguration/EnableSsl; empty if none or for an older archive
 	};
 
 	typedef QList<Connection> Connections;

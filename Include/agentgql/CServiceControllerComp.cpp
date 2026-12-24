@@ -24,6 +24,7 @@
 
 // Agentino includes
 #include <agentgql/CServiceConfiguratorRunner.h>
+#include <agentgql/CSettingsConfiguratorConnectionCollection.h>
 #include <agentgql/CSettingsResourcesArchive.h>
 #include <agentinodata/agentinodata.h>
 #include <agentinodata/CServiceInfo.h>
@@ -1685,7 +1686,14 @@ void CServiceControllerComp::UpdateServiceCopy(const QByteArray& serviceId) cons
 		return;
 	}
 
-	const bool isChanged = agentinodata::UpdateServiceFromConnectionCollection(*serviceInfoPtr, *connectionCollectionPtr);
+	bool isChanged = agentinodata::UpdateServiceFromConnectionCollection(*serviceInfoPtr, *connectionCollectionPtr);
+
+	// The SSL switched in the settings of the service
+	const CSettingsConfiguratorConnectionCollection* settingsConfiguratorCollectionPtr =
+				dynamic_cast<const CSettingsConfiguratorConnectionCollection*>(connectionCollectionPtr.GetPtr());
+	if ((settingsConfiguratorCollectionPtr != nullptr) && settingsConfiguratorCollectionPtr->UpdateSecureModes(*serviceInfoPtr)){
+		isChanged = true;
+	}
 
 	if (isChanged && !m_serviceCollectionCompPtr->SetObjectData(serviceId, *serviceInfoPtr)){
 		SendErrorMessage(0, QString("Unable to update the connections of the service '%1' in the services of the agent").arg(QString::fromUtf8(serviceId)), "CServiceControllerComp");

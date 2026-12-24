@@ -9,12 +9,14 @@
 #include <QtCore/QDateTime>
 #include <QtCore/QMap>
 #include <QtCore/QRecursiveMutex>
+#include <QtCore/QSet>
 
 // ImtCore includes
 #include <imtbase/CObjectCollection.h>
 #include <imtservice/IConnectionCollection.h>
 
 // Agentino includes
+#include <agentinodata/IServiceInfo.h>
 #include <agentgql/CServiceSchemaSettings.h>
 #include <agentgql/CSettingsConfiguratorQml.h>
 
@@ -40,6 +42,11 @@ namespace agentgql
 	written to the settings file of the schema; a value that is no parameter of the schema stays in the settings file
 	of the service. The default interface of a connection follows its values, as the service listens on them (the
 	proxy of the agent connects to it).
+
+	A connection whose SSL is switched in the settings (ExternalEnableSSL of its interface in the ACC, securePath in
+	SettingsConfigurator.qml) is secure (CF_SECURE) while the switch is on: the switch is read from the settings file,
+	or from the settings file of the schema if it is a parameter there (its legacyPath is the path of the switch). The
+	SSL is not changed over the collection: it is changed in the settings of the service.
 */
 class CSettingsConfiguratorConnectionCollection: virtual public imtservice::IConnectionCollection
 {
@@ -70,6 +77,13 @@ public:
 		schema of its settings without "restart", and the service watches the settings file of the schema.
 	*/
 	bool IsTracingLevelTakenLive() const;
+
+	/**
+		Takes the SSL of the connections whose SSL is switched in the settings of the service into the input
+		connections of \a serviceInfo: the editor of the service shows it, it cannot change it.
+		\return	true if \a serviceInfo was changed.
+	*/
+	bool UpdateSecureModes(agentinodata::IServiceInfo& serviceInfo) const;
 
 	// reimplemented (imtservice::IConnectionCollection)
 	virtual QString GetServiceVersion() const override;
@@ -103,6 +117,9 @@ private:
 	// The values of the connection and of its default interface
 	void SetConnectionValues(const QByteArray& id, const QString& host, int httpPort, int webSocketPort);
 
+	// The SSL of the connection and of its default interface
+	void SetConnectionSecure(const QByteArray& id, bool isSecure);
+
 	// The tracing level and the connections as parameters of the schema of the settings, if the service has one
 	void InitializeSchema(const QString& servicePath, const CSettingsConfiguratorQml::Connections& connections);
 	void UpdateFromSchema();
@@ -131,7 +148,10 @@ private:
 		QByteArray hostPath;
 		QByteArray httpPortPath;
 		QByteArray webSocketPortPath;
+		QByteArray securePath;
 	};
+
+	QSet<QByteArray> m_secureConnectionIds;						///< the connections whose SSL is switched in the settings
 
 	std::unique_ptr<CServiceSchemaSettings> m_schemaSettingsPtr;	///< only if the tracing level or a connection is in the schema
 	QByteArray m_tracingLevelParameterPath;						///< path of the tracing level in the schema, empty if it is not there

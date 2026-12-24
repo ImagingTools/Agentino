@@ -358,6 +358,10 @@ void CSettingsConfiguratorConnectionCollection::UpdateFromContent(const QString&
 			defaultInterface.SetHost(connection.host);
 			defaultInterface.SetPort(imtcom::IServerConnectionInterface::PT_HTTP, connection.httpPort);
 			defaultInterface.SetPort(imtcom::IServerConnectionInterface::PT_WEBSOCKET, connection.webSocketPort);
+			if (!connection.securePath.isEmpty()){
+				defaultInterface.SetConnectionFlags(
+							imtcom::IServerConnectionInterface::WithSecureMode(defaultInterface.GetConnectionFlags(), connection.isSecure));
+			}
 
 			imtservice::CUrlConnectionParam urlConnectionParam;
 			urlConnectionParam.RegisterProtocol(imtcom::IServerConnectionInterface::PT_HTTP);
@@ -370,10 +374,14 @@ void CSettingsConfiguratorConnectionCollection::UpdateFromContent(const QString&
 			urlConnectionParam.SetHost(connection.host);
 			urlConnectionParam.SetPort(imtcom::IServerConnectionInterface::PT_HTTP, connection.httpPort);
 			urlConnectionParam.SetPort(imtcom::IServerConnectionInterface::PT_WEBSOCKET, connection.webSocketPort);
+			urlConnectionParam.SetConnectionFlags(defaultInterface.GetConnectionFlags());
 
 			const QByteArray insertedId = m_collection.InsertNewObject("ConnectionInfo", connection.name, connection.description, &urlConnectionParam, connection.id);
 			if (insertedId.isEmpty()){
 				qWarning("Unable to insert the connection '%s' of the service '%s'", connection.id.constData(), qPrintable(m_servicePath));
+			}
+			else if (!connection.securePath.isEmpty()){
+				m_secureConnectionIds.insert(insertedId);
 			}
 
 			continue;
@@ -400,6 +408,12 @@ void CSettingsConfiguratorConnectionCollection::UpdateFromContent(const QString&
 		}
 
 		SetConnectionValues(connection.id, host, httpPort, webSocketPort);
+
+		// The SSL in the settings file is only a copy if it is in the schema
+		const bool isSecureInSchema = (schemaConnectionIter != m_schemaConnections.constEnd()) && !schemaConnectionIter->securePath.isEmpty();
+		if (!connection.securePath.isEmpty() && !isSecureInSchema){
+			SetConnectionSecure(connection.id, connection.isSecure);
+		}
 	}
 
 	// The level in the settings file is only a copy if it is in the schema
@@ -452,13 +466,79 @@ void CSettingsConfiguratorConnectionCollection::SetConnectionValues(const QByteA
 }
 
 
+void CSettingsConfiguratorConnectionCollection::SetConnectionSecure(const QByteArray& id, bool isSecure)
+{
+	imtservice::CUrlConnectionParam* connectionPtr =
+				dynamic_cast<imtservice::CUrlConnectionParam*>(const_cast<istd::IChangeable*>(m_collection.GetObjectPtr(id)));
+	if (connectionPtr == nullptr){
+		return;
+	}
+
+	connectionPtr->SetConnectionFlags(imtcom::IServerConnectionInterface::WithSecureMode(connectionPtr->GetConnectionFlags(), isSecure));
+
+	const imtcom::IServerConnectionInterface& currentDefaultInterface = connectionPtr->GetDefaultInterface();
+	const int defaultFlags = imtcom::IServerConnectionInterface::WithSecureMode(currentDefaultInterface.GetConnectionFlags(), isSecure);
+	if (currentDefaultInterface.GetConnectionFlags() == defaultFlags){
+		return;
+	}
+
+	imtcom::CServerConnectionInterfaceParam defaultInterface;
+	defaultInterface.RegisterProtocol(imtcom::IServerConnectionInterface::PT_HTTP);
+	defaultInterface.RegisterProtocol(imtcom::IServerConnectionInterface::PT_WEBSOCKET);
+	defaultInterface.SetConnectionFlags(defaultFlags);
+	defaultInterface.SetHost(currentDefaultInterface.GetHost());
+	defaultInterface.SetPort(imtcom::IServerConnectionInterface::PT_HTTP, currentDefaultInterface.GetPort(imtcom::IServerConnectionInterface::PT_HTTP));
+	defaultInterface.SetPort(imtcom::IServerConnectionInterface::PT_WEBSOCKET, currentDefaultInterface.GetPort(imtcom::IServerConnectionInterface::PT_WEBSOCKET));
+	connectionPtr->SetDefaultServiceInterface(defaultInterface);
+}
+
+
+bool CSettingsConfiguratorConnectionCollection::UpdateSecureModes(agentinodata::IServiceInfo& serviceInfo) const
+{
+	QMutexLocker locker(&m_mutex);
+
+	imtbase::IObjectCollection* inputConnectionsPtr = serviceInfo.GetInputConnections();
+	if (inputConnectionsPtr == nullptr){
+		return false;
+	}
+
+	bool isChanged = false;
+	for (const QByteArray& id : m_secureConnectionIds){
+		const imtcom::IServerConnectionInterface* currentInterfacePtr = GetServerConnection(id);
+
+		imtbase::IObjectCollection::DataPtr connectionDataPtr;
+		if ((currentInterfacePtr == nullptr) || !inputConnectionsPtr->GetObjectData(id, connectionDataPtr)){
+			continue;
+		}
+
+		imtservice::CUrlConnectionParam* connectionParamPtr = dynamic_cast<imtservice::CUrlConnectionParam*>(connectionDataPtr.GetPtr());
+		if (connectionParamPtr == nullptr){
+			continue;
+		}
+
+		const bool isSecure = (currentInterfacePtr->GetConnectionFlags() & imtcom::IServerConnectionInterface::CF_SECURE) != 0;
+		const int connectionFlags = imtcom::IServerConnectionInterface::WithSecureMode(connectionParamPtr->GetConnectionFlags(), isSecure);
+		if (connectionParamPtr->GetConnectionFlags() == connectionFlags){
+			continue;
+		}
+
+		connectionParamPtr->SetConnectionFlags(connectionFlags);
+		if (inputConnectionsPtr->SetObjectData(id, *connectionParamPtr)){
+			isChanged = true;
+		}
+	}
+
+	return isChanged;
+}
+
+
 void CSettingsConfiguratorConnectionCollection::InitializeSchema(const QString& servicePath, const CSettingsConfiguratorQml::Connections& connections)
 {
 	const QByteArray tracingLevelLegacyPath = m_configuratorPtr->GetTracingLevelPath();
 
 	bool hasConnectionPath = false;
 	for (const CSettingsConfiguratorQml::Connection& connection : connections){
-		hasConnectionPath = hasConnectionPath || !connection.path.isEmpty();
+		hasConnectionPath = hasConnectionPath || !connection.path.isEmpty() || !connection.securePath.isEmpty();
 	}
 
 	if (tracingLevelLegacyPath.isEmpty() && !hasConnectionPath){
@@ -487,15 +567,22 @@ void CSettingsConfiguratorConnectionCollection::InitializeSchema(const QString& 
 	// The connections: the elements of the connection in the settings file (see CServerConnectionInterfaceParam)
 	QMap<QByteArray, SchemaConnection> schemaConnections;
 	for (const CSettingsConfiguratorQml::Connection& connection : connections){
-		if (connection.path.isEmpty()){
-			continue;
+		SchemaConnection schemaConnection;
+		if (!connection.path.isEmpty()){
+			schemaConnection.hostPath = schemaSettingsPtr->FindParameterByLegacyPath(connection.path, QByteArrayLiteral("Host"));
+			schemaConnection.httpPortPath = schemaSettingsPtr->FindParameterByLegacyPath(connection.path, QByteArrayLiteral("Interfaces/Interface[Protocol=http]"));
+			schemaConnection.webSocketPortPath = schemaSettingsPtr->FindParameterByLegacyPath(connection.path, QByteArrayLiteral("Interfaces/Interface[Protocol=websocket]"));
 		}
 
-		SchemaConnection schemaConnection;
-		schemaConnection.hostPath = schemaSettingsPtr->FindParameterByLegacyPath(connection.path, QByteArrayLiteral("Host"));
-		schemaConnection.httpPortPath = schemaSettingsPtr->FindParameterByLegacyPath(connection.path, QByteArrayLiteral("Interfaces/Interface[Protocol=http]"));
-		schemaConnection.webSocketPortPath = schemaSettingsPtr->FindParameterByLegacyPath(connection.path, QByteArrayLiteral("Interfaces/Interface[Protocol=websocket]"));
-		if (!schemaConnection.hostPath.isEmpty() || !schemaConnection.httpPortPath.isEmpty() || !schemaConnection.webSocketPortPath.isEmpty()){
+		// The SSL switch: a boolean of the schema
+		if (!connection.securePath.isEmpty()){
+			schemaConnection.securePath = schemaSettingsPtr->FindParameterByLegacyPath(connection.securePath);
+		}
+
+		if (!schemaConnection.hostPath.isEmpty()
+					|| !schemaConnection.httpPortPath.isEmpty()
+					|| !schemaConnection.webSocketPortPath.isEmpty()
+					|| !schemaConnection.securePath.isEmpty()){
 			schemaConnections.insert(connection.id, schemaConnection);
 		}
 	}
@@ -610,6 +697,11 @@ void CSettingsConfiguratorConnectionCollection::UpdateFromSchema()
 		}
 
 		SetConnectionValues(iterator.key(), host, httpPort, webSocketPort);
+
+		const QJsonValue secureValue = CServiceSchemaSettings::GetValue(values, schemaConnection.securePath);
+		if (!schemaConnection.securePath.isEmpty() && secureValue.isBool()){
+			SetConnectionSecure(iterator.key(), secureValue.toBool());
+		}
 	}
 }
 

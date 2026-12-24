@@ -376,6 +376,12 @@ CSettingsConfiguratorQml::Connections CSettingsConfiguratorQml::GetConnections(c
 				connection.path = path.toString().toUtf8();
 			}
 
+			const QJSValue securePath = item.property(QStringLiteral("securePath"));
+			if (securePath.isString()){
+				connection.securePath = securePath.toString().toUtf8();
+				connection.isSecure = item.property(QStringLiteral("secure")).toBool();
+			}
+
 			retVal.append(connection);
 		}
 	});

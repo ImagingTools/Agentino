@@ -323,6 +323,13 @@ bool CServiceCollectionControllerComp::UpdateObjectFromRepresentationRequest(
 			serviceInfoPtr->SetServiceVersion(serviceVersion);
 		}
 
+		// The SSL switched in the settings of the service is kept: the editor cannot change it
+		const CSettingsConfiguratorConnectionCollection* settingsConfiguratorCollectionPtr =
+					dynamic_cast<const CSettingsConfiguratorConnectionCollection*>(connectionCollectionPtr.GetPtr());
+		if (settingsConfiguratorCollectionPtr != nullptr){
+			settingsConfiguratorCollectionPtr->UpdateSecureModes(*serviceInfoPtr);
+		}
+
 		// Only touch the running instance when the wiring it uses actually changed.
 		// Renaming a service or toggling autostart must not interrupt it.
 		if (!IsConnectionUpdateRequired(*serviceInfoPtr, *connectionCollectionPtr)){
@@ -330,8 +337,6 @@ bool CServiceCollectionControllerComp::UpdateObjectFromRepresentationRequest(
 		}
 
 		// Only the tracing level changed and the service takes it from the schema of its settings while it runs
-		const CSettingsConfiguratorConnectionCollection* settingsConfiguratorCollectionPtr =
-					dynamic_cast<const CSettingsConfiguratorConnectionCollection*>(connectionCollectionPtr.GetPtr());
 		if (settingsConfiguratorCollectionPtr != nullptr
 					&& settingsConfiguratorCollectionPtr->IsTracingLevelTakenLive()
 					&& !HasChangedConnections(*serviceInfoPtr, *connectionCollectionPtr)){
@@ -675,11 +680,16 @@ bool CServiceCollectionControllerComp::UpdateServiceCopy(const QByteArray& servi
 	// Only the settings file read over SettingsConfigurator.qml is changed besides the editor; the settings plug-in
 	// keeps what the editor gave it
 	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr = GetConnectionCollectionByServiceId(serviceId);
-	if (dynamic_cast<const CSettingsConfiguratorConnectionCollection*>(connectionCollectionPtr.GetPtr()) == nullptr){
+	const CSettingsConfiguratorConnectionCollection* settingsConfiguratorCollectionPtr =
+				dynamic_cast<const CSettingsConfiguratorConnectionCollection*>(connectionCollectionPtr.GetPtr());
+	if (settingsConfiguratorCollectionPtr == nullptr){
 		return false;
 	}
 
-	if (!agentinodata::UpdateServiceFromConnectionCollection(*serviceInfoPtr, *connectionCollectionPtr)){
+	// The SSL switched in the settings of the service too
+	const bool isConnectionChanged = agentinodata::UpdateServiceFromConnectionCollection(*serviceInfoPtr, *connectionCollectionPtr);
+	const bool isSecureModeChanged = settingsConfiguratorCollectionPtr->UpdateSecureModes(*serviceInfoPtr);
+	if (!isConnectionChanged && !isSecureModeChanged){
 		return false;
 	}
 
