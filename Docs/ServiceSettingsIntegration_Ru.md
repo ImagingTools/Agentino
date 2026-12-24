@@ -119,7 +119,10 @@ ParamSet в ACC, а схемой `settings/schema.json` в том же архи�
 записи агента; ключ, созданный другой учётной записью (например, конфигуратором,
 запущенным пользователем, при агенте-службе под LocalSystem), восстанавливается
 из файла восстановления конфигуратора на странице **Secret Store** сервиса
-(команды агента `GetServiceSecretStore` и `ImportServiceMasterKeyRecovery`). Как описать схему и подключить её к сервису — в инструкции
+(команды агента `GetServiceSecretStore` и `ImportServiceMasterKeyRecovery`). Сохранение Service Settings и восстановление
+мастер-ключа сервер Агентино записывает в свой журнал аудита с пользователем
+(события `ConfigurationChanged` и `ServiceMasterKeyImported`: сервис, агент, изменённые
+параметры без значений, причина отказа). Как описать схему и подключить её к сервису — в инструкции
 `ImtCore/Docs/Settings/SettingsSchema.ru.md` (ветка ImtCore
 `feature/settings-schema-prototype`, образец — настройки LDAP, сессий и безопасности и пароль БД Puma).
 

@@ -128,6 +128,16 @@ public:
 	*/
 	static QString GetOperatingSystemFamily(const QString& operatingSystem);
 
+	/**
+		Get the name of the user who sent the request (its ID if it has no name); empty if not known.
+	*/
+	static QString GetRequestUserName(const ::imtgql::CGqlRequest& gqlRequest);
+
+	/**
+		Get the ID (login) of the user who sent the request; empty if not known.
+	*/
+	static QByteArray GetRequestUserId(const ::imtgql::CGqlRequest& gqlRequest);
+
 	// reimplemented (imtrest::IHttpFileResolver)
 	virtual imthttp::IProtocolEngine::StatusCode ResolveFile(const imthttp::CHttpRequest& request, FileDescription& file) const override;
 
@@ -245,16 +255,6 @@ private:
 				const QString& userName,
 				sdl::V1_0::agentino::CInstallServiceVersionPayload& payload,
 				QString& errorMessage) const;
-
-	/**
-		Get the name of the user who sent the request (its ID if it has no name); empty if not known.
-	*/
-	static QString GetRequestUserName(const ::imtgql::CGqlRequest& gqlRequest);
-
-	/**
-		Get the ID (login) of the user who sent the request; empty if not known.
-	*/
-	static QByteArray GetRequestUserId(const ::imtgql::CGqlRequest& gqlRequest);
 
 	/**
 		Write the approval or the rejection of a version to the security audit log (if it is set).
