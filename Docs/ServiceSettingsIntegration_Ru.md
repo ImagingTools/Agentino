@@ -538,7 +538,8 @@ service: Security audit file: 'D:/x.log' is out of the settings location».
 | `Unable to read the QML of the configurator '...'` | `MainQmlPath` указывает на файл, которого нет в ресурсах конфигуратора |
 | `Unable to open '...settingsResources.zip'` / `The file '...' in '...settingsResources.zip' is damaged` | Архив настроек повреждён или не читается: пересоберите и разложите заново |
 | `The application has no settings to export` / `to import` | Не заданы `Settings` или `SettingsRepresentationController` |
-| `The settings were not saved: a value was refused` | Представление отклонило значение, ничего не записано |
+| `The settings were not saved: <параметр>: <причина>` | Представление отклонило значение (например, `Sessions / Session lifetime: 5 is out of the allowed limits 60...86400`), ничего не записано |
+| `The settings were not saved: the application refused a value` | Проверка представления прошла, но значение не принял сам параметр приложения; подробности — в журнале конфигуратора. Ничего не записано |
 | `The configurator '...' did not finish in 60 s` | Конфигуратор что-то показывает, ждёт или слишком долго стартует |
 | `Unable to load plugin. Error: '...' has no SettingsConfigurator.qml in its settings resources (...) and no connection settings plugin found next to it` | Рядом с бинарником нет архива настроек (или в нём нет `SettingsConfigurator.qml`), и нет плагина. См. [раздел 3](#3-архив-настроек-сервиса-settingsresources) |
 | `The settings file '...' does not exist yet: the service writes it at its first start` | Сервис ещё ни разу не запускался |
