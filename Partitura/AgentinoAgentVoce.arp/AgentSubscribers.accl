@@ -15,6 +15,7 @@
         <Element ComponentName="LocalServiceStatusSubscriberController" X="550" Y="150" Note=""/>
         <Element ComponentName="LocalTopologySubscriberController" X="475" Y="75" Note=""/>
         <Element ComponentName="RemoteServiceCollectionSubscriberController" X="200" Y="400" Note=""/>
+        <Element ComponentName="ServiceLogRepository" X="100" Y="700" Note=""/>
         <Element ComponentName="ServiceLogSubscriberController" X="625" Y="450" Note=""/>
         <Element ComponentName="ServiceStatusSubscriberController" X="600" Y="250" Note="It should be created earlier than the model that the observatory"/>
         <Element ComponentName="TerminalOutputPublisher" X="1050" Y="100" Note=""/>

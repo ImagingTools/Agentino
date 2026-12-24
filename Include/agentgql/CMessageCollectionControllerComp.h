@@ -25,6 +25,7 @@ public:
 	typedef CServiceLogCollectionControllerCompBase BaseClass;
 
 	I_BEGIN_COMPONENT(CMessageCollectionControllerComp);
+		I_ASSIGN(m_serviceLogRepositoryFactPtr, "ServiceLogRepositoryFactory", "Repository of the SQLite log of a service its settings resources give (no plugin is loaded for it)", false, "ServiceLogRepository");
 	I_END_COMPONENT;
 
 protected:
@@ -43,6 +44,8 @@ protected:
 private:
 	typedef QMap<QByteArray, istd::TSharedInterfacePtr<imtbase::IObjectCollection>> MessageCollectionMap;
 	mutable MessageCollectionMap m_messageCollectionMap;
+
+	I_FACT(imtbase::IObjectCollection, m_serviceLogRepositoryFactPtr);
 };
 
 

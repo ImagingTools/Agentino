@@ -34,6 +34,7 @@ public:
 		I_ASSIGN(m_serviceCollectionCompPtr, "ServiceCollection", "Service collection used to resolve service settings", false, "ServiceCollection");
 		I_ASSIGN(m_serviceVersionInstallerCompPtr, "ServiceVersionInstaller", "Updates the services to the versions uploaded to the server (UpdateServiceVersion)", false, "ServiceVersionInstaller");
 		I_ASSIGN(m_serviceSecretStoreFactPtr, "ServiceSecretStoreFactory", "Secret store of a service, with the exported components StoreFile and MasterKeyFile set to the files of the service; for the secrets of settings described by a schema", false, "ServiceSecretStoreFactory");
+		I_ASSIGN(m_serviceLogRepositoryFactPtr, "ServiceLogRepositoryFactory", "Repository of the SQLite log of a service its settings resources give (no plugin is loaded for it)", false, "ServiceLogRepository");
 	I_END_COMPONENT;
 
 protected:
@@ -261,6 +262,7 @@ protected:
 	I_REF(imtbase::IObjectCollection, m_serviceCollectionCompPtr);
 	I_REF(IServiceVersionInstaller, m_serviceVersionInstallerCompPtr);
 	I_FACT(imtcrypt::ISecretStore, m_serviceSecretStoreFactPtr);
+	I_FACT(imtbase::IObjectCollection, m_serviceLogRepositoryFactPtr);
 };
 
 

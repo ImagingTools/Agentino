@@ -254,6 +254,33 @@ sdl::V1_0::agentino::CClearServiceLogPayload CServiceControllerComp::OnClearServ
 	const QString pluginPath = fileInfo.path() + "/Plugins";
 
 	QMutexLocker pluginMapLocker(&m_pluginMapMutex);
+
+	// The log the settings resources of the service give: cleared without the plugin
+	QString logFilePath;
+	QString resourcesErrorMessage;
+	if (FindServiceLogFile(serviceId, QString::fromUtf8(serviceInfoPtr->GetServicePath()), logFilePath, resourcesErrorMessage)){
+		istd::TUniqueInterfacePtr<imtbase::IObjectCollection> messageCollection = CreateLogRepository(m_serviceLogRepositoryFactPtr, logFilePath, errorMessage);
+		if (!messageCollection.IsValid()){
+			// Without a message the service has not written its log yet: nothing to clear
+			response.success = errorMessage.isEmpty();
+
+			return response;
+		}
+
+		response.success = messageCollection->RemoveElementSet(nullptr);
+		if (!response.success){
+			errorMessage = QStringLiteral("Unable to clear log for service '%1'")
+					.arg(QString::fromUtf8(serviceId));
+		}
+
+		return response;
+	}
+
+	if (!resourcesErrorMessage.isEmpty()){
+		SendWarningMessage(0, QStringLiteral("The log of the service '%1' is cleared with its plugin, its settings resources are not read: %2")
+					.arg(QString::fromUtf8(serviceId), resourcesErrorMessage), "CServiceControllerComp");
+	}
+
 	if (!m_pluginMap.contains(serviceName)){
 		istd::TDelPtr<PluginManager>& pluginManagerPtr = m_pluginMap[serviceName];
 		pluginManagerPtr.SetPtr(new PluginManager(

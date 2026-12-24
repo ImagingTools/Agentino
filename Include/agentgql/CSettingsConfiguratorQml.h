@@ -104,6 +104,13 @@ public:
 	QByteArray GetTracingLevelPath() const;
 
 	/**
+		SQLite log of the service (getServiceLogPath() of the QML), '/' as separator; empty if the service has none or
+		SettingsConfigurator.qml is older than the log in it.
+		\param	servicePath	binary of the service, for the locations depending on it.
+	*/
+	QString GetServiceLogPath(const QString& servicePath) const;
+
+	/**
 		Change the connection or the tracing level in \a content.
 		\return	false if the content has not the parameter.
 	*/

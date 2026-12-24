@@ -44,7 +44,10 @@
 * `getSettingsPath()` — путь к файлу настроек;
 * `readSettings()` и `writeSettings()` — чтение и запись этого файла;
 * `getConnections()` и `setConnection()` — соединения сервиса;
-* `getTracingLevel()` и `setTracingLevel()` — уровень трассировки.
+* `getTracingLevel()` и `setTracingLevel()` — уровень трассировки;
+* `getServiceLogPath()` — SQLite-журнал сервиса для страницы **Service Log**: агент
+  читает его сам, без плагина сервиса (`ServiceLogRepository` в ACC агента). Путь
+  генератор берёт из `SqlLogFilePath` и `LogLocationType` элемента приложения в ACC.
 
 Если уровень трассировки сервиса описан схемой настроек (см. ниже), агент
 читает и пишет его в JSON схемы, а не в XML. Параметр схемы он находит по
@@ -59,6 +62,8 @@
 Если архива нет, агент ищет `SettingsConfigurator.qml` в ресурсах бинарника так,
 как это делали сервисы, собранные до появления архива. Если не найдёт и там,
 ищет, как раньше, плагин `Plugins/<имя бинарника>Settings` рядом с сервисом.
+Журнал сервиса, которого `SettingsConfigurator.qml` не даёт, агент так же читает
+плагином `ServiceLog` из папки `Plugins` сервиса.
 
 **Механизм 2. Страница Service Settings (просмотр и правка всех настроек).**
 Интерфейс страницы агент берёт из `settingsViewMain.qml` архива. Значения

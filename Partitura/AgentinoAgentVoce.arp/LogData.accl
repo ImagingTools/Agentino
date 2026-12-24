@@ -12,6 +12,7 @@
         <Element ComponentName="CheckPermissionOr" X="600" Y="500" Note=""/>
         <Element ComponentName="Demultiplexer" X="625" Y="100" Note=""/>
         <Element ComponentName="MessageHeadersDataProvider" X="450" Y="400" Note=""/>
+        <Element ComponentName="ServiceLogRepository" X="100" Y="700" Note=""/>
         <Element ComponentName="ServiceMessageCollectionController" X="275" Y="225" Note=""/>
     </PositionMap>
     <EmbeddedRegistries/>

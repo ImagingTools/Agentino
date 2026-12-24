@@ -453,6 +453,25 @@ QByteArray CSettingsConfiguratorQml::GetTracingLevelPath() const
 }
 
 
+QString CSettingsConfiguratorQml::GetServiceLogPath(const QString& servicePath) const
+{
+	QMutexLocker locker(&m_mutex);
+
+	QString retVal;
+
+	RunInEngineThread([&](){
+		// An older SettingsConfigurator.qml has no log: no warning about its missing function then
+		if (m_configuratorPtr == nullptr || m_configuratorPtr->property("serviceLogRelativePath").toString().isEmpty()){
+			return;
+		}
+
+		retVal = ToString(CallFunction(QStringLiteral("getServiceLogPath"), QJSValueList() << QJSValue(QDir::fromNativeSeparators(servicePath))));
+	});
+
+	return retVal;
+}
+
+
 bool CSettingsConfiguratorQml::SetTracingLevel(QString& content, int tracingLevel) const
 {
 	QMutexLocker locker(&m_mutex);

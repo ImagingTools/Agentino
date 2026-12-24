@@ -392,6 +392,9 @@
                     <AttributeInfo Id="ServiceController" Type="Reference" ExportId="ServiceController">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="ServiceLogRepositoryFactory" Type="Factory" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceLogRepository"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="ServiceSecretStoreFactory" Type="Factory" ExportId="">
                         <Data IsEnabled="true" Value="ServiceSecretStore"/>
                     </AttributeInfo>
@@ -399,6 +402,15 @@
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
                     <AttributeInfo Id="TranslationManager" Type="Reference" ExportId="TranslationManager">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="ServiceLogRepository" PackageId="AgentinoAgentVoce" ComponentId="ServiceLogRepository">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
                 </AttributeInfoMap>
