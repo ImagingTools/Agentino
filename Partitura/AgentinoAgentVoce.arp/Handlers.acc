@@ -427,7 +427,7 @@
     <EmbeddedRegistriesList/>
     <ExportedInterfaces>
         <Interface InterfaceId="imtgql::IGqlRequestHandler" ComponentId="ApplicationController"/>
-        <Interface InterfaceId="imtrest::IRequestServlet" ComponentId="LocalAuthorizableGQLServerFramework"/>
+        <Interface InterfaceId="imthttp::IRequestServlet" ComponentId="LocalAuthorizableGQLServerFramework"/>
     </ExportedInterfaces>
     <ExportedComponents/>
 </Acf>

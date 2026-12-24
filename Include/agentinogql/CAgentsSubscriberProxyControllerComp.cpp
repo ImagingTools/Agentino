@@ -26,7 +26,7 @@ bool CAgentsSubscriberProxyControllerComp::IsRequestSupported(const imtgql::CGql
 bool CAgentsSubscriberProxyControllerComp::RegisterSubscription(
 			const QByteArray& subscriptionId,
 			const imtgql::CGqlRequest& gqlRequest,
-			const imtrest::IRequest& networkRequest,
+			const imthttp::IRequest& networkRequest,
 			QString& errorMessage)
 {
 	if (!m_subscriptionManagerCompPtr.IsValid()){
