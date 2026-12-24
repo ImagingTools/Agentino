@@ -209,7 +209,8 @@ input ServiceConfiguratorSettingsInput {
 # with the account it runs under. The master key is protected for that account (e.g. Windows DPAPI of the user): the
 # services started by the agent run under the same account and use it, other accounts cannot. A key made by another
 # account (e.g. by the configurator of the service run by a user) is restored from a recovery file of the configurator
-# (ImportServiceMasterKeyRecovery).
+# (ImportServiceMasterKeyRecovery). The agent exports a recovery file of the key it uses
+# (ExportServiceMasterKeyRecovery) and replaces the key by a new one (RotateServiceMasterKey).
 type ServiceSecretStorePayload {
 	serviceId: ID
 	# The schema of the settings of the service gives a secret store; else the other fields are empty
@@ -238,6 +239,8 @@ type ServiceSecretStorePayload {
 	successful: Boolean
 	# Why the request failed
 	message: String
+	# ExportServiceMasterKeyRecovery: content of the recovery file (encrypted under its passphrase); else empty
+	recoveryDocument: String
 }
 
 # Restore the master key of the secret store of a service from a recovery file (ImtCore CMasterKeyRecovery, as the
@@ -253,6 +256,15 @@ input ImportServiceMasterKeyInput {
 	# (<file>.unusable-<date and time>) and replaced with the key of the recovery file. Without it such a file refuses the
 	# import. If the import fails, the file is given its name back.
 	replaceUnusableKey: Boolean
+}
+
+# Export a recovery file of the master key of the secret store of a service (ImtCore CMasterKeyRecovery): the key the
+# account of the agent uses, encrypted under the passphrase. The configurator of the service and the agent of another
+# account import it.
+input ExportServiceMasterKeyInput {
+	serviceId: ID!
+	# Passphrase of the recovery file, at least 12 characters
+	passphrase: String!
 }
 
 type PluginInfo {
@@ -333,6 +345,11 @@ type Mutation {
 	UpdateServiceSettings (input: ServiceSettingsInput): ServiceSettingsPayload!
 	UpdateServiceConfiguratorSettings (input: ServiceConfiguratorSettingsInput): ServiceConfiguratorPayload!
 	ImportServiceMasterKeyRecovery (input: ImportServiceMasterKeyInput): ServiceSecretStorePayload!
+	ExportServiceMasterKeyRecovery (input: ExportServiceMasterKeyInput): ServiceSecretStorePayload!
+	# Replace the master key of the secret store of a service by a new one; the stored secrets stay. Refused while a
+	# service of the agent that uses the store runs: it keeps the old key until it is started again. The recovery files
+	# of the old key cannot restore the new one.
+	RotateServiceMasterKey (input: ServiceInput): ServiceSecretStorePayload!
 	SetOutputConnection (input: SetOutputConnectionInput): SetOutputConnectionResponse!
 	UpdateServiceVersion (input: UpdateServiceVersionInput): UpdateServiceVersionResponse!
 	CancelServiceVersionUpdate (input: CancelServiceVersionUpdateInput): CancelServiceVersionUpdateResponse!

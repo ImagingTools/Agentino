@@ -94,6 +94,22 @@ ServiceEditor {
 		transport.importMasterKeyRecovery(serviceEditor.serviceId, recoveryDocument, passphrase, replaceUnusableKey)
 	}
 
+	onExportMasterKeyRecovery: {
+		if (serviceEditor.serviceId === "" || serviceEditor.readOnly){
+			serviceEditor.setMasterKeyExported(false, null, "", qsTr("The service cannot be changed"))
+			return
+		}
+		transport.exportMasterKeyRecovery(serviceEditor.serviceId, passphrase)
+	}
+
+	onRotateMasterKey: {
+		if (serviceEditor.serviceId === "" || serviceEditor.readOnly){
+			serviceEditor.setMasterKeyRotated(false, null, qsTr("The service cannot be changed"))
+			return
+		}
+		transport.rotateMasterKey(serviceEditor.serviceId)
+	}
+
 	onSaveConfiguratorSettings: {
 		if (serviceEditor.serviceId === ""){
 			serviceEditor.setConfiguratorSettingsSaved(false, "", qsTr("The service is not saved yet"))
@@ -293,6 +309,14 @@ ServiceEditor {
 
 		function onMasterKeyImported(successful, store, message){
 			serviceEditor.setMasterKeyImported(successful, store, message)
+		}
+
+		function onMasterKeyExported(successful, store, recoveryDocument, message){
+			serviceEditor.setMasterKeyExported(successful, store, recoveryDocument, message)
+		}
+
+		function onMasterKeyRotated(successful, store, message){
+			serviceEditor.setMasterKeyRotated(successful, store, message)
 		}
 
 		function onConfiguratorLoaded(successful, qml, settings, message){

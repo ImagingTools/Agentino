@@ -28,6 +28,9 @@ QtObject {
 	// end of the import of a recovery file of its master key
 	signal secretStoreLoaded(bool successful, var store, string message)
 	signal masterKeyImported(bool successful, var store, string message)
+	// recoveryDocument: the content of the exported recovery file, empty if the export failed
+	signal masterKeyExported(bool successful, var store, string recoveryDocument, string message)
+	signal masterKeyRotated(bool successful, var store, string message)
 
 	function getHeaders() {
 		if (headersProvider && headersProvider.getHeaders)
@@ -84,6 +87,23 @@ QtObject {
 		importServiceMasterKeyInput.m_recoveryDocument = ""
 	}
 
+	/**
+		A recovery file of the master key the agent uses, encrypted under the passphrase. The input is serialized by
+		send(), it is cleared right after.
+	*/
+	function exportMasterKeyRecovery(serviceId, passphrase) {
+		exportServiceMasterKeyInput.m_serviceId = "" + serviceId
+		exportServiceMasterKeyInput.m_passphrase = "" + passphrase
+		exportServiceMasterKeyRequestSender.send(exportServiceMasterKeyInput)
+		exportServiceMasterKeyInput.m_passphrase = ""
+	}
+
+	// A new master key of the secret store; the agent refuses it while a service that uses the store runs
+	function rotateMasterKey(serviceId) {
+		rotateServiceMasterKeyInput.m_serviceId = "" + serviceId
+		rotateServiceMasterKeyRequestSender.send(rotateServiceMasterKeyInput)
+	}
+
 	// A plain object of a ServiceSecretStorePayload: the view keeps no SDL object released with the next response
 	function secretStoreObject(payload) {
 		return {
@@ -136,6 +156,8 @@ QtObject {
 	property ServiceConfiguratorSettingsInput updateServiceConfiguratorSettingsInput: ServiceConfiguratorSettingsInput {}
 	property ServiceInput getServiceSecretStoreInput: ServiceInput {}
 	property ImportServiceMasterKeyInput importServiceMasterKeyInput: ImportServiceMasterKeyInput {}
+	property ExportServiceMasterKeyInput exportServiceMasterKeyInput: ExportServiceMasterKeyInput {}
+	property ServiceInput rotateServiceMasterKeyInput: ServiceInput {}
 	property LoadPluginInput loadPluginInput: LoadPluginInput {}
 	property AvailableConnectionsInput availableConnectionsInput: AvailableConnectionsInput {}
 	property SetOutputConnectionInput setOutputConnectionInput: SetOutputConnectionInput {}
@@ -246,6 +268,39 @@ QtObject {
 		sdlObjectComp: Component {
 			ServiceSecretStorePayload {
 				onFinished: root.masterKeyImported(m_successful === true, root.secretStoreObject(this), m_message ? m_message : "")
+			}
+		}
+		function getHeaders() { return root.getHeaders() }
+	}
+
+	property GqlSdlRequestSender exportServiceMasterKeyRequestSender: GqlSdlRequestSender {
+		requestType: 1
+		gqlCommandId: "ExportServiceMasterKeyRecovery"
+		releasePreviousResponse: true
+		onFinished: {
+			if (status === -1)
+				root.masterKeyExported(false, null, "", qsTr("The request to the agent failed"))
+		}
+		sdlObjectComp: Component {
+			ServiceSecretStorePayload {
+				onFinished: root.masterKeyExported(m_successful === true, root.secretStoreObject(this),
+												   m_recoveryDocument ? m_recoveryDocument : "", m_message ? m_message : "")
+			}
+		}
+		function getHeaders() { return root.getHeaders() }
+	}
+
+	property GqlSdlRequestSender rotateServiceMasterKeyRequestSender: GqlSdlRequestSender {
+		requestType: 1
+		gqlCommandId: "RotateServiceMasterKey"
+		releasePreviousResponse: true
+		onFinished: {
+			if (status === -1)
+				root.masterKeyRotated(false, null, qsTr("The request to the agent failed"))
+		}
+		sdlObjectComp: Component {
+			ServiceSecretStorePayload {
+				onFinished: root.masterKeyRotated(m_successful === true, root.secretStoreObject(this), m_message ? m_message : "")
 			}
 		}
 		function getHeaders() { return root.getHeaders() }

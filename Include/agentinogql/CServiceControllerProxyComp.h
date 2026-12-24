@@ -75,7 +75,7 @@ public:
 		I_ASSIGN(m_enrollmentControllerCompPtr, "EnrollmentController", "Gate reconcile/mirror for non-Approved agents", false, "EnrollmentStore");
 		I_ASSIGN(m_asyncApiClientCompPtr, "AsyncApiClient", "Asynchronous API Client (IAsyncGqlClient)", true, "AsyncApiClient");
 		I_ASSIGN(m_installationTrackerCompPtr, "InstallationTracker", "Installations of the versions of the services: a service being updated may not be started, stopped, changed or deleted", false, "InstallationTracker");
-		I_ASSIGN(m_securityAuditLogCompPtr, "SecurityAuditLog", "Audit log the changes of the settings (UpdateServiceConfiguratorSettings) and the restored master keys (ImportServiceMasterKeyRecovery) of the services are written to: who, which service, which parameters", false, "SecurityAuditLog");
+		I_ASSIGN(m_securityAuditLogCompPtr, "SecurityAuditLog", "Audit log the changes of the settings (UpdateServiceConfiguratorSettings) and the changes of the master keys (ImportServiceMasterKeyRecovery, ExportServiceMasterKeyRecovery, RotateServiceMasterKey) of the services are written to: who, which service, which parameters", false, "SecurityAuditLog");
 		// ApiClient comes from the base wrap.
 		// Wire both to WebSocketServerFramework (IGqlClient via SyncAdapter, IAsyncGqlClient via SubscriptionManager).
 	I_END_COMPONENT;
@@ -167,6 +167,14 @@ protected:
 		QString& errorMessage) const override;
 	virtual sdl::V1_0::agentino::CServiceSecretStorePayload OnImportServiceMasterKeyRecovery(
 		const sdl::V1_0::agentino::CImportServiceMasterKeyRecoveryGqlRequest& importServiceMasterKeyRecoveryRequest,
+		const ::imtgql::CGqlRequest& gqlRequest,
+		QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceSecretStorePayload OnExportServiceMasterKeyRecovery(
+		const sdl::V1_0::agentino::CExportServiceMasterKeyRecoveryGqlRequest& exportServiceMasterKeyRecoveryRequest,
+		const ::imtgql::CGqlRequest& gqlRequest,
+		QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceSecretStorePayload OnRotateServiceMasterKey(
+		const sdl::V1_0::agentino::CRotateServiceMasterKeyGqlRequest& rotateServiceMasterKeyRequest,
 		const ::imtgql::CGqlRequest& gqlRequest,
 		QString& errorMessage) const override;
 	// Candidate producers across the whole fleet, answered from the mirror without
@@ -299,15 +307,27 @@ private:
 				const QString& reason) const;
 
 	/**
-		Write the restoration of the master key of the secret store of a service from a recovery file to the security
-		audit log (if it is set), with the user of the request; never the passphrase.
+		Write a change of the master key of the secret store of a service to the security audit log (if it is set), with
+		the user of the request; never the passphrase or the recovery file. \a eventId: ServiceMasterKeyImported (restored
+		from a recovery file), ServiceMasterKeyExported (a recovery file was exported) or ServiceMasterKeyRotated
+		(replaced by a new key, \a keyId).
 	*/
-	void ReportMasterKeyImportAudit(
+	void ReportMasterKeyAudit(
 				const ::imtgql::CGqlRequest& gqlRequest,
+				const QByteArray& eventId,
 				const QByteArray& serviceId,
-				bool isImported,
+				bool isSucceeded,
 				const QString& keyId,
 				const QString& reason) const;
+
+	/**
+		Forwards a request of the master key (export, rotation) to the agent of the service and writes it to the audit log.
+	*/
+	sdl::V1_0::agentino::CServiceSecretStorePayload SendMasterKeyRequest(
+				const ::imtgql::CGqlRequest& gqlRequest,
+				const QByteArray& eventId,
+				const QByteArray& serviceId,
+				QString& errorMessage) const;
 
 	/**
 		Name and ID of an agent for the audit log, e.g. "'PC-1' (32e1...)".

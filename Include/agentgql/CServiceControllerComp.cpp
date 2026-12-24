@@ -57,6 +57,9 @@ namespace
 /// A recovery file of a master key is a small JSON document; a larger one is no recovery file
 const qsizetype s_maxRecoveryDocumentSize = 64 * 1024;
 
+/// As the configurator of a service asks for it
+const qsizetype s_minRecoveryPassphraseLength = 12;
+
 
 void Wipe(QByteArray& data)
 {
@@ -1282,6 +1285,157 @@ sdl::V1_0::agentino::CServiceSecretStorePayload CServiceControllerComp::OnImport
 }
 
 
+sdl::V1_0::agentino::CServiceSecretStorePayload CServiceControllerComp::OnExportServiceMasterKeyRecovery(
+			const sdl::V1_0::agentino::CExportServiceMasterKeyRecoveryGqlRequest& exportServiceMasterKeyRecoveryRequest,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& /*errorMessage*/) const
+{
+	sdl::V1_0::agentino::CServiceSecretStorePayload response;
+	response.successful = false;
+	response.exists = false;
+	response.account = GetAgentAccountName();
+
+	sdl::V1_0::agentino::ExportServiceMasterKeyRecoveryRequestArguments arguments = exportServiceMasterKeyRecoveryRequest.GetRequestedArguments();
+	if (!arguments.input.has_value() || !arguments.input->serviceId.has_value()){
+		response.message = QString("Unable to export the master key of a service with empty ID");
+
+		return response;
+	}
+
+	const QByteArray serviceId = *arguments.input->serviceId;
+	response.serviceId = serviceId;
+
+	const bool isPassphraseLongEnough = arguments.input->passphrase.has_value() && (arguments.input->passphrase->length() >= s_minRecoveryPassphraseLength);
+	QByteArray passphrase = arguments.input->passphrase.has_value() ? arguments.input->passphrase->toUtf8() : QByteArray();
+
+	QString storeFilePath;
+	QString masterKeyFilePath;
+	bool hasSecretStore = false;
+	QString message;
+	QByteArray recoveryDocument;
+	QByteArray keyId;
+	if (!isPassphraseLongEnough){
+		message = QString("The passphrase of the recovery file must have at least %1 characters").arg(s_minRecoveryPassphraseLength);
+	}
+	else if (GetServiceSecretStoreFiles(serviceId, storeFilePath, masterKeyFilePath, hasSecretStore, message)){
+		ServiceSecretStore store;
+		if (!hasSecretStore){
+			message = QString("The service has no secret store: the schema of its settings gives none");
+		}
+		else if (CreateServiceSecretStore(storeFilePath, masterKeyFilePath, store, message)){
+			const imtcrypt::ISecretStoreMaintenance::Status status = store.maintenancePtr->GetStatus();
+			if (!status.isKeyAvailable){
+				message = status.isKeyMissing
+							? QString("The secret store has no master key yet: it is created with the first secret")
+							: QString("The account of the agent cannot use the master key: %1").arg(status.problem);
+			}
+			else if (store.maintenancePtr->ExportRecovery(passphrase, recoveryDocument, message)){
+				keyId = status.keyId;
+			}
+		}
+	}
+
+	Wipe(passphrase);
+
+	if (recoveryDocument.isEmpty()){
+		SendErrorMessage(0, QString("Unable to export the master key of the secret store of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
+
+		response.message = message;
+	}
+	else{
+		SendInfoMessage(0, QString("A recovery file of the master key %1 of the secret store of the service '%2' was exported")
+					.arg(QString::fromLatin1(keyId), QString::fromUtf8(serviceId)), "CServiceControllerComp");
+
+		response.successful = true;
+		response.recoveryDocument = QString::fromUtf8(recoveryDocument);
+	}
+
+	QString statusMessage;
+	if (hasSecretStore && !ReadServiceSecretStoreStatus(storeFilePath, masterKeyFilePath, response, statusMessage)){
+		SendWarningMessage(0, QString("Unable to get the secret store of the service '%1': %2").arg(QString::fromUtf8(serviceId), statusMessage), "CServiceControllerComp");
+	}
+
+	return response;
+}
+
+
+sdl::V1_0::agentino::CServiceSecretStorePayload CServiceControllerComp::OnRotateServiceMasterKey(
+			const sdl::V1_0::agentino::CRotateServiceMasterKeyGqlRequest& rotateServiceMasterKeyRequest,
+			const ::imtgql::CGqlRequest& /*gqlRequest*/,
+			QString& /*errorMessage*/) const
+{
+	sdl::V1_0::agentino::CServiceSecretStorePayload response;
+	response.successful = false;
+	response.exists = false;
+
+	const QString accountName = GetAgentAccountName();
+	response.account = accountName;
+
+	sdl::V1_0::agentino::RotateServiceMasterKeyRequestArguments arguments = rotateServiceMasterKeyRequest.GetRequestedArguments();
+	if (!arguments.input.has_value() || !arguments.input->serviceId.has_value()){
+		response.message = QString("Unable to replace the master key of a service with empty ID");
+
+		return response;
+	}
+
+	const QByteArray serviceId = *arguments.input->serviceId;
+	response.serviceId = serviceId;
+
+	QString storeFilePath;
+	QString masterKeyFilePath;
+	bool hasSecretStore = false;
+	QString message;
+	QByteArray oldKeyId;
+	QByteArray newKeyId;
+	bool isRotated = false;
+	if (GetServiceSecretStoreFiles(serviceId, storeFilePath, masterKeyFilePath, hasSecretStore, message)){
+		if (!hasSecretStore){
+			message = QString("The service has no secret store: the schema of its settings gives none");
+		}
+		else{
+			// A running service keeps the key it read: it could read no secret after the rotation
+			const QStringList runningServices = GetRunningServicesOfSecretStore(storeFilePath);
+			ServiceSecretStore store;
+			if (!runningServices.isEmpty()){
+				message = QString("Stop the services that use the secret store first: %1").arg(runningServices.join(", "));
+			}
+			else if (CreateServiceSecretStore(storeFilePath, masterKeyFilePath, store, message)){
+				const imtcrypt::ISecretStoreMaintenance::Status status = store.maintenancePtr->GetStatus();
+				if (!status.isKeyAvailable){
+					message = status.isKeyMissing
+								? QString("The secret store has no master key yet: it is created with the first secret")
+								: QString("The account of the agent cannot use the master key: %1").arg(status.problem);
+				}
+				else{
+					oldKeyId = status.keyId;
+					isRotated = store.maintenancePtr->RotateMasterKey(newKeyId, message);
+				}
+			}
+		}
+	}
+
+	if (!isRotated){
+		SendErrorMessage(0, QString("Unable to replace the master key of the secret store of the service '%1': %2").arg(QString::fromUtf8(serviceId), message), "CServiceControllerComp");
+
+		response.message = message;
+	}
+	else{
+		SendInfoMessage(0, QString("The master key %1 of the secret store of the service '%2' was replaced by %3 for the account '%4'")
+					.arg(QString::fromLatin1(oldKeyId), QString::fromUtf8(serviceId), QString::fromLatin1(newKeyId), accountName),
+					"CServiceControllerComp");
+
+		response.successful = true;
+	}
+
+	QString statusMessage;
+	if (hasSecretStore && !ReadServiceSecretStoreStatus(storeFilePath, masterKeyFilePath, response, statusMessage)){
+		SendWarningMessage(0, QString("Unable to get the secret store of the service '%1': %2").arg(QString::fromUtf8(serviceId), statusMessage), "CServiceControllerComp");
+	}
+
+	return response;
+}
+
+
 // private methods
 
 QString CServiceControllerComp::GetConfiguratorSettingsFilePath(const QByteArray& serviceId) const
@@ -1538,6 +1692,38 @@ bool CServiceControllerComp::GetServiceSecretStoreFiles(
 	hasSecretStore = true;
 
 	return true;
+}
+
+
+QStringList CServiceControllerComp::GetRunningServicesOfSecretStore(const QString& storeFilePath) const
+{
+	QStringList retVal;
+	if (!m_serviceCollectionCompPtr.IsValid() || !m_serviceControllerCompPtr.IsValid()){
+		return retVal;
+	}
+
+	const imtbase::ICollectionInfo::Ids serviceIds = m_serviceCollectionCompPtr->GetElementIds();
+	for (const QByteArray& serviceId : serviceIds){
+		const agentinodata::IServiceStatusInfo::ServiceStatus status = m_serviceControllerCompPtr->GetServiceStatus(serviceId);
+		if ((status != agentinodata::IServiceStatusInfo::SS_RUNNING) && (status != agentinodata::IServiceStatusInfo::SS_STARTING)){
+			continue;
+		}
+
+		QString otherStoreFilePath;
+		QString otherMasterKeyFilePath;
+		bool hasSecretStore = false;
+		QString errorMessage;
+		if (!GetServiceSecretStoreFiles(serviceId, otherStoreFilePath, otherMasterKeyFilePath, hasSecretStore, errorMessage) || !hasSecretStore){
+			continue;
+		}
+
+		if (QFileInfo(otherStoreFilePath) == QFileInfo(storeFilePath)){
+			const QString name = m_serviceCollectionCompPtr->GetElementInfo(serviceId, imtbase::ICollectionInfo::EIT_NAME).toString();
+			retVal.append(name.isEmpty() ? QString::fromUtf8(serviceId) : QString("'%1'").arg(name));
+		}
+	}
+
+	return retVal;
 }
 
 

@@ -104,6 +104,17 @@ protected:
 				const sdl::V1_0::agentino::CImportServiceMasterKeyRecoveryGqlRequest& importServiceMasterKeyRecoveryRequest,
 				const ::imtgql::CGqlRequest& gqlRequest,
 				QString& errorMessage) const override;
+	// A recovery file of the master key the account of the agent uses: the configurator of the service run by another
+	// account, or the agent of another machine, imports it.
+	virtual sdl::V1_0::agentino::CServiceSecretStorePayload OnExportServiceMasterKeyRecovery(
+				const sdl::V1_0::agentino::CExportServiceMasterKeyRecoveryGqlRequest& exportServiceMasterKeyRecoveryRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	// A new master key of the secret store of the service; refused while a service of the agent that uses the store runs.
+	virtual sdl::V1_0::agentino::CServiceSecretStorePayload OnRotateServiceMasterKey(
+				const sdl::V1_0::agentino::CRotateServiceMasterKeyGqlRequest& rotateServiceMasterKeyRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
 	// Candidate producers, resolved over this agent's own services only. An agent cannot
 	// see its peers, so cross-agent picks are answered by the server proxy instead.
 	virtual sdl::V1_0::agentino::CAvailableConnectionsPayload OnAvailableConnections(
@@ -207,6 +218,12 @@ private:
 				QString& masterKeyFilePath,
 				bool& hasSecretStore,
 				QString& errorMessage) const;
+
+	/**
+		Names of the running services of the agent whose secret store is the file \a storeFilePath: they keep the master key
+		they read until they are started again.
+	*/
+	QStringList GetRunningServicesOfSecretStore(const QString& storeFilePath) const;
 
 	/**
 		The state of the secret store with the given files into \a payload.

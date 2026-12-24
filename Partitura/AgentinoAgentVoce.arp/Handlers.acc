@@ -369,6 +369,8 @@
                                 <Value>UpdateServiceConfiguratorSettings</Value>
                                 <Value>GetServiceSecretStore</Value>
                                 <Value>ImportServiceMasterKeyRecovery</Value>
+                                <Value>ExportServiceMasterKeyRecovery</Value>
+                                <Value>RotateServiceMasterKey</Value>
                                 <Value>AvailableConnections</Value>
                                 <Value>LoadPlugin</Value>
                                 <Value>SetOutputConnection</Value>

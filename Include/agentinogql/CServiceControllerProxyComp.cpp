@@ -1377,18 +1377,51 @@ sdl::V1_0::agentino::CServiceSecretStorePayload CServiceControllerProxyComp::OnI
 	if (!errorMessage.isEmpty()){
 		errorMessage = DescribeProxyError(serviceId, errorMessage);
 		SendErrorMessage(0, errorMessage, "CServiceControllerProxyComp");
-		ReportMasterKeyImportAudit(gqlRequest, serviceId, false, QString(), errorMessage);
+		ReportMasterKeyAudit(gqlRequest, QByteArrayLiteral("ServiceMasterKeyImported"), serviceId, false, QString(), errorMessage);
 		return sdl::V1_0::agentino::CServiceSecretStorePayload();
 	}
 
-	ReportMasterKeyImportAudit(
+	ReportMasterKeyAudit(
 				gqlRequest,
+				QByteArrayLiteral("ServiceMasterKeyImported"),
 				serviceId,
 				retVal.successful.has_value() && *retVal.successful,
 				retVal.keyId.has_value() ? *retVal.keyId : QString(),
 				retVal.message.has_value() ? *retVal.message : QString());
 
 	return retVal;
+}
+
+
+sdl::V1_0::agentino::CServiceSecretStorePayload CServiceControllerProxyComp::OnExportServiceMasterKeyRecovery(
+			const sdl::V1_0::agentino::CExportServiceMasterKeyRecoveryGqlRequest& exportServiceMasterKeyRecoveryRequest,
+			const ::imtgql::CGqlRequest& gqlRequest,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::ExportServiceMasterKeyRecoveryRequestArguments arguments = exportServiceMasterKeyRecoveryRequest.GetRequestedArguments();
+	if (!arguments.input.has_value()){
+		return sdl::V1_0::agentino::CServiceSecretStorePayload();
+	}
+
+	const QByteArray serviceId = arguments.input->serviceId.has_value() ? *arguments.input->serviceId : QByteArray();
+
+	return SendMasterKeyRequest(gqlRequest, QByteArrayLiteral("ServiceMasterKeyExported"), serviceId, errorMessage);
+}
+
+
+sdl::V1_0::agentino::CServiceSecretStorePayload CServiceControllerProxyComp::OnRotateServiceMasterKey(
+			const sdl::V1_0::agentino::CRotateServiceMasterKeyGqlRequest& rotateServiceMasterKeyRequest,
+			const ::imtgql::CGqlRequest& gqlRequest,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::RotateServiceMasterKeyRequestArguments arguments = rotateServiceMasterKeyRequest.GetRequestedArguments();
+	if (!arguments.input.has_value()){
+		return sdl::V1_0::agentino::CServiceSecretStorePayload();
+	}
+
+	const QByteArray serviceId = arguments.input->serviceId.has_value() ? *arguments.input->serviceId : QByteArray();
+
+	return SendMasterKeyRequest(gqlRequest, QByteArrayLiteral("ServiceMasterKeyRotated"), serviceId, errorMessage);
 }
 
 
@@ -1548,6 +1581,26 @@ QJsonObject CServiceControllerProxyComp::CreateInternalResponse(
 			errorMessage,
 			[&](const auto& req, const auto& gqlReq, QString& err){
 				return OnImportServiceMasterKeyRecovery(req, gqlReq, err);
+			});
+	}
+	if (sdl::V1_0::agentino::CExportServiceMasterKeyRecoveryGqlRequest::GetCommandId() == commandId){
+		return CreateResponse<
+			sdl::V1_0::agentino::CExportServiceMasterKeyRecoveryGqlRequest,
+			sdl::V1_0::agentino::CServiceSecretStorePayload>(
+			gqlRequest,
+			errorMessage,
+			[&](const auto& req, const auto& gqlReq, QString& err){
+				return OnExportServiceMasterKeyRecovery(req, gqlReq, err);
+			});
+	}
+	if (sdl::V1_0::agentino::CRotateServiceMasterKeyGqlRequest::GetCommandId() == commandId){
+		return CreateResponse<
+			sdl::V1_0::agentino::CRotateServiceMasterKeyGqlRequest,
+			sdl::V1_0::agentino::CServiceSecretStorePayload>(
+			gqlRequest,
+			errorMessage,
+			[&](const auto& req, const auto& gqlReq, QString& err){
+				return OnRotateServiceMasterKey(req, gqlReq, err);
 			});
 	}
 	if (sdl::V1_0::agentino::CAvailableConnectionsGqlRequest::GetCommandId() == commandId){
@@ -2267,10 +2320,38 @@ void CServiceControllerProxyComp::ReportServiceSettingsAudit(
 }
 
 
-void CServiceControllerProxyComp::ReportMasterKeyImportAudit(
+sdl::V1_0::agentino::CServiceSecretStorePayload CServiceControllerProxyComp::SendMasterKeyRequest(
 			const ::imtgql::CGqlRequest& gqlRequest,
+			const QByteArray& eventId,
 			const QByteArray& serviceId,
-			bool isImported,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::CServiceSecretStorePayload retVal = SendModelRequest<sdl::V1_0::agentino::CServiceSecretStorePayload>(gqlRequest, errorMessage);
+	if (!errorMessage.isEmpty()){
+		errorMessage = DescribeProxyError(serviceId, errorMessage);
+		SendErrorMessage(0, errorMessage, "CServiceControllerProxyComp");
+		ReportMasterKeyAudit(gqlRequest, eventId, serviceId, false, QString(), errorMessage);
+
+		return sdl::V1_0::agentino::CServiceSecretStorePayload();
+	}
+
+	ReportMasterKeyAudit(
+				gqlRequest,
+				eventId,
+				serviceId,
+				retVal.successful.has_value() && *retVal.successful,
+				retVal.keyId.has_value() ? *retVal.keyId : QString(),
+				retVal.message.has_value() ? *retVal.message : QString());
+
+	return retVal;
+}
+
+
+void CServiceControllerProxyComp::ReportMasterKeyAudit(
+			const ::imtgql::CGqlRequest& gqlRequest,
+			const QByteArray& eventId,
+			const QByteArray& serviceId,
+			bool isSucceeded,
 			const QString& keyId,
 			const QString& reason) const
 {
@@ -2284,13 +2365,25 @@ void CServiceControllerProxyComp::ReportMasterKeyImportAudit(
 				.arg(QString::fromUtf8(serviceId), DescribeAgentForAudit(gqlRequest.GetHeader("clientid")));
 
 	imtauth::ISecurityAuditLog::Event event;
-	event.eventId = QByteArrayLiteral("ServiceMasterKeyImported");
-	event.outcome = isImported ? imtauth::ISecurityAuditLog::O_SUCCESS : imtauth::ISecurityAuditLog::O_FAILURE;
+	event.eventId = eventId;
+	event.outcome = isSucceeded ? imtauth::ISecurityAuditLog::O_SUCCESS : imtauth::ISecurityAuditLog::O_FAILURE;
 	event.actorId = CServiceUpdateControllerComp::GetRequestUserId(gqlRequest);
 	event.subjectId = serviceId;
-	event.details = isImported
-				? QStringLiteral("The master key '%1' of %2 was restored from a recovery file%3").arg(keyId, target, byUser)
-				: QStringLiteral("The master key of %1 was not restored from a recovery file%2: %3").arg(target, byUser, reason);
+	if (eventId == QByteArrayLiteral("ServiceMasterKeyExported")){
+		event.details = isSucceeded
+					? QStringLiteral("A recovery file of the master key '%1' of %2 was exported%3").arg(keyId, target, byUser)
+					: QStringLiteral("No recovery file of the master key of %1 was exported%2: %3").arg(target, byUser, reason);
+	}
+	else if (eventId == QByteArrayLiteral("ServiceMasterKeyRotated")){
+		event.details = isSucceeded
+					? QStringLiteral("The master key of %1 was replaced by the new key '%2'%3").arg(target, keyId, byUser)
+					: QStringLiteral("The master key of %1 was not replaced%2: %3").arg(target, byUser, reason);
+	}
+	else{
+		event.details = isSucceeded
+					? QStringLiteral("The master key '%1' of %2 was restored from a recovery file%3").arg(keyId, target, byUser)
+					: QStringLiteral("The master key of %1 was not restored from a recovery file%2: %3").arg(target, byUser, reason);
+	}
 
 	m_securityAuditLogCompPtr->ReportSecurityEvent(event);
 }

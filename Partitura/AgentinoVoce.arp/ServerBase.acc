@@ -634,6 +634,8 @@
                                 <Value>UpdateServiceConfiguratorSettings</Value>
                                 <Value>GetServiceSecretStore</Value>
                                 <Value>ImportServiceMasterKeyRecovery</Value>
+                                <Value>ExportServiceMasterKeyRecovery</Value>
+                                <Value>RotateServiceMasterKey</Value>
                                 <Value>AvailableConnections</Value>
                                 <Value>NotifyAgentServicesCollectionChanged</Value>
                                 <Value>SetOutputConnection</Value>

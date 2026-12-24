@@ -135,15 +135,21 @@ DocumentViewBase {
 	property string configuratorSettings: ""
 
 	// "Secret Store" page (ServiceSecretStorePage): the secret store of the service given by the schema of its settings,
-	// as the agent of the service sees it, and the import of a recovery file of its master key. The page is there only
-	// if the service has a secret store. The L3 adapter answers with setSecretStore() and setMasterKeyImported().
+	// as the agent of the service sees it, the import and the export of a recovery file of its master key and the
+	// replacement of the key. The page is there only if the service has a secret store. The L3 adapter answers with
+	// setSecretStore(), setMasterKeyImported(), setMasterKeyExported() and setMasterKeyRotated().
 	signal loadSecretStore()
 	signal importMasterKeyRecovery(string recoveryDocument, string passphrase, bool replaceUnusableKey)
 	signal masterKeyImportFinished(bool successful, string message)
+	signal exportMasterKeyRecovery(string passphrase)
+	signal masterKeyExportFinished(bool successful, string recoveryDocument, string message)
+	signal rotateMasterKey()
+	signal masterKeyRotationFinished(bool successful, string message)
 
 	// "" - not requested yet, "loading", "loaded", "failed"
 	property string secretStoreState: ""
 	property string secretStoreMessage: ""
+	// An operation of the store runs: import, export or replacement of the master key
 	property bool secretStoreImporting: false
 	// The state of the store (ServiceEditorTransport.secretStoreObject()), null until it is read
 	property var secretStore: null
@@ -183,6 +189,35 @@ DocumentViewBase {
 			secretStoreState = "loaded"
 		}
 		masterKeyImportFinished(successful, message)
+	}
+
+	function startMasterKeyExport(passphrase){
+		secretStoreImporting = true
+		exportMasterKeyRecovery(passphrase)
+	}
+
+	// recoveryDocument: the content of the recovery file, empty if the export failed
+	function setMasterKeyExported(successful, store, recoveryDocument, message){
+		secretStoreImporting = false
+		if (store && store.exists){
+			secretStore = store
+			secretStoreState = "loaded"
+		}
+		masterKeyExportFinished(successful, recoveryDocument, message)
+	}
+
+	function startMasterKeyRotation(){
+		secretStoreImporting = true
+		rotateMasterKey()
+	}
+
+	function setMasterKeyRotated(successful, store, message){
+		secretStoreImporting = false
+		if (store && store.exists){
+			secretStore = store
+			secretStoreState = "loaded"
+		}
+		masterKeyRotationFinished(successful, message)
 	}
 
 	function requestConfigurator(){
