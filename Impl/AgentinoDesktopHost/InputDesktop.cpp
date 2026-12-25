@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <wtsapi32.h>
 
+#include <mutex>
 #include <vector>
 
 #pragma comment(lib, "wtsapi32.lib")
@@ -37,6 +38,25 @@ std::wstring DesktopName(HDESK desktop)
 	}
 	return buffer.data();
 }
+
+/**
+	True for the first call with a name after a call with another one, of any thread.
+	Every capture and input thread follows the input desktop on its own, so a switch is logged
+	once and not once per thread.
+*/
+bool IsNewForProcess(std::wstring& last, const std::wstring& name)
+{
+	static std::mutex mutex;
+	const std::lock_guard<std::mutex> lock(mutex);
+	if (last == name){
+		return false;
+	}
+	last = name;
+	return true;
+}
+
+std::wstring s_followedName;
+std::wstring s_failedName;
 
 } // namespace
 
@@ -74,11 +94,10 @@ bool AttachThread()
 	}
 
 	if (!SetThreadDesktop(input)){
-		// Callers retry often: the same failure is logged once.
-		thread_local std::wstring failedName;
-		if (failedName != inputName){
-			Log("Cannot switch a thread to the desktop '{}': error {}", Narrow(inputName), GetLastError());
-			failedName = inputName;
+		// Callers retry often: the same failure is logged once, for all threads.
+		const DWORD error = GetLastError();
+		if (IsNewForProcess(s_failedName, inputName)){
+			Log("Cannot switch a thread to the desktop '{}': error {}", Narrow(inputName), error);
 		}
 		CloseDesktop(input);
 		return false;
@@ -88,7 +107,11 @@ bool AttachThread()
 		CloseDesktop(attached);
 	}
 	attached = input;
-	Log("Thread {} follows the input desktop '{}'", GetCurrentThreadId(), Narrow(inputName));
+	if (IsNewForProcess(s_followedName, inputName)){
+		Log("Following the input desktop '{}'", Narrow(inputName));
+		// A later failure on the desktop is news again
+		IsNewForProcess(s_failedName, std::wstring());
+	}
 	return true;
 }
 
