@@ -20,6 +20,7 @@
         <Element ComponentName="JwtSessionController" X="1075" Y="200" Note=""/>
         <Element ComponentName="ProcessHost" X="1075" Y="575" Note=""/>
         <Element ComponentName="Repositories" X="800" Y="350" Note=""/>
+        <Element ComponentName="ServerChannelHandlers" X="625" Y="100" Note=""/>
         <Element ComponentName="ServerSettings" X="125" Y="400" Note=""/>
         <Element ComponentName="ServiceCollectionProvider" X="1000" Y="775" Note=""/>
         <Element ComponentName="ServiceController" X="1075" Y="425" Note=""/>
