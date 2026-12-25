@@ -33,7 +33,7 @@ protected:
 	virtual bool RegisterSubscription(
 				const QByteArray& subscriptionId,
 				const imtgql::CGqlRequest& gqlRequest,
-				const imtrest::IRequest& networkRequest,
+				const imthttp::IRequest& networkRequest,
 				QString& errorMessage) override;
 };
 

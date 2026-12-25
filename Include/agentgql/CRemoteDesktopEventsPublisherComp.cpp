@@ -48,7 +48,7 @@ void CRemoteDesktopEventsPublisherComp::OnComponentDestroyed()
 bool CRemoteDesktopEventsPublisherComp::RegisterSubscription(
 			const QByteArray& subscriptionId,
 			const imtgql::CGqlRequest& gqlRequest,
-			const imtrest::IRequest& networkRequest,
+			const imthttp::IRequest& networkRequest,
 			QString& errorMessage)
 {
 	if (!BaseClass::RegisterSubscription(subscriptionId, gqlRequest, networkRequest, errorMessage)){
@@ -163,7 +163,7 @@ void CRemoteDesktopEventsPublisherComp::PublishForSession(const QByteArray& sess
 
 		for (auto it = entry.networkRequests.constBegin(); it != entry.networkRequests.constEnd(); ++it){
 			const QByteArray& subscriptionId = it.key();
-			for (const imtrest::IRequest* networkRequestPtr : it.value()){
+			for (const imthttp::IRequest* networkRequestPtr : it.value()){
 				if (networkRequestPtr == nullptr){
 					continue;
 				}
