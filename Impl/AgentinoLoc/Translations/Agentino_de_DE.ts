@@ -1392,6 +1392,14 @@
         <source>Full screen: there Win, Alt+Tab and Esc go to the remote computer</source>
         <translation>Vollbild: dort gehen Win, Alt+Tab und Esc an den entfernten Computer</translation>
     </message>
+    <message>
+        <source>Monitor %1 of %2</source>
+        <translation>Monitor %1 von %2</translation>
+    </message>
+    <message>
+        <source>Show the next monitor of the remote computer</source>
+        <translation>Den nächsten Monitor des entfernten Computers anzeigen</translation>
+    </message>
 </context>
 <context>
     <name>ServiceCollectionViewBase</name>

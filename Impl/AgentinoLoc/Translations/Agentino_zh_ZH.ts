@@ -2774,6 +2774,14 @@
         <source>Full screen: there Win, Alt+Tab and Esc go to the remote computer</source>
         <translation>全屏：Win、Alt+Tab 和 Esc 将发送到远程计算机</translation>
     </message>
+    <message>
+        <source>Monitor %1 of %2</source>
+        <translation>显示器 %1/%2</translation>
+    </message>
+    <message>
+        <source>Show the next monitor of the remote computer</source>
+        <translation>显示远程计算机的下一个显示器</translation>
+    </message>
 </context>
 <context>
     <name>RoleCollectionView</name>

@@ -99,6 +99,8 @@ set(DESKTOPHOST_SOURCES
 	ConfirmWindow.cpp
 	SessionBanner.h
 	SessionBanner.cpp
+	ClipboardBridge.h
+	ClipboardBridge.cpp
 	Ui.h
 )
 list(TRANSFORM DESKTOPHOST_SOURCES PREPEND "${DESKTOPHOST_SOURCE_DIR}/")

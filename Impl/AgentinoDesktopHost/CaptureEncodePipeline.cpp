@@ -15,7 +15,8 @@ namespace desktophost
 CaptureEncodePipeline::CaptureEncodePipeline(const Options& options, Listener& listener)
 	:m_options(options),
 	m_listener(listener),
-	m_targetBitrate(options.startBitrate)
+	m_targetBitrate(options.startBitrate),
+	m_monitor(options.monitor)
 {
 }
 
@@ -52,14 +53,42 @@ void CaptureEncodePipeline::SetTargetBitrate(uint32_t bitrate)
 	m_targetBitrate = bitrate;
 }
 
+void CaptureEncodePipeline::SetMonitor(int monitorIndex)
+{
+	m_monitor = monitorIndex;
+	m_monitorChanged = true;
+}
+
+int CaptureEncodePipeline::ResolveMonitor(int requested, const std::vector<OutputDescription>& outputs)
+{
+	if (requested >= 0 && requested < static_cast<int>(outputs.size())){
+		return requested;
+	}
+	for (size_t index = 0; index < outputs.size(); ++index){
+		if (outputs[index].primary){
+			return static_cast<int>(index);
+		}
+	}
+	return 0;
+}
+
 bool CaptureEncodePipeline::Initialize()
 {
 	// Duplication of the logon, lock or UAC screen needs this thread on that desktop. Access is
 	// lost on every desktop switch, so each new start follows the input desktop again.
 	inputdesktop::AttachThread();
 
+	// Outputs come and go (a monitor unplugged, a remote session without the second screen):
+	// whatever was asked for, capture something that exists.
+	const std::vector<OutputDescription> outputs = DesktopCapture::EnumerateOutputs();
+	const int requested = m_monitor;
+	const int monitor = ResolveMonitor(requested, outputs);
+	if (requested >= 0 && monitor != requested && m_lastInitError.empty()){
+		Log("Monitor {} not found ({} outputs), capturing monitor {}", requested, outputs.size(), monitor);
+	}
+
 	std::string error;
-	if (!m_capture.Open(m_options.monitor, error)){
+	if (!m_capture.Open(monitor, error)){
 		if (error != m_lastInitError){
 			Log("Capture unavailable: {} (retrying)", error);
 			m_lastInitError = error;
@@ -111,6 +140,8 @@ bool CaptureEncodePipeline::Initialize()
 	format.desktopRect = m_capture.DesktopRect();
 	format.encoder = m_encoder.Name();
 	format.hardware = m_encoder.IsHardware();
+	format.monitor = monitor;
+	format.monitors = outputs;
 	m_listener.OnVideoFormat(format);
 
 	m_keyFrameRequested = true;
@@ -138,6 +169,10 @@ void CaptureEncodePipeline::Run()
 	int64_t latestCaptureQpc = 0;
 
 	while (m_running){
+		if (m_monitorChanged.exchange(false) && m_initialized){
+			Log("Switching to monitor {}", static_cast<int>(m_monitor));
+			Teardown();
+		}
 		if (!m_initialized){
 			m_initialized = Initialize();
 			if (!m_initialized){

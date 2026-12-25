@@ -2774,6 +2774,14 @@
         <source>Full screen: there Win, Alt+Tab and Esc go to the remote computer</source>
         <translation>全画面: Win、Alt+Tab、Esc がリモート コンピューターに送られます</translation>
     </message>
+    <message>
+        <source>Monitor %1 of %2</source>
+        <translation>モニター %1/%2</translation>
+    </message>
+    <message>
+        <source>Show the next monitor of the remote computer</source>
+        <translation>リモート コンピューターの次のモニターを表示</translation>
+    </message>
 </context>
 <context>
     <name>RoleCollectionView</name>

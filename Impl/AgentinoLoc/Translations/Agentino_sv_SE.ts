@@ -2774,6 +2774,14 @@
         <source>Full screen: there Win, Alt+Tab and Esc go to the remote computer</source>
         <translation>Helskärm: där går Win, Alt+Tab och Esc till fjärrdatorn</translation>
     </message>
+    <message>
+        <source>Monitor %1 of %2</source>
+        <translation>Skärm %1 av %2</translation>
+    </message>
+    <message>
+        <source>Show the next monitor of the remote computer</source>
+        <translation>Visa fjärrdatorns nästa skärm</translation>
+    </message>
 </context>
 <context>
     <name>RoleCollectionView</name>

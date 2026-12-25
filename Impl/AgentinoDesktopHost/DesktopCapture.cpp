@@ -51,7 +51,8 @@ std::vector<OutputDescription> DesktopCapture::EnumerateOutputs()
 		location.adapter->GetDesc1(&adapterDescription);
 		DXGI_OUTPUT_DESC outputDescription;
 		location.output->GetDesc(&outputDescription);
-		result.push_back({adapterDescription.Description, outputDescription.DeviceName, outputDescription.DesktopCoordinates});
+		const RECT& rect = outputDescription.DesktopCoordinates;
+		result.push_back({adapterDescription.Description, outputDescription.DeviceName, rect, rect.left == 0 && rect.top == 0});
 	}
 	return result;
 }

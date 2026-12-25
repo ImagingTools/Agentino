@@ -54,6 +54,10 @@ SessionHub::SessionHub(const Options& options, InputInjector& input)
 	m_targetBitrate(options.startBitrate)
 {
 	SetIceServers(options.iceServers);
+	// The clipboard may hold passwords: it goes only to an operator who may control the computer.
+	if (options.clipboard && !options.viewOnly){
+		m_clipboard = std::make_unique<ClipboardBridge>([this](const std::string& text) { OnRemoteClipboardText(text); }, options.dryInput);
+	}
 }
 
 void SessionHub::SetIceServers(const std::vector<IceServer>& servers)
@@ -142,6 +146,9 @@ void SessionHub::OnViewerSignal(const nlohmann::json& message)
 
 void SessionHub::Stop()
 {
+	if (m_clipboard){
+		m_clipboard->Stop();
+	}
 	for (const auto& session : Snapshot()){
 		session->Close();
 	}
@@ -166,6 +173,16 @@ void SessionHub::CollectClosedSessions()
 	closed.clear(); // destroys the sessions outside of the lock and of any session callback
 }
 
+void SessionHub::OnRemoteClipboardText(const std::string& text)
+{
+	const std::string message = nlohmann::json{{"t", "clip"}, {"text", text}}.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+	const std::vector<std::shared_ptr<PeerSession>> sessions = Snapshot();
+	Log("Clipboard: {} characters to {} viewer(s)", text.size(), sessions.size());
+	for (const auto& session : sessions){
+		session->SendControl(message);
+	}
+}
+
 std::vector<std::shared_ptr<PeerSession>> SessionHub::Snapshot()
 {
 	std::lock_guard lock(m_mutex);
@@ -186,6 +203,19 @@ std::shared_ptr<PeerSession> SessionHub::Find(int sessionId)
 
 void SessionHub::OnVideoFormat(const VideoFormat& format)
 {
+	nlohmann::json monitors = nlohmann::json::array();
+	for (const OutputDescription& output : format.monitors){
+		const RECT& rect = output.desktopRect;
+		monitors.push_back({
+					{"name", Narrow(output.deviceName)},
+					{"x", rect.left},
+					{"y", rect.top},
+					{"w", rect.right - rect.left},
+					{"h", rect.bottom - rect.top},
+					{"primary", output.primary},
+		});
+	}
+
 	const std::string message = nlohmann::json{
 		{"t", "format"},
 		{"w", format.width},
@@ -195,6 +225,8 @@ void SessionHub::OnVideoFormat(const VideoFormat& format)
 		{"encoder", format.encoder},
 		{"hw", format.hardware},
 		{"viewOnly", m_options.viewOnly},
+		{"monitor", format.monitor},
+		{"monitors", monitors},
 	}.dump();
 
 	{
@@ -326,6 +358,10 @@ void SessionHub::OnSessionTrackOpen(int sessionId)
 
 void SessionHub::OnSessionControlOpen(int sessionId)
 {
+	// Not before: until a viewer is connected (and the user allowed it) nothing leaves the computer.
+	if (m_clipboard && !m_clipboardStarted.exchange(true)){
+		m_clipboard->Start();
+	}
 	std::string format;
 	std::string cursorShape;
 	{
@@ -440,6 +476,26 @@ void SessionHub::OnViewerMessage(int sessionId, const nlohmann::json& message)
 	}
 	else if (type == "key"){
 		OnKeyFrameRequest(sessionId, "viewer button");
+	}
+	else if (type == "clip"){
+		const std::string text = message.value("text", "");
+		if (m_clipboard && text.size() <= ClipboardBridge::MaxTextBytes){
+			Log("Viewer {}: clipboard: {} bytes", sessionId, text.size());
+			m_clipboard->SetText(text);
+		}
+		else{
+			Log("Viewer {}: clipboard ignored{}", sessionId, m_clipboard ? " (too large)" : " (view only or off)");
+		}
+	}
+	else if (type == "monitor"){
+		// Watching another screen changes nothing on the remote machine, so view-only viewers
+		// may do it too. All viewers share one capture and see the switch together.
+		const int index = message.value("index", -1);
+		Log("Viewer {}: monitor {}", sessionId, index);
+		m_input.ReleaseAll();
+		if (m_pipeline){
+			m_pipeline->SetMonitor(index);
+		}
 	}
 	else if (type == "report" && message.contains("report")){
 		Log("Viewer {}: report: {}", sessionId, message["report"].dump());

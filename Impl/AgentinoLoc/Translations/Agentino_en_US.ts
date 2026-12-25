@@ -2774,6 +2774,14 @@
         <source>Full screen: there Win, Alt+Tab and Esc go to the remote computer</source>
         <translation>Full screen: there Win, Alt+Tab and Esc go to the remote computer</translation>
     </message>
+    <message>
+        <source>Monitor %1 of %2</source>
+        <translation>Monitor %1 of %2</translation>
+    </message>
+    <message>
+        <source>Show the next monitor of the remote computer</source>
+        <translation>Show the next monitor of the remote computer</translation>
+    </message>
 </context>
 <context>
     <name>RoleCollectionView</name>

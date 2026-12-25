@@ -396,11 +396,17 @@ void PeerSession::CreatePeerConnection()
 		if (message.is_discarded() || !message.is_object()){
 			return;
 		}
-		if (message.value("t", "") == "ping"){
-			self->SendControl(nlohmann::json{{"t", "pong"}, {"c", message.value("c", 0.0)}, {"h", clock::WallNowMs()}}.dump());
-			return;
+		// A field of an unexpected type throws; the message is dropped, the session goes on.
+		try{
+			if (message.value("t", "") == "ping"){
+				self->SendControl(nlohmann::json{{"t", "pong"}, {"c", message.value("c", 0.0)}, {"h", clock::WallNowMs()}}.dump());
+				return;
+			}
+			self->m_host.OnViewerMessage(id, message);
 		}
-		self->m_host.OnViewerMessage(id, message);
+		catch (const nlohmann::json::exception& exception){
+			Log("Viewer {}: malformed message ignored: {}", id, exception.what());
+		}
 	};
 
 	auto control = peerConnection->createDataChannel("control");

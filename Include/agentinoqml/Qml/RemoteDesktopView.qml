@@ -104,6 +104,11 @@ Item {
 		}
 	}
 
+	// Null until the helper tells; a helper of stage 1 gives none.
+	function monitorCount(){
+		return screen.monitors ? screen.monitors.length : 0;
+	}
+
 	function statisticsText(){
 		let s = screen.statistics;
 		if (!screen.connected || !s){
@@ -269,6 +274,16 @@ Item {
 				text: qsTr("Ctrl+Alt+Del");
 				tooltipText: qsTr("Send Ctrl+Alt+Del to the remote computer, for example to unlock it");
 				onClicked: controller.sendSecureAttentionSequence();
+			}
+
+			// One button for any number of monitors: each press shows the next one.
+			Button {
+				id: monitorButton;
+				objectName: "RemoteDesktopMonitorButton";
+				visible: screen.connected && root.monitorCount() > 1;
+				text: qsTr("Monitor %1 of %2").arg(Math.max(screen.monitor, 0) + 1).arg(root.monitorCount());
+				tooltipText: qsTr("Show the next monitor of the remote computer");
+				onClicked: screen.selectMonitor((screen.monitor + 1) % root.monitorCount());
 			}
 
 			Button {
