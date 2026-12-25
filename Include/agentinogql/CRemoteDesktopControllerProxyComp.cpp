@@ -107,7 +107,7 @@ sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse CRemoteDesktopControllerP
 	bool viewOnly = input.GetParamArgumentValue("viewOnly").toBool();
 	if (!viewOnly){
 		QString refusalReason;
-		if (!imtservergql::CheckPermissions(gqlRequest, m_checkPermissionCompPtr.GetPtr(), {QByteArrayLiteral("RemoteDesktopControl")}, refusalReason)){
+		if (!imtservergql::CheckPermissions(gqlRequest, m_checkPermissionCompPtr.GetPtr(), {QByteArrayLiteral("/AgentinoManagement/AgentManagement/RemoteDesktopControl")}, refusalReason)){
 			viewOnly = true;
 			SendInfoMessage(0, QStringLiteral("Remote desktop: view only, %1").arg(refusalReason), "CRemoteDesktopControllerProxyComp");
 		}

@@ -1422,8 +1422,8 @@
                                 <AttributeInfo Id="ReadPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>RemoteDesktopView</Value>
-                                            <Value>RemoteDesktopControl</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/RemoteDesktopView</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/RemoteDesktopControl</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
