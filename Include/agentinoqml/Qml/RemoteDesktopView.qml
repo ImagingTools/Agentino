@@ -21,7 +21,7 @@ Item {
 
 	property string agentId: "";
 
-	readonly property bool controlAllowed: PermissionsController.checkPermission("RemoteDesktopControl");
+	readonly property bool controlAllowed: PermissionsController.checkPermission("/AgentinoManagement/AgentManagement/RemoteDesktopControl");
 	property bool viewOnlyRequested: !root.controlAllowed;
 	property string errorText: "";
 

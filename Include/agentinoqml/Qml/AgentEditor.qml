@@ -74,7 +74,7 @@ DocumentViewBase {
 		if (isNewAgent || Qt.platform.os !== "web" || multiPageView.getIndexById("RemoteDesktop") >= 0){
 			return
 		}
-		if (!PermissionsController.checkPermission("RemoteDesktopView") && !PermissionsController.checkPermission("RemoteDesktopControl")){
+		if (!PermissionsController.checkPermission("/AgentinoManagement/AgentManagement/RemoteDesktopView") && !PermissionsController.checkPermission("/AgentinoManagement/AgentManagement/RemoteDesktopControl")){
 			return
 		}
 		multiPageView.addPage("RemoteDesktop", qsTr("Remote Desktop"), remoteDesktopPageComp, "Icons/SupportDesk")
