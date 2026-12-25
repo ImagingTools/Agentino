@@ -19,6 +19,10 @@ namespace agentgql
 	\ref agentinodata::CTerminalSessionManagerComp sibling, which actually owns the shell
 	processes and their buffered output across requests.
 
+	Only the handlers of the connection to the Agentino server get the session manager (the
+	server authenticates the operators and checks their permissions). The handlers of the
+	agent's own HTTP and WebSocket ports go without it, and every command is refused there.
+
 	\ingroup Terminal
 */
 class CTerminalControllerComp: public sdl::V1_0::agentino::CTerminalGqlHandlerCompBase
@@ -27,7 +31,7 @@ public:
 	typedef sdl::V1_0::agentino::CTerminalGqlHandlerCompBase BaseClass;
 
 	I_BEGIN_COMPONENT(CTerminalControllerComp);
-		I_ASSIGN(m_terminalSessionManagerCompPtr, "TerminalSessionManager", "Terminal session manager used to run shell sessions", true, "TerminalSessionManager");
+		I_ASSIGN(m_terminalSessionManagerCompPtr, "TerminalSessionManager", "Terminal session manager used to run shell sessions; not set, the terminal is not available", false, "TerminalSessionManager");
 	I_END_COMPONENT;
 
 protected:

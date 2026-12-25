@@ -17,6 +17,10 @@ namespace agentgql
 	Thin per-request adapter, delegates to the persistent
 	\ref agentinodata::CRemoteDesktopSessionManagerComp (same split as the terminal).
 
+	Only the handlers of the connection to the Agentino server get the session manager (the
+	server authenticates the operators and checks their permissions). The handlers of the
+	agent's own HTTP and WebSocket ports go without it, and every command is refused there.
+
 	\ingroup RemoteDesktop
 */
 class CRemoteDesktopControllerComp: public sdl::V1_0::agentino::CRemoteDesktopGqlHandlerCompBase
@@ -25,7 +29,7 @@ public:
 	typedef sdl::V1_0::agentino::CRemoteDesktopGqlHandlerCompBase BaseClass;
 
 	I_BEGIN_COMPONENT(CRemoteDesktopControllerComp);
-		I_ASSIGN(m_sessionManagerCompPtr, "RemoteDesktopSessionManager", "Remote desktop session manager running the helper processes", true, "RemoteDesktopSessionManager");
+		I_ASSIGN(m_sessionManagerCompPtr, "RemoteDesktopSessionManager", "Remote desktop session manager running the helper processes; not set, the remote desktop is not available", false, "RemoteDesktopSessionManager");
 	I_END_COMPONENT;
 
 	/** Wire representation of a session event, shared with the publisher. */
