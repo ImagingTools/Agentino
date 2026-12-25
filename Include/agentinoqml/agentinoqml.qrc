@@ -17,6 +17,7 @@
 	<file alias="ServiceEditor.qml">Qml/ServiceEditor.qml</file>
 	<file alias="ServiceEditorTransport.qml">Qml/ServiceEditorTransport.qml</file>
 	<file alias="ServiceEditorWrap.qml">Qml/ServiceEditorWrap.qml</file>
+	<file alias="ServiceSecretStorePage.qml">Qml/ServiceSecretStorePage.qml</file>
 	<file alias="ServiceValidator.qml">Qml/ServiceValidator.qml</file>
 	<file alias="AgentEditor.qml">Qml/AgentEditor.qml</file>
 	<file alias="ServicesDocumentTabDecorator.qml">Qml/ServicesDocumentTabDecorator.qml</file>
@@ -57,6 +58,7 @@
 	<file alias="ServiceVersionManifestView.qml">Qml/ServiceVersionManifestView.qml</file>
 	<file alias="ServiceVersionInfoView.qml">Qml/ServiceVersionInfoView.qml</file>
 	<file alias="ServiceVersionInfo.js">Qml/ServiceVersionInfo.js</file>
+	<file alias="ServiceSettingsChanges.js">Qml/ServiceSettingsChanges.js</file>
 	<file alias="ServiceVersionUpdatesModel.qml">Qml/ServiceVersionUpdatesModel.qml</file>
 	<file alias="ServiceVersionUpdatesBadge.qml">Qml/ServiceVersionUpdatesBadge.qml</file>
 	<file alias="VersionRepositorySettingsController.qml">Qml/VersionRepositorySettingsController.qml</file>

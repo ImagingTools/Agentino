@@ -29,7 +29,12 @@ void InitServiceCollection(imod::TModelWrap<imtbase::CObjectCollection>& collect
 
 void CAgentServiceManagerComp::OnComponentDestroyed()
 {
-	const QList<QByteArray> keys = m_mirrors.keys();
+	QList<QByteArray> keys;
+	{
+		QMutexLocker locker(&m_mirrorsMutex);
+
+		keys = m_mirrors.keys();
+	}
 	for (const QByteArray& key : keys) {
 		EvictAgent(key);
 	}
@@ -53,14 +58,17 @@ imtbase::IObjectCollection* CAgentServiceManagerComp::EnsureServiceCollection(co
 	if (agentId.isEmpty() || !AgentExists(agentId)){
 		return nullptr;
 	}
-	if (!m_mirrors.contains(agentId) || m_mirrors[agentId].collection == nullptr){
+
+	QMutexLocker locker(&m_mirrorsMutex);
+
+	// Checked and created under the lock: two threads must not create two collections of the agent
+	Mirror& mirror = m_mirrors[agentId];
+	if (mirror.collection == nullptr){
 		auto* coll = new imod::TModelWrap<imtbase::CObjectCollection>();
 		InitServiceCollection(*coll);
-		Mirror mirror;
 		mirror.collection = coll;
-		m_mirrors.insert(agentId, mirror);
 	}
-	return m_mirrors[agentId].collection;
+	return mirror.collection;
 }
 
 
@@ -72,10 +80,15 @@ imtbase::IObjectCollection* CAgentServiceManagerComp::GetServiceCollection(const
 
 void CAgentServiceManagerComp::EvictAgent(const QByteArray& agentId)
 {
-	if (!m_mirrors.contains(agentId)){
-		return;
+	Mirror mirror;
+	{
+		QMutexLocker locker(&m_mirrorsMutex);
+
+		if (!m_mirrors.contains(agentId)){
+			return;
+		}
+		mirror = m_mirrors.take(agentId);
 	}
-	Mirror mirror = m_mirrors.take(agentId);
 	if (mirror.collection != nullptr){
 		mirror.collection->ResetData();
 		delete mirror.collection;

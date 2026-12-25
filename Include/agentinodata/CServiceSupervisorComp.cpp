@@ -36,7 +36,6 @@ bool CServiceSupervisorComp::Start(const QByteArray& serviceId, QString& errorMe
 		return false;
 	}
 
-	RefreshTypeCatalog(serviceId);
 	CancelTimer(m_restartTimers, serviceId);
 
 	// Host already tracks a live child — align FSM, do not double-spawn.
@@ -1135,27 +1134,6 @@ QString CServiceSupervisorComp::ResolveRuntimeStatePath() const
 	}
 	const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 	return QDir(dataDir).filePath(configured);
-}
-
-
-void CServiceSupervisorComp::RefreshTypeCatalog(const QByteArray& serviceId) const
-{
-	if (!m_typeCatalogCompPtr.IsValid() || !m_serviceCollectionCompPtr.IsValid()){
-		return;
-	}
-	imtbase::IObjectCollection::DataPtr dataPtr;
-	if (!m_serviceCollectionCompPtr->GetObjectData(serviceId, dataPtr)){
-		return;
-	}
-	IServiceInfo* info = dynamic_cast<IServiceInfo*>(dataPtr.GetPtr());
-	if (info == nullptr){
-		return;
-	}
-	const QFileInfo fileInfo(QString::fromUtf8(info->GetServicePath()));
-	const QString pluginDir = fileInfo.path() + QStringLiteral("/Plugins");
-	const QByteArray typeId = info->GetServiceTypeId().toUtf8();
-	QString error;
-	m_typeCatalogCompPtr->EnsureTypeLoaded(typeId, pluginDir, fileInfo.baseName(), error);
 }
 
 

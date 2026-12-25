@@ -15,6 +15,7 @@
 // ImtCore includes
 #include <imtclientgql/IAsyncGqlClient.h>
 #include <imtclientgql/TClientRequestManagerCompWrap.h>
+#include <imtauth/ISecurityAuditLog.h>
 
 // Agentino includes
 #include <agentinodata/IServiceManager.h>
@@ -74,6 +75,7 @@ public:
 		I_ASSIGN(m_enrollmentControllerCompPtr, "EnrollmentController", "Gate reconcile/mirror for non-Approved agents", false, "EnrollmentStore");
 		I_ASSIGN(m_asyncApiClientCompPtr, "AsyncApiClient", "Asynchronous API Client (IAsyncGqlClient)", true, "AsyncApiClient");
 		I_ASSIGN(m_installationTrackerCompPtr, "InstallationTracker", "Installations of the versions of the services: a service being updated may not be started, stopped, changed or deleted", false, "InstallationTracker");
+		I_ASSIGN(m_securityAuditLogCompPtr, "SecurityAuditLog", "Audit log the changes of the settings (UpdateServiceConfiguratorSettings) and the changes of the master keys (ImportServiceMasterKeyRecovery, ExportServiceMasterKeyRecovery, RotateServiceMasterKey) of the services are written to: who, which service, which parameters", false, "SecurityAuditLog");
 		// ApiClient comes from the base wrap.
 		// Wire both to WebSocketServerFramework (IGqlClient via SyncAdapter, IAsyncGqlClient via SubscriptionManager).
 	I_END_COMPONENT;
@@ -146,6 +148,33 @@ protected:
 		QString& errorMessage) const override;
 	virtual sdl::V1_0::agentino::CServiceSettingsPayload OnUpdateServiceSettings(
 		const sdl::V1_0::agentino::CUpdateServiceSettingsGqlRequest& updateServiceSettingsRequest,
+		const ::imtgql::CGqlRequest& gqlRequest,
+		QString& errorMessage) const override;
+	// "Service Settings" page: forwarded to the agent of the service, which runs the server configurator of the service
+	virtual sdl::V1_0::agentino::CServiceConfiguratorPayload OnGetServiceConfigurator(
+		const sdl::V1_0::agentino::CGetServiceConfiguratorGqlRequest& getServiceConfiguratorRequest,
+		const ::imtgql::CGqlRequest& gqlRequest,
+		QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceConfiguratorPayload OnUpdateServiceConfiguratorSettings(
+		const sdl::V1_0::agentino::CUpdateServiceConfiguratorSettingsGqlRequest& updateServiceConfiguratorSettingsRequest,
+		const ::imtgql::CGqlRequest& gqlRequest,
+		QString& errorMessage) const override;
+	// "Secret Store" page: forwarded to the agent of the service, which opens the secret store of the service with its
+	// own account
+	virtual sdl::V1_0::agentino::CServiceSecretStorePayload OnGetServiceSecretStore(
+		const sdl::V1_0::agentino::CGetServiceSecretStoreGqlRequest& getServiceSecretStoreRequest,
+		const ::imtgql::CGqlRequest& gqlRequest,
+		QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceSecretStorePayload OnImportServiceMasterKeyRecovery(
+		const sdl::V1_0::agentino::CImportServiceMasterKeyRecoveryGqlRequest& importServiceMasterKeyRecoveryRequest,
+		const ::imtgql::CGqlRequest& gqlRequest,
+		QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceSecretStorePayload OnExportServiceMasterKeyRecovery(
+		const sdl::V1_0::agentino::CExportServiceMasterKeyRecoveryGqlRequest& exportServiceMasterKeyRecoveryRequest,
+		const ::imtgql::CGqlRequest& gqlRequest,
+		QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CServiceSecretStorePayload OnRotateServiceMasterKey(
+		const sdl::V1_0::agentino::CRotateServiceMasterKeyGqlRequest& rotateServiceMasterKeyRequest,
 		const ::imtgql::CGqlRequest& gqlRequest,
 		QString& errorMessage) const override;
 	// Candidate producers across the whole fleet, answered from the mirror without
@@ -266,6 +295,51 @@ private:
 	QString DescribeProxyError(const QByteArray& serviceId, const QString& errorMessage) const;
 
 	/**
+		Write a change of the settings of a service (Service Settings) to the security audit log (if it is set), with the
+		user of the request: the agent and the service do not know the user. The event names the changed parameters (the
+		page sends only these), never their values.
+	*/
+	void ReportServiceSettingsAudit(
+				const ::imtgql::CGqlRequest& gqlRequest,
+				const QByteArray& serviceId,
+				const QString& settings,
+				bool isSaved,
+				const QString& reason) const;
+
+	/**
+		Write a change of the master key of the secret store of a service to the security audit log (if it is set), with
+		the user of the request; never the passphrase or the recovery file. \a eventId: ServiceMasterKeyImported (restored
+		from a recovery file), ServiceMasterKeyExported (a recovery file was exported) or ServiceMasterKeyRotated
+		(replaced by a new key, \a keyId).
+	*/
+	void ReportMasterKeyAudit(
+				const ::imtgql::CGqlRequest& gqlRequest,
+				const QByteArray& eventId,
+				const QByteArray& serviceId,
+				bool isSucceeded,
+				const QString& keyId,
+				const QString& reason) const;
+
+	/**
+		Forwards a request of the master key (export, rotation) to the agent of the service and writes it to the audit log.
+	*/
+	sdl::V1_0::agentino::CServiceSecretStorePayload SendMasterKeyRequest(
+				const ::imtgql::CGqlRequest& gqlRequest,
+				const QByteArray& eventId,
+				const QByteArray& serviceId,
+				QString& errorMessage) const;
+
+	/**
+		Name and ID of an agent for the audit log, e.g. "'PC-1' (32e1...)".
+	*/
+	QString DescribeAgentForAudit(const QByteArray& agentId) const;
+
+	/**
+		Paths of the parameters of the JSON of a ParamsSet (settings of Service Settings), e.g. "Sessions/SessionLifetime".
+	*/
+	static QByteArrayList GetParameterPaths(const QString& settings);
+
+	/**
 		Check whether a version is being installed on the service (InstallationTracker).
 	*/
 	bool IsServiceUpdating(const QByteArray& serviceId) const;
@@ -353,6 +427,7 @@ protected:
 	I_REF(IEnrollmentController, m_enrollmentControllerCompPtr);
 	I_REF(imtclientgql::IAsyncGqlClient, m_asyncApiClientCompPtr);
 	I_REF(IServiceVersionInstallationTracker, m_installationTrackerCompPtr);
+	I_REF(imtauth::ISecurityAuditLog, m_securityAuditLogCompPtr);
 
 	// Agents with an async ServicesList reconcile in flight. Coalesces overlapping
 	// reconciles: a request that arrives while one is running is deferred, not dropped.

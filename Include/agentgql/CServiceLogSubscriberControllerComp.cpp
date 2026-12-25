@@ -73,8 +73,23 @@ void CServiceLogSubscriberControllerComp::OnUpdate(const istd::IChangeable::Chan
 		}
 	}
 
+	// The logs read without the plugin (the poll holds its own references to the collections)
+	const QList<QByteArray> messageInfoIds = m_servicesMessageInfo.keys();
+	for (const QByteArray& serviceId: messageInfoIds){
+		if (!serviceIds.contains(serviceId)){
+			m_servicesMessageInfo.remove(serviceId);
+		}
+	}
+
+	const QList<QByteArray> logFileIds = m_logFilesToOpen.keys();
+	for (const QByteArray& serviceId: logFileIds){
+		if (!serviceIds.contains(serviceId)){
+			m_logFilesToOpen.remove(serviceId);
+		}
+	}
+
 	for (const QByteArray& serviceId: serviceIds){
-		if (!m_pluginMap.contains(serviceId)){
+		if (!m_pluginMap.contains(serviceId) && !m_servicesMessageInfo.contains(serviceId) && !m_logFilesToOpen.contains(serviceId)){
 			agentinodata::CServiceInfo* serviceInfoPtr = nullptr;
 			imtbase::IObjectCollection::DataPtr dataPtr;
 			if (m_serviceCollectionCompPtr->GetObjectData(serviceId, dataPtr)){
@@ -87,6 +102,29 @@ void CServiceLogSubscriberControllerComp::OnUpdate(const istd::IChangeable::Chan
 
 			QByteArray servicePath = serviceInfoPtr->GetServicePath();
 			QByteArray serviceName = m_serviceCollectionCompPtr->GetElementInfo(serviceId, imtbase::IObjectCollection::EIT_NAME).toByteArray();
+
+			// The log the settings resources of the service give: read without the plugin
+			QString logFilePath;
+			QString resourcesErrorMessage;
+			if (FindServiceLogFile(serviceId, QString::fromUtf8(servicePath), logFilePath, resourcesErrorMessage)){
+				QString errorMessage;
+				istd::TUniqueInterfacePtr<imtbase::IObjectCollection> messageCollection = CreateLogRepository(m_serviceLogRepositoryFactPtr, logFilePath, errorMessage);
+				if (messageCollection.IsValid()){
+					m_servicesMessageInfo[serviceId].messageCollectionPtr.FromUnique(std::move(messageCollection));
+				}
+				else if (errorMessage.isEmpty()){
+					m_logFilesToOpen.insert(serviceId, logFilePath);
+				}
+				else{
+					SendErrorMessage(0, QString("Unable to read the log of '%1': %2").arg(qPrintable(serviceName), errorMessage), "CServiceLogSubscriberControllerComp");
+				}
+
+				continue;
+			}
+
+			if (!resourcesErrorMessage.isEmpty()){
+				SendWarningMessage(0, QString("The log of '%1' is read with its plugin, its settings resources are not read: %2").arg(qPrintable(serviceName), resourcesErrorMessage), "CServiceLogSubscriberControllerComp");
+			}
 
 			QFileInfo fileInfo(servicePath);
 			QString pluginPath = fileInfo.path() + "/Plugins";
@@ -144,6 +182,8 @@ void CServiceLogSubscriberControllerComp::TimerUpdate()
 		return;
 	}
 
+	OpenWrittenLogs();
+
 	QElapsedTimer pollTimer;
 	pollTimer.start();
 
@@ -193,6 +233,36 @@ void CServiceLogSubscriberControllerComp::OnPollFinished(const MessageCounts& me
 	// Each pass scans the whole log; leave the database mostly to the log page requests.
 	const qint64 nextIntervalMs = std::clamp<qint64>(elapsedMs * 10, s_minPollIntervalMs, s_maxPollIntervalMs);
 	m_timer.start(int(nextIntervalMs));
+}
+
+
+void CServiceLogSubscriberControllerComp::OpenWrittenLogs()
+{
+	QMutexLocker pluginMapLocker(&m_pluginMapMutex);
+
+	for (auto it = m_logFilesToOpen.begin(); it != m_logFilesToOpen.end();){
+		QString errorMessage;
+		istd::TUniqueInterfacePtr<imtbase::IObjectCollection> messageCollection = CreateLogRepository(m_serviceLogRepositoryFactPtr, it.value(), errorMessage);
+		if (!messageCollection.IsValid() && errorMessage.isEmpty()){
+			// Not written yet
+			++it;
+
+			continue;
+		}
+
+		if (messageCollection.IsValid()){
+			MessageStatusInfo& messageStatusInfo = m_servicesMessageInfo[it.key()];
+			messageStatusInfo.messageCollectionPtr.FromUnique(std::move(messageCollection));
+
+			// The log is new: its first messages are a change
+			messageStatusInfo.messageCount = 0;
+		}
+		else{
+			SendErrorMessage(0, QString("Unable to read the log of the service '%1': %2").arg(qPrintable(it.key()), errorMessage), "CServiceLogSubscriberControllerComp");
+		}
+
+		it = m_logFilesToOpen.erase(it);
+	}
 }
 
 

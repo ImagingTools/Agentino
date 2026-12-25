@@ -56,6 +56,7 @@ without connecting to each computer individually.
 | Visual representation of the infrastructure | The **Topology** page — a diagram of all services and the connections between them |
 | Diagnostics | Agent logs (**Agent Log**) and service logs (**Service Log**), tracing level |
 | Administration of a running service | The **Administration** page in the service editor (for services that support it) |
+| Settings of a program without its configurator | The **Service Settings** page in the service editor — the GUI of the server configurator of the service (e.g. PumaServerConfigurator) |
 | Working in the console of a remote machine | The **Terminal** page in the agent editor — a full-featured remote terminal |
 | Temporarily disabling or revoking a machine | **Suspend** / **Resume** / **Revoke** commands for agents |
 
@@ -633,6 +634,74 @@ the message *Service not running* is shown.
 
 The log of the selected service (available after the service is saved), see
 [section 11](#11-logs).
+
+#### Service Settings
+
+The settings of the service as its server configurator shows them (e.g.
+PumaServerConfigurator for Puma). The page is available after the service
+is saved.
+
+* The configurator is looked for next to the executable of the service by
+  the name *<service type>ServerConfigurator* (e.g.
+  `PumaServerConfigurator.exe`), else by the name *<service
+  name>ServerConfigurator*.
+* The agent runs the configurator without its window: it reads the settings
+  file of the service and gives its GUI and the current values. Opening the
+  page therefore takes a few seconds.
+* After changing values, press **Save** of the command bar (or Ctrl+S): the
+  agent runs the configurator again, which writes the settings to the
+  settings file of the service. If the configurator refuses a value, no
+  change is written.
+* A running service takes most of the settings described by its schema
+  itself, e.g. its ports: they are written while it runs, without a restart.
+  Other settings (of a service without a schema, or ones the service takes
+  only at its start, e.g. the password of the database) are not written while
+  it runs. Then a warning about the restart of the service appears. If you
+  accept, the service is stopped, the settings are written, and the service is
+  started again, also if the settings could not be written. If you decline,
+  nothing is written and the changes stay on the page. While the service is
+  being started, stopped or updated, the settings are not saved: wait until
+  the operation is finished.
+* **Save**, **Undo** and **Redo** of the command bar, as well as Ctrl+S, Ctrl+Z
+  and Ctrl+Shift+Z (Ctrl+Y), belong to the settings while this page is open.
+  On the other pages they belong to the service record. Undoing back to the
+  saved values makes **Save** unavailable again.
+* Additional panels of the configurator that need the machine of the
+  service (e.g. the database backup, the LDAP group tree, the secret store of
+  Puma) are not shown on this page. The secret store has its own page, see
+  below.
+* If the configurator is not found or was built without this function, the
+  page shows the reason and a **Reload** link.
+
+#### Secret Store
+
+The page is there if the schema of the settings of the service gives a secret
+store (e.g. Puma: the password of the database and of the key of the
+certificate). The agent opens the store with the account it runs under, and
+the master key of the store is protected for this account (Windows: DPAPI of
+the user). The agent and the services it starts can use only a key of this
+account. A key made by another account, e.g. by the configurator of the
+service run by a user, while the agent runs as a Windows service under
+LocalSystem, cannot be used: the page shows the state **Master key not usable
+by the agent**, and the service cannot read its passwords.
+
+* The page shows the state of the store, the master key, the account of the
+  agent, the protection of the key, the number of stored secrets, other master
+  keys some secrets were encrypted with, and the files of the store and of the
+  key. **Refresh** reads the state again.
+* **Import recovery file** restores the master key for the account of the
+  agent. Export the recovery file with the configurator of the service on the
+  machine where the key is usable (page **Security**, *Secret store*, *Export
+  recovery file*), choose it with **Choose...**, enter its passphrase (at least
+  12 characters) and press **Import**. The file is read in the browser and sent
+  to the agent with the passphrase.
+* The import is possible only while the agent has no usable master key, and
+  only the key the stored secrets were encrypted with is taken. A key file the
+  agent cannot use is replaced after a confirmation; the old file is kept next
+  to it (`master.key.unusable-<date>-<time>`).
+* After the import the key is usable only by the account of the agent: the
+  configurator run by a user cannot use it any more. Keep the recovery file
+  offline and the passphrase apart from it.
 
 ### 9.3. Starting and stopping
 

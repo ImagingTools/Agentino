@@ -11,6 +11,9 @@
 #undef GetObject
 #undef StartService
 
+// Qt includes
+#include <QtCore/QDir>
+
 // ACF includes
 #include <iprm/CTextParam.h>
 
@@ -23,6 +26,7 @@
 #include <imtservice/CUrlConnectionLinkParam.h>
 
 // Agentino includes
+#include <agentgql/CSettingsResourcesArchive.h>
 #include <agentinodata/agentinodata.h>
 #include <agentinodata/CServiceInfo.h>
 
@@ -151,7 +155,14 @@ bool CServiceCollectionControllerComp::CreateRepresentationFromObject(
 		SendErrorMessage(0, errorMessage, "CServiceCollectionControllerComp");
 		return false; 
 	}
-	
+
+	// The editor gets the connections the service has now: they may have been changed besides the editor, and the
+	// editor writes what it got back at its next save
+	imtbase::IObjectCollection::DataPtr currentDataPtr;
+	if (UpdateServiceCopy(*arguments.input->id, currentDataPtr)){
+		serviceInfoPtr = dynamic_cast<const agentinodata::CServiceInfo*>(currentDataPtr.GetPtr());
+	}
+
 	if (!agentinodata::GetRepresentationFromService(serviceData, *serviceInfoPtr)){
 		errorMessage = QString("Unable to create representation for the agent object. Error: Representation failed");
 		SendErrorMessage(0, errorMessage, "CServiceCollectionControllerComp");
@@ -226,10 +237,16 @@ istd::IChangeableUniquePtr CServiceCollectionControllerComp::CreateObjectFromRep
 		return nullptr;
 	}
 
-	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr = GetConnectionCollectionByServicePath(servicePath);
+	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr = GetConnectionCollection(servicePath, QString::fromUtf8(serviceInfoImplPtr->GetServiceSettingsPath()));
 	if (connectionCollectionPtr.IsValid()){
 		serviceInfoImplPtr->SetTracingLevel(connectionCollectionPtr->GetTracingLevel());
-		serviceInfoImplPtr->SetServiceVersion(connectionCollectionPtr->GetServiceVersion());
+
+		// SettingsConfigurator.qml of a service may give no version: the installer of the versions sets it then
+		const QString serviceVersion = connectionCollectionPtr->GetServiceVersion();
+		if (!serviceVersion.isEmpty()){
+			serviceInfoImplPtr->SetServiceVersion(serviceVersion);
+		}
+
 		serviceInfoImplPtr->SetServiceTypeId(connectionCollectionPtr->GetServiceTypeId().toUtf8());
 
 		PopulateConnectionsFromPlugin(*serviceInfoImplPtr, *connectionCollectionPtr);
@@ -301,11 +318,38 @@ bool CServiceCollectionControllerComp::UpdateObjectFromRepresentationRequest(
 
 	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr = GetConnectionCollectionByServiceId(objectId);
 	if (connectionCollectionPtr.IsValid()){
-		serviceInfoPtr->SetServiceVersion(connectionCollectionPtr->GetServiceVersion());
+		const QString serviceVersion = connectionCollectionPtr->GetServiceVersion();
+		if (!serviceVersion.isEmpty()){
+			serviceInfoPtr->SetServiceVersion(serviceVersion);
+		}
+
+		// The SSL switched in the settings of the service is kept: the editor cannot change it
+		const CSettingsConfiguratorConnectionCollection* settingsConfiguratorCollectionPtr =
+					dynamic_cast<const CSettingsConfiguratorConnectionCollection*>(connectionCollectionPtr.GetPtr());
+		if (settingsConfiguratorCollectionPtr != nullptr){
+			settingsConfiguratorCollectionPtr->UpdateSecureModes(*serviceInfoPtr);
+		}
 
 		// Only touch the running instance when the wiring it uses actually changed.
 		// Renaming a service or toggling autostart must not interrupt it.
 		if (!IsConnectionUpdateRequired(*serviceInfoPtr, *connectionCollectionPtr)){
+			return true;
+		}
+
+		// Only the tracing level changed and the service takes it from the schema of its settings while it runs
+		if (settingsConfiguratorCollectionPtr != nullptr
+					&& settingsConfiguratorCollectionPtr->IsTracingLevelTakenLive()
+					&& !HasChangedConnections(*serviceInfoPtr, *connectionCollectionPtr)){
+			connectionCollectionPtr->SetTracingLevel(serviceInfoPtr->GetTracingLevel());
+
+			// The level of the schema nearest to the requested one, see the restart below
+			serviceInfoPtr->SetTracingLevel(connectionCollectionPtr->GetTracingLevel());
+
+			SendVerboseMessage(QString("The tracing level of the service '%1' is changed to %2 without a restart: the service takes it from the schema of its settings")
+						.arg(QString::fromUtf8(objectId))
+						.arg(serviceInfoPtr->GetTracingLevel()),
+						"CServiceCollectionControllerComp");
+
 			return true;
 		}
 
@@ -323,6 +367,11 @@ bool CServiceCollectionControllerComp::UpdateObjectFromRepresentationRequest(
 		}
 
 		const bool connectionsApplied = UpdateConnectionCollectionFromService(*serviceInfoPtr, *connectionCollectionPtr);
+
+		// The service may have no such level (e.g. its schema has fewer levels than the editor): the level it uses
+		// is kept, else the next change of the service would find the level changed again and restart the service
+		serviceInfoPtr->SetTracingLevel(connectionCollectionPtr->GetTracingLevel());
+
 		if (!connectionsApplied){
 			errorMessage = QString("Unable to update connection from the service '%1'").arg(qPrintable(serviceTypeName));
 			SendErrorMessage(0, errorMessage, "CServiceCollectionControllerComp");
@@ -349,11 +398,72 @@ bool CServiceCollectionControllerComp::UpdateObjectFromRepresentationRequest(
 
 imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::GetConnectionCollectionByServicePath(const QString& servicePath) const
 {
-	const QFileInfo fi(servicePath);
-	if (!fi.exists()){
+	return GetConnectionCollection(servicePath, QString());
+}
+
+
+imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::GetConnectionCollection(const QString& servicePath, const QString& settingsPath) const
+{
+	if (!QFileInfo::exists(servicePath)){
 		return nullptr;
 	}
 
+	// The settings of the service from its settings file over SettingsConfigurator.qml in the settings resources of
+	// the service; a service built without it still has the ServiceSettings plug-in
+	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr = GetSettingsConfiguratorConnectionCollection(servicePath, settingsPath);
+	if (connectionCollectionPtr.IsValid()){
+		return connectionCollectionPtr;
+	}
+
+	return GetPluginConnectionCollection(servicePath);
+}
+
+
+imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::GetSettingsConfiguratorConnectionCollection(const QString& servicePath, const QString& settingsPath) const
+{
+	const QFileInfo binaryFileInfo(servicePath);
+	const QDateTime binaryTime = binaryFileInfo.lastModified();
+	const QDateTime archiveTime = CSettingsResourcesArchive::GetArchiveTime(servicePath);
+
+	// The binary with another settings file is another service (e.g. a copy of the settings for a test)
+	const QString cleanSettingsPath = settingsPath.isEmpty() ? QString() : QDir::cleanPath(QDir::fromNativeSeparators(settingsPath));
+	const QByteArray key = servicePath.toUtf8() + '\n' + cleanSettingsPath.toUtf8();
+
+	QMutexLocker locker(&m_settingsConfiguratorMutex);
+
+	SettingsConfiguratorMap::iterator infoIter = m_settingsConfiguratorMap.find(key);
+	if (infoIter == m_settingsConfiguratorMap.end() || infoIter->binaryTime != binaryTime || infoIter->archiveTime != archiveTime){
+		// The service is read once per version of it: also a service without SettingsConfigurator.qml is remembered
+		SettingsConfiguratorInfo info;
+		info.binaryTime = binaryTime;
+		info.archiveTime = archiveTime;
+
+		QString errorMessage;
+		info.collectionPtr = CSettingsConfiguratorConnectionCollection::CreateForService(servicePath, cleanSettingsPath, errorMessage);
+		if (info.collectionPtr == nullptr && !errorMessage.isEmpty()){
+			SendErrorMessage(0,
+						QStringLiteral("Unable to get the settings of '%1' from its SettingsConfigurator.qml, the settings plug-in is used: %2").arg(servicePath, errorMessage),
+						QStringLiteral("CServiceCollectionControllerComp"));
+		}
+
+		infoIter = m_settingsConfiguratorMap.insert(key, info);
+	}
+	else if (infoIter->collectionPtr != nullptr){
+		// The settings file may be changed by the service or its configurator meanwhile
+		infoIter->collectionPtr->UpdateFromSettingsFile();
+	}
+
+	if (infoIter->collectionPtr == nullptr){
+		return nullptr;
+	}
+
+	return imtservice::IConnectionCollectionSharedPtr(infoIter->collectionPtr);
+}
+
+
+imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::GetPluginConnectionCollection(const QString& servicePath) const
+{
+	const QFileInfo fi(servicePath);
 	const QString pluginPath = fi.dir().absoluteFilePath(QStringLiteral("Plugins"));
 	const QByteArray key = servicePath.toUtf8();
 
@@ -446,13 +556,20 @@ imtservice::IConnectionCollectionSharedPtr CServiceCollectionControllerComp::Get
 		return nullptr;
 	}
 
-	return GetConnectionCollectionByServicePath(servicePath);
+	return GetConnectionCollection(QString::fromUtf8(servicePath), QString::fromUtf8(serviceInfoPtr->GetServiceSettingsPath()));
 }
 
 
 void CServiceCollectionControllerComp::OnComponentDestroyed()
 {
 	m_pluginMap.clear();
+
+	{
+		// Stops the QML engines of the services
+		QMutexLocker locker(&m_settingsConfiguratorMutex);
+
+		m_settingsConfiguratorMap.clear();
+	}
 
 	BaseClass::OnComponentDestroyed();
 }
@@ -549,6 +666,43 @@ bool HasChangedConnection(
 } // namespace
 
 
+bool CServiceCollectionControllerComp::UpdateServiceCopy(const QByteArray& serviceId, imtbase::IObjectCollection::DataPtr& serviceDataPtr) const
+{
+	if (!m_objectCollectionCompPtr.IsValid() || !m_objectCollectionCompPtr->GetObjectData(serviceId, serviceDataPtr)){
+		return false;
+	}
+
+	agentinodata::CServiceInfo* serviceInfoPtr = dynamic_cast<agentinodata::CServiceInfo*>(serviceDataPtr.GetPtr());
+	if (serviceInfoPtr == nullptr || serviceInfoPtr->GetServicePath().isEmpty()){
+		return false;
+	}
+
+	// Only the settings file read over SettingsConfigurator.qml is changed besides the editor; the settings plug-in
+	// keeps what the editor gave it
+	imtservice::IConnectionCollectionSharedPtr connectionCollectionPtr = GetConnectionCollectionByServiceId(serviceId);
+	const CSettingsConfiguratorConnectionCollection* settingsConfiguratorCollectionPtr =
+				dynamic_cast<const CSettingsConfiguratorConnectionCollection*>(connectionCollectionPtr.GetPtr());
+	if (settingsConfiguratorCollectionPtr == nullptr){
+		return false;
+	}
+
+	// The SSL switched in the settings of the service too
+	const bool isConnectionChanged = agentinodata::UpdateServiceFromConnectionCollection(*serviceInfoPtr, *connectionCollectionPtr);
+	const bool isSecureModeChanged = settingsConfiguratorCollectionPtr->UpdateSecureModes(*serviceInfoPtr);
+	if (!isConnectionChanged && !isSecureModeChanged){
+		return false;
+	}
+
+	if (!m_objectCollectionCompPtr->SetObjectData(serviceId, *serviceInfoPtr)){
+		SendErrorMessage(0,
+					QString("Unable to update the connections of the service '%1' in the services of the agent").arg(QString::fromUtf8(serviceId)),
+					"CServiceCollectionControllerComp");
+	}
+
+	return true;
+}
+
+
 bool CServiceCollectionControllerComp::IsConnectionUpdateRequired(
 			agentinodata::IServiceInfo& serviceInfo,
 			const imtservice::IConnectionCollection& connectionCollection) const
@@ -557,6 +711,14 @@ bool CServiceCollectionControllerComp::IsConnectionUpdateRequired(
 		return true;
 	}
 
+	return HasChangedConnections(serviceInfo, connectionCollection);
+}
+
+
+bool CServiceCollectionControllerComp::HasChangedConnections(
+			agentinodata::IServiceInfo& serviceInfo,
+			const imtservice::IConnectionCollection& connectionCollection) const
+{
 	return HasChangedConnection(serviceInfo.GetInputConnections(), connectionCollection)
 				|| HasChangedConnection(serviceInfo.GetDependantServiceConnections(), connectionCollection);
 }

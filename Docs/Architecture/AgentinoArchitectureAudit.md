@@ -699,6 +699,10 @@ Each problem: **description → root cause → consequences → violated princip
 - **Violates.** SRP, performance predictability.
 - **Direction.** A `ServiceTypeCatalog` loads a plugin once per service *type* and caches capability metadata.
   ([§4.7](#47-plugin-architecture-redesign))
+- **Status (2026-12-24, settings-by-schema prototype).** The `ServiceTypeCatalog` was removed again: nothing read
+  its capability metadata, and connections and the tracing level now come from the service's settings resources
+  (`SettingsConfigurator.qml`), not from the settings plugin. The remaining plugin user is the service log
+  (`ServiceLog` plugin); see `Docs/Settings/SettingsSchemaPlan.ru.md` in ImtCore, section 12.5.
 
 ### P11 — Topology layout entangled with (but excluded from) sync
 - **Description.** `TopologyCollection` x/y are per-side and *must not* be synced, yet live in the same plane as

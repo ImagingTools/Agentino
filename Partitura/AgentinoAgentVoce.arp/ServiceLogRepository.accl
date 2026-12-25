@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Acf>
+    <AcfHeader>
+        <VersionInfos>
+            <Version Id="0" Number="6500" Description="ACF"/>
+            <Version Id="1" Number="2438" Description="ACF-Solutions"/>
+            <Version Id="1023" Number="395264" Description="Qt Framework"/>
+        </VersionInfos>
+    </AcfHeader>
+    <PositionMap>
+        <Element ComponentName="DatabaseEngine" X="250" Y="250" Note=""/>
+        <Element ComponentName="DatabaseFile" X="250" Y="400" Note=""/>
+        <Element ComponentName="Messages" X="250" Y="100" Note=""/>
+    </PositionMap>
+    <EmbeddedRegistries/>
+</Acf>

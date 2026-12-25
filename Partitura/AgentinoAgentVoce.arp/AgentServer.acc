@@ -421,26 +421,11 @@
                     <AttributeInfo Id="ServiceCollection" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="Repositories/ServiceCollection"/>
                     </AttributeInfo>
-                    <AttributeInfo Id="ServiceTypeCatalog" Type="Reference" ExportId="">
-                        <Data IsEnabled="true" Value="ServiceTypeCatalog"/>
-                    </AttributeInfo>
                     <AttributeInfo Id="StableSeconds" Type="Integer" ExportId="">
                         <Data IsEnabled="true" Value="15"/>
                     </AttributeInfo>
                     <AttributeInfo Id="StopTimeoutMs" Type="Integer" ExportId="">
                         <Data IsEnabled="true" Value="10000"/>
-                    </AttributeInfo>
-                    <AttributeInfo Id="TracingConfiguration" Type="Reference" ExportId="">
-                        <Data IsEnabled="true" Value="ServerSettings/TracingConfiguration"/>
-                    </AttributeInfo>
-                </AttributeInfoMap>
-            </Data>
-        </Element>
-        <Element Id="ServiceTypeCatalog" PackageId="AgentinoDataPck" ComponentId="ServiceTypeCatalog">
-            <Data IsEnabled="true" Flags="0">
-                <AttributeInfoMap>
-                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
-                        <Data IsEnabled="false"/>
                     </AttributeInfo>
                     <AttributeInfo Id="TracingConfiguration" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ServerSettings/TracingConfiguration"/>
@@ -983,7 +968,6 @@
         <Component ExportedId="ServerSettings" ComponentId="ServerSettings"/>
         <Component ExportedId="ServiceCollection" ComponentId="Repositories/ServiceCollection"/>
         <Component ExportedId="ServiceController" ComponentId="ServiceController"/>
-        <Component ExportedId="ServiceTypeCatalog" ComponentId="ServiceTypeCatalog"/>
         <Component ExportedId="TerminalSessionManager" ComponentId="TerminalController/TerminalSessionManager"/>
         <Component ExportedId="TracingConfiguration" ComponentId="ServerSettings/TracingConfiguration"/>
         <Component ExportedId="WebSocketServerFramework" ComponentId="WebSocketServerFramework"/>

@@ -8,6 +8,8 @@
 // Qt includes
 #include <QtCore/QDateTime>
 #include <QtCore/QDebug>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QString>
 #include <QtCore/QTimer>
@@ -21,8 +23,10 @@
 #include <agentinodata/ServiceEndpointId.h>
 #include <agentinodata/CServiceInfo.h>
 #include <agentinodata/CServiceStatusInfo.h>
+#include <agentinogql/CServiceUpdateControllerComp.h>
 
 // ImtCore includes
+#include <imtauth/SecurityAudit.h>
 #include <imtbase/imtbase.h>
 #include <imtcom/IServerConnectionInterface.h>
 #include <imtgql/CGqlContext.h>
@@ -1282,6 +1286,147 @@ sdl::V1_0::agentino::CServiceSettingsPayload CServiceControllerProxyComp::OnUpda
 }
 
 
+sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerProxyComp::OnGetServiceConfigurator(
+			const sdl::V1_0::agentino::CGetServiceConfiguratorGqlRequest& getServiceConfiguratorRequest,
+			const ::imtgql::CGqlRequest& gqlRequest,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::GetServiceConfiguratorRequestArguments arguments = getServiceConfiguratorRequest.GetRequestedArguments();
+	if (!arguments.input.has_value()){
+		return sdl::V1_0::agentino::CServiceConfiguratorPayload();
+	}
+
+	sdl::V1_0::agentino::CServiceConfiguratorPayload retVal = SendModelRequest<sdl::V1_0::agentino::CServiceConfiguratorPayload>(gqlRequest, errorMessage);
+	if (!errorMessage.isEmpty()){
+		const QByteArray serviceId = arguments.input->serviceId.has_value() ? *arguments.input->serviceId : QByteArray();
+		errorMessage = DescribeProxyError(serviceId, errorMessage);
+		SendErrorMessage(0, errorMessage, "CServiceControllerProxyComp");
+		return sdl::V1_0::agentino::CServiceConfiguratorPayload();
+	}
+
+	return retVal;
+}
+
+
+sdl::V1_0::agentino::CServiceConfiguratorPayload CServiceControllerProxyComp::OnUpdateServiceConfiguratorSettings(
+			const sdl::V1_0::agentino::CUpdateServiceConfiguratorSettingsGqlRequest& updateServiceConfiguratorSettingsRequest,
+			const ::imtgql::CGqlRequest& gqlRequest,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::UpdateServiceConfiguratorSettingsRequestArguments arguments = updateServiceConfiguratorSettingsRequest.GetRequestedArguments();
+	if (!arguments.input.has_value()){
+		return sdl::V1_0::agentino::CServiceConfiguratorPayload();
+	}
+
+	const QByteArray serviceId = arguments.input->serviceId.has_value() ? *arguments.input->serviceId : QByteArray();
+	const QString settings = arguments.input->settings.has_value() ? *arguments.input->settings : QString();
+
+	sdl::V1_0::agentino::CServiceConfiguratorPayload retVal = SendModelRequest<sdl::V1_0::agentino::CServiceConfiguratorPayload>(gqlRequest, errorMessage);
+	if (!errorMessage.isEmpty()){
+		errorMessage = DescribeProxyError(serviceId, errorMessage);
+		SendErrorMessage(0, errorMessage, "CServiceControllerProxyComp");
+		ReportServiceSettingsAudit(gqlRequest, serviceId, settings, false, errorMessage);
+		return sdl::V1_0::agentino::CServiceConfiguratorPayload();
+	}
+
+	// Not saved because the running service takes a parameter only when it is started: the page asks the user and
+	// sends the settings again (that request is reported)
+	const bool isSaved = retVal.successful.has_value() && *retVal.successful;
+	const bool isRestartAsked = !isSaved && retVal.restartRequired.has_value() && *retVal.restartRequired;
+	if (!isRestartAsked){
+		ReportServiceSettingsAudit(gqlRequest, serviceId, settings, isSaved, retVal.message.has_value() ? *retVal.message : QString());
+	}
+
+	return retVal;
+}
+
+
+sdl::V1_0::agentino::CServiceSecretStorePayload CServiceControllerProxyComp::OnGetServiceSecretStore(
+			const sdl::V1_0::agentino::CGetServiceSecretStoreGqlRequest& getServiceSecretStoreRequest,
+			const ::imtgql::CGqlRequest& gqlRequest,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::GetServiceSecretStoreRequestArguments arguments = getServiceSecretStoreRequest.GetRequestedArguments();
+	if (!arguments.input.has_value()){
+		return sdl::V1_0::agentino::CServiceSecretStorePayload();
+	}
+
+	sdl::V1_0::agentino::CServiceSecretStorePayload retVal = SendModelRequest<sdl::V1_0::agentino::CServiceSecretStorePayload>(gqlRequest, errorMessage);
+	if (!errorMessage.isEmpty()){
+		const QByteArray serviceId = arguments.input->serviceId.has_value() ? *arguments.input->serviceId : QByteArray();
+		errorMessage = DescribeProxyError(serviceId, errorMessage);
+		SendErrorMessage(0, errorMessage, "CServiceControllerProxyComp");
+		return sdl::V1_0::agentino::CServiceSecretStorePayload();
+	}
+
+	return retVal;
+}
+
+
+sdl::V1_0::agentino::CServiceSecretStorePayload CServiceControllerProxyComp::OnImportServiceMasterKeyRecovery(
+			const sdl::V1_0::agentino::CImportServiceMasterKeyRecoveryGqlRequest& importServiceMasterKeyRecoveryRequest,
+			const ::imtgql::CGqlRequest& gqlRequest,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::ImportServiceMasterKeyRecoveryRequestArguments arguments = importServiceMasterKeyRecoveryRequest.GetRequestedArguments();
+	if (!arguments.input.has_value()){
+		return sdl::V1_0::agentino::CServiceSecretStorePayload();
+	}
+
+	const QByteArray serviceId = arguments.input->serviceId.has_value() ? *arguments.input->serviceId : QByteArray();
+
+	sdl::V1_0::agentino::CServiceSecretStorePayload retVal = SendModelRequest<sdl::V1_0::agentino::CServiceSecretStorePayload>(gqlRequest, errorMessage);
+	if (!errorMessage.isEmpty()){
+		errorMessage = DescribeProxyError(serviceId, errorMessage);
+		SendErrorMessage(0, errorMessage, "CServiceControllerProxyComp");
+		ReportMasterKeyAudit(gqlRequest, QByteArrayLiteral("ServiceMasterKeyImported"), serviceId, false, QString(), errorMessage);
+		return sdl::V1_0::agentino::CServiceSecretStorePayload();
+	}
+
+	ReportMasterKeyAudit(
+				gqlRequest,
+				QByteArrayLiteral("ServiceMasterKeyImported"),
+				serviceId,
+				retVal.successful.has_value() && *retVal.successful,
+				retVal.keyId.has_value() ? *retVal.keyId : QString(),
+				retVal.message.has_value() ? *retVal.message : QString());
+
+	return retVal;
+}
+
+
+sdl::V1_0::agentino::CServiceSecretStorePayload CServiceControllerProxyComp::OnExportServiceMasterKeyRecovery(
+			const sdl::V1_0::agentino::CExportServiceMasterKeyRecoveryGqlRequest& exportServiceMasterKeyRecoveryRequest,
+			const ::imtgql::CGqlRequest& gqlRequest,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::ExportServiceMasterKeyRecoveryRequestArguments arguments = exportServiceMasterKeyRecoveryRequest.GetRequestedArguments();
+	if (!arguments.input.has_value()){
+		return sdl::V1_0::agentino::CServiceSecretStorePayload();
+	}
+
+	const QByteArray serviceId = arguments.input->serviceId.has_value() ? *arguments.input->serviceId : QByteArray();
+
+	return SendMasterKeyRequest(gqlRequest, QByteArrayLiteral("ServiceMasterKeyExported"), serviceId, errorMessage);
+}
+
+
+sdl::V1_0::agentino::CServiceSecretStorePayload CServiceControllerProxyComp::OnRotateServiceMasterKey(
+			const sdl::V1_0::agentino::CRotateServiceMasterKeyGqlRequest& rotateServiceMasterKeyRequest,
+			const ::imtgql::CGqlRequest& gqlRequest,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::RotateServiceMasterKeyRequestArguments arguments = rotateServiceMasterKeyRequest.GetRequestedArguments();
+	if (!arguments.input.has_value()){
+		return sdl::V1_0::agentino::CServiceSecretStorePayload();
+	}
+
+	const QByteArray serviceId = arguments.input->serviceId.has_value() ? *arguments.input->serviceId : QByteArray();
+
+	return SendMasterKeyRequest(gqlRequest, QByteArrayLiteral("ServiceMasterKeyRotated"), serviceId, errorMessage);
+}
+
+
 // reimplemented (sdl::V1_0::agentino::CServicesGqlHandlerCompBase)
 
 QJsonObject CServiceControllerProxyComp::CreateInternalResponse(
@@ -1398,6 +1543,66 @@ QJsonObject CServiceControllerProxyComp::CreateInternalResponse(
 			errorMessage,
 			[&](const auto& req, const auto& gqlReq, QString& err){
 				return OnUpdateServiceSettings(req, gqlReq, err);
+			});
+	}
+	if (sdl::V1_0::agentino::CGetServiceConfiguratorGqlRequest::GetCommandId() == commandId){
+		return CreateResponse<
+			sdl::V1_0::agentino::CGetServiceConfiguratorGqlRequest,
+			sdl::V1_0::agentino::CServiceConfiguratorPayload>(
+			gqlRequest,
+			errorMessage,
+			[&](const auto& req, const auto& gqlReq, QString& err){
+				return OnGetServiceConfigurator(req, gqlReq, err);
+			});
+	}
+	if (sdl::V1_0::agentino::CUpdateServiceConfiguratorSettingsGqlRequest::GetCommandId() == commandId){
+		return CreateResponse<
+			sdl::V1_0::agentino::CUpdateServiceConfiguratorSettingsGqlRequest,
+			sdl::V1_0::agentino::CServiceConfiguratorPayload>(
+			gqlRequest,
+			errorMessage,
+			[&](const auto& req, const auto& gqlReq, QString& err){
+				return OnUpdateServiceConfiguratorSettings(req, gqlReq, err);
+			});
+	}
+	if (sdl::V1_0::agentino::CGetServiceSecretStoreGqlRequest::GetCommandId() == commandId){
+		return CreateResponse<
+			sdl::V1_0::agentino::CGetServiceSecretStoreGqlRequest,
+			sdl::V1_0::agentino::CServiceSecretStorePayload>(
+			gqlRequest,
+			errorMessage,
+			[&](const auto& req, const auto& gqlReq, QString& err){
+				return OnGetServiceSecretStore(req, gqlReq, err);
+			});
+	}
+	if (sdl::V1_0::agentino::CImportServiceMasterKeyRecoveryGqlRequest::GetCommandId() == commandId){
+		return CreateResponse<
+			sdl::V1_0::agentino::CImportServiceMasterKeyRecoveryGqlRequest,
+			sdl::V1_0::agentino::CServiceSecretStorePayload>(
+			gqlRequest,
+			errorMessage,
+			[&](const auto& req, const auto& gqlReq, QString& err){
+				return OnImportServiceMasterKeyRecovery(req, gqlReq, err);
+			});
+	}
+	if (sdl::V1_0::agentino::CExportServiceMasterKeyRecoveryGqlRequest::GetCommandId() == commandId){
+		return CreateResponse<
+			sdl::V1_0::agentino::CExportServiceMasterKeyRecoveryGqlRequest,
+			sdl::V1_0::agentino::CServiceSecretStorePayload>(
+			gqlRequest,
+			errorMessage,
+			[&](const auto& req, const auto& gqlReq, QString& err){
+				return OnExportServiceMasterKeyRecovery(req, gqlReq, err);
+			});
+	}
+	if (sdl::V1_0::agentino::CRotateServiceMasterKeyGqlRequest::GetCommandId() == commandId){
+		return CreateResponse<
+			sdl::V1_0::agentino::CRotateServiceMasterKeyGqlRequest,
+			sdl::V1_0::agentino::CServiceSecretStorePayload>(
+			gqlRequest,
+			errorMessage,
+			[&](const auto& req, const auto& gqlReq, QString& err){
+				return OnRotateServiceMasterKey(req, gqlReq, err);
 			});
 	}
 	if (sdl::V1_0::agentino::CAvailableConnectionsGqlRequest::GetCommandId() == commandId){
@@ -2111,6 +2316,146 @@ void CServiceControllerProxyComp::RemoveServiceStatuses(const QByteArrayList& se
 	if (!toRemove.isEmpty()){
 		m_serviceStatusCollectionCompPtr->RemoveElements(toRemove);
 	}
+}
+
+
+void CServiceControllerProxyComp::ReportServiceSettingsAudit(
+			const ::imtgql::CGqlRequest& gqlRequest,
+			const QByteArray& serviceId,
+			const QString& settings,
+			bool isSaved,
+			const QString& reason) const
+{
+	if (!m_securityAuditLogCompPtr.IsValid()){
+		return;
+	}
+
+	const QByteArrayList parameterPaths = GetParameterPaths(settings);
+	const QString parameters = parameterPaths.isEmpty() ? QStringLiteral("no parameters") : QString::fromUtf8(parameterPaths.join(", "));
+	const QString userName = CServiceUpdateControllerComp::GetRequestUserName(gqlRequest);
+	const QString byUser = userName.isEmpty() ? QString() : QStringLiteral(" by '%1'").arg(userName);
+	const QString target = QStringLiteral("Settings of the service '%1' on the agent %2")
+				.arg(QString::fromUtf8(serviceId), DescribeAgentForAudit(gqlRequest.GetHeader("clientid")));
+
+	// The time of the event is written by the audit log itself (UTC).
+	imtauth::ISecurityAuditLog::Event event;
+	event.eventId = imtauth::SecurityAuditEvents::s_configurationChanged;
+	event.outcome = isSaved ? imtauth::ISecurityAuditLog::O_SUCCESS : imtauth::ISecurityAuditLog::O_FAILURE;
+	event.actorId = CServiceUpdateControllerComp::GetRequestUserId(gqlRequest);
+	event.subjectId = serviceId;
+	event.details = isSaved
+				? QStringLiteral("%1 changed%2: %3").arg(target, byUser, parameters)
+				: QStringLiteral("%1 not changed%2 (%3): %4").arg(target, byUser, parameters, reason);
+
+	m_securityAuditLogCompPtr->ReportSecurityEvent(event);
+}
+
+
+sdl::V1_0::agentino::CServiceSecretStorePayload CServiceControllerProxyComp::SendMasterKeyRequest(
+			const ::imtgql::CGqlRequest& gqlRequest,
+			const QByteArray& eventId,
+			const QByteArray& serviceId,
+			QString& errorMessage) const
+{
+	sdl::V1_0::agentino::CServiceSecretStorePayload retVal = SendModelRequest<sdl::V1_0::agentino::CServiceSecretStorePayload>(gqlRequest, errorMessage);
+	if (!errorMessage.isEmpty()){
+		errorMessage = DescribeProxyError(serviceId, errorMessage);
+		SendErrorMessage(0, errorMessage, "CServiceControllerProxyComp");
+		ReportMasterKeyAudit(gqlRequest, eventId, serviceId, false, QString(), errorMessage);
+
+		return sdl::V1_0::agentino::CServiceSecretStorePayload();
+	}
+
+	ReportMasterKeyAudit(
+				gqlRequest,
+				eventId,
+				serviceId,
+				retVal.successful.has_value() && *retVal.successful,
+				retVal.keyId.has_value() ? *retVal.keyId : QString(),
+				retVal.message.has_value() ? *retVal.message : QString());
+
+	return retVal;
+}
+
+
+void CServiceControllerProxyComp::ReportMasterKeyAudit(
+			const ::imtgql::CGqlRequest& gqlRequest,
+			const QByteArray& eventId,
+			const QByteArray& serviceId,
+			bool isSucceeded,
+			const QString& keyId,
+			const QString& reason) const
+{
+	if (!m_securityAuditLogCompPtr.IsValid()){
+		return;
+	}
+
+	const QString userName = CServiceUpdateControllerComp::GetRequestUserName(gqlRequest);
+	const QString byUser = userName.isEmpty() ? QString() : QStringLiteral(" by '%1'").arg(userName);
+	const QString target = QStringLiteral("the secret store of the service '%1' on the agent %2")
+				.arg(QString::fromUtf8(serviceId), DescribeAgentForAudit(gqlRequest.GetHeader("clientid")));
+
+	imtauth::ISecurityAuditLog::Event event;
+	event.eventId = eventId;
+	event.outcome = isSucceeded ? imtauth::ISecurityAuditLog::O_SUCCESS : imtauth::ISecurityAuditLog::O_FAILURE;
+	event.actorId = CServiceUpdateControllerComp::GetRequestUserId(gqlRequest);
+	event.subjectId = serviceId;
+	if (eventId == QByteArrayLiteral("ServiceMasterKeyExported")){
+		event.details = isSucceeded
+					? QStringLiteral("A recovery file of the master key '%1' of %2 was exported%3").arg(keyId, target, byUser)
+					: QStringLiteral("No recovery file of the master key of %1 was exported%2: %3").arg(target, byUser, reason);
+	}
+	else if (eventId == QByteArrayLiteral("ServiceMasterKeyRotated")){
+		event.details = isSucceeded
+					? QStringLiteral("The master key of %1 was replaced by the new key '%2'%3").arg(target, keyId, byUser)
+					: QStringLiteral("The master key of %1 was not replaced%2: %3").arg(target, byUser, reason);
+	}
+	else{
+		event.details = isSucceeded
+					? QStringLiteral("The master key '%1' of %2 was restored from a recovery file%3").arg(keyId, target, byUser)
+					: QStringLiteral("The master key of %1 was not restored from a recovery file%2: %3").arg(target, byUser, reason);
+	}
+
+	m_securityAuditLogCompPtr->ReportSecurityEvent(event);
+}
+
+
+QString CServiceControllerProxyComp::DescribeAgentForAudit(const QByteArray& agentId) const
+{
+	QString name;
+	if (m_agentCollectionCompPtr.IsValid() && !agentId.isEmpty()){
+		name = m_agentCollectionCompPtr->GetElementInfo(agentId, imtbase::ICollectionInfo::EIT_NAME).toString();
+	}
+
+	return name.isEmpty()
+				? QStringLiteral("'%1'").arg(QString::fromUtf8(agentId))
+				: QStringLiteral("'%1' (%2)").arg(name, QString::fromUtf8(agentId));
+}
+
+
+QByteArrayList CServiceControllerProxyComp::GetParameterPaths(const QString& settings)
+{
+	QByteArrayList paths;
+
+	// A parameter whose data is a ParamsSet is a group: its parameters are listed instead
+	std::function<void(const QJsonObject&, const QByteArray&)> collectPaths = [&](const QJsonObject& paramsSet, const QByteArray& prefix){
+		const QJsonArray parameters = paramsSet.value(QStringLiteral("parameters")).toArray();
+		for (const QJsonValue& parameterValue : parameters){
+			const QJsonObject parameter = parameterValue.toObject();
+			const QByteArray path = prefix + parameter.value(QStringLiteral("id")).toString().toUtf8();
+			const QJsonDocument data = QJsonDocument::fromJson(parameter.value(QStringLiteral("data")).toString().toUtf8());
+			if (data.isObject() && data.object().contains(QStringLiteral("parameters"))){
+				collectPaths(data.object(), path + '/');
+			}
+			else{
+				paths << path;
+			}
+		}
+	};
+
+	collectPaths(QJsonDocument::fromJson(settings.toUtf8()).object(), QByteArray());
+
+	return paths;
 }
 
 

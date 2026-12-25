@@ -17,6 +17,7 @@
 #include <imtbase/TPluginManager.h>
 
 // Agentino includes
+#include <agentgql/CSettingsConfiguratorConnectionCollection.h>
 #include <agentinodata/CServiceInfo.h>
 #include <agentinodata/IServiceController.h>
 #include <GeneratedFiles/agentinosdl/SDL/1.0/CPP/Services_fwd.h>
@@ -91,6 +92,14 @@ private:
 				agentinodata::IServiceInfo& serviceInfo,
 				const imtservice::IConnectionCollection& connectionCollection) const;
 
+	/**
+		True when the host/ports of an input connection or dependant link of the edited descriptor differ from the
+		connections of the service.
+	*/
+	bool HasChangedConnections(
+				agentinodata::IServiceInfo& serviceInfo,
+				const imtservice::IConnectionCollection& connectionCollection) const;
+
 	bool UpdateConnectionCollectionFromService(agentinodata::IServiceInfo& serviceInfo, imtservice::IConnectionCollection& connectionCollection) const;
 
 	/**
@@ -101,8 +110,31 @@ private:
 				agentinodata::IServiceInfo& serviceInfo,
 				const imtservice::IConnectionCollection& connectionCollection) const;
 
+	/**
+		Takes the connections and the tracing level of the settings file of the service into its copy in the
+		services of the agent (see agentinodata::UpdateServiceFromConnectionCollection()).
+		\param serviceDataPtr	the service, read from the services of the agent.
+		\return	true if the copy was changed.
+	*/
+	bool UpdateServiceCopy(const QByteArray& serviceId, imtbase::IObjectCollection::DataPtr& serviceDataPtr) const;
+
 	// Checks whether another service in the collection already uses the given path.
 	bool IsServicePathInUse(const QByteArray& servicePath, const QByteArray& excludeObjectId) const;
+
+	/**
+		Connection collection over SettingsConfigurator.qml in the settings resources of the service, nullptr if the
+		service has no SettingsConfigurator.qml: then the ServiceSettings plug-in of the service is used.
+	*/
+	imtservice::IConnectionCollectionSharedPtr GetSettingsConfiguratorConnectionCollection(const QString& servicePath, const QString& settingsPath) const;
+
+	/**
+		Connection collection of the service with its settings file \a settingsPath (its SettingsPath), empty: the
+		default settings file of the service.
+	*/
+	imtservice::IConnectionCollectionSharedPtr GetConnectionCollection(const QString& servicePath, const QString& settingsPath) const;
+
+	// Connection collection of the ServiceSettings plug-in of the service.
+	imtservice::IConnectionCollectionSharedPtr GetPluginConnectionCollection(const QString& servicePath) const;
 	
 protected:
 	I_FACT(agentinodata::IServiceInfo, m_serviceInfoFactCompPtr);
@@ -133,6 +165,18 @@ protected:
 
 	typedef QMap<QByteArray, PluginInfo> PluginMap;
 	mutable PluginMap m_pluginMap;
+
+	struct SettingsConfiguratorInfo
+	{
+		// The service is read again when one of them changed (a new version was installed)
+		QDateTime binaryTime;
+		QDateTime archiveTime;	///< of the settings resources, invalid if there are none
+		std::shared_ptr<CSettingsConfiguratorConnectionCollection> collectionPtr;	///< nullptr: the service has no SettingsConfigurator.qml
+	};
+
+	typedef QMap<QByteArray, SettingsConfiguratorInfo> SettingsConfiguratorMap;
+	mutable SettingsConfiguratorMap m_settingsConfiguratorMap;
+	mutable QMutex m_settingsConfiguratorMutex;
 };
 
 

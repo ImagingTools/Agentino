@@ -107,7 +107,10 @@ QJsonObject CMessageCollectionControllerComp::GetObjectListFromRequest(
 
 	istd::TSharedInterfacePtr<imtbase::IObjectCollection> messageCollectionPtr = GetMessageCollection(serviceId, errorMessage);
 	if (!messageCollectionPtr.IsValid()){
-		SendErrorMessage(0, errorMessage, "CMessageCollectionControllerComp");
+		// Without a message the service has not written its log yet: the list is empty
+		if (!errorMessage.isEmpty()){
+			SendErrorMessage(0, errorMessage, "CMessageCollectionControllerComp");
+		}
 
 		QJsonObject rootObj;
 		QJsonObject dataObj;
@@ -225,6 +228,25 @@ istd::TSharedInterfacePtr<imtbase::IObjectCollection> CMessageCollectionControll
 	{
 			QByteArray serviceName = serviceInfoPtr->GetServiceTypeId().toUtf8();
 			QString servicePath = serviceInfoPtr->GetServicePath();
+
+			// The log the settings resources of the service give: read without the plugin
+			QString logFilePath;
+			QString resourcesErrorMessage;
+			if (FindServiceLogFile(serviceId, servicePath, logFilePath, resourcesErrorMessage)){
+				istd::TSharedInterfacePtr<imtbase::IObjectCollection> messageCollectionPtr;
+				messageCollectionPtr.FromUnique(CreateLogRepository(m_serviceLogRepositoryFactPtr, logFilePath, errorMessage));
+				if (messageCollectionPtr.IsValid()){
+					m_messageCollectionMap[serviceId] = messageCollectionPtr;
+				}
+
+				// Invalid without a message: the service has not written its log yet
+				return messageCollectionPtr;
+			}
+
+			if (!resourcesErrorMessage.isEmpty()){
+				SendWarningMessage(0, QStringLiteral("The log of the service '%1' is read with its plugin, its settings resources are not read: %2")
+							.arg(QString::fromUtf8(serviceId), resourcesErrorMessage), "CMessageCollectionControllerComp");
+			}
 
 			QFileInfo fileInfo(servicePath);
 			QString pluginPath = fileInfo.path() + "/Plugins";

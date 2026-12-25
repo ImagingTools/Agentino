@@ -365,6 +365,12 @@
                                 <Value>GetServiceStatus</Value>
                                 <Value>GetServiceSettings</Value>
                                 <Value>UpdateServiceSettings</Value>
+                                <Value>GetServiceConfigurator</Value>
+                                <Value>UpdateServiceConfiguratorSettings</Value>
+                                <Value>GetServiceSecretStore</Value>
+                                <Value>ImportServiceMasterKeyRecovery</Value>
+                                <Value>ExportServiceMasterKeyRecovery</Value>
+                                <Value>RotateServiceMasterKey</Value>
                                 <Value>AvailableConnections</Value>
                                 <Value>LoadPlugin</Value>
                                 <Value>SetOutputConnection</Value>
@@ -386,10 +392,34 @@
                     <AttributeInfo Id="ServiceController" Type="Reference" ExportId="ServiceController">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="ServiceLogRepositoryFactory" Type="Factory" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceLogRepository"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ServiceSecretStoreFactory" Type="Factory" ExportId="">
+                        <Data IsEnabled="true" Value="ServiceSecretStore"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="ServiceVersionInstaller" Type="Reference" ExportId="ServiceVersionInstaller">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
                     <AttributeInfo Id="TranslationManager" Type="Reference" ExportId="TranslationManager">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="ServiceLogRepository" PackageId="AgentinoAgentVoce" ComponentId="ServiceLogRepository">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="ServiceSecretStore" PackageId="AgentinoAgentVoce" ComponentId="ServiceSecretStore">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
                 </AttributeInfoMap>

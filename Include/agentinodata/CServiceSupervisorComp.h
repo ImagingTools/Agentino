@@ -20,7 +20,6 @@
 #include <agentinodata/IProcessHost.h>
 #include <agentinodata/IServiceController.h>
 #include <agentinodata/IServiceSupervisor.h>
-#include <agentinodata/IServiceTypeCatalog.h>
 
 
 namespace agentinodata
@@ -50,7 +49,6 @@ public:
 		I_REGISTER_INTERFACE(IServiceStatusProvider);
 		I_ASSIGN(m_serviceCollectionCompPtr, "ServiceCollection", "Authoritative service descriptors", true, "ServiceCollection");
 		I_ASSIGN(m_processHostCompPtr, "ProcessHost", "OS child-process port", true, "ProcessHost");
-		I_ASSIGN(m_typeCatalogCompPtr, "ServiceTypeCatalog", "Plugin catalog (once per type)", false, "ServiceTypeCatalog");
 		I_ASSIGN(m_stopTimeoutMsAttrPtr, "StopTimeoutMs", "Graceful stop timeout before force-kill", false, 10000);
 		I_ASSIGN(m_stableSecondsAttrPtr, "StableSeconds", "Running duration before clearing restart budget", false, 15);
 		I_ASSIGN(m_runtimeStatePathAttrPtr, "RuntimeStatePath", "JSON file for durable service PIDs (adoption)", false, "ServiceRuntimePids.json");
@@ -108,7 +106,6 @@ private:
 	ServiceRuntimeState& EnsureState(const QByteArray& serviceId);
 	bool BuildSpawnRequest(const QByteArray& serviceId, IProcessHost::SpawnRequest& request, QString& errorMessage) const;
 	RestartPolicy PolicyFor(const QByteArray& serviceId) const;
-	void RefreshTypeCatalog(const QByteArray& serviceId) const;
 	static IServiceStatusInfo::ServiceStatus ToLegacyStatus(ServiceRuntimeStatus status);
 	/**
 		Whether \a filePath is one of \a filePaths (by the canonical paths; case-insensitive on Windows).
@@ -134,7 +131,6 @@ private:
 private:
 	I_REF(imtbase::IObjectCollection, m_serviceCollectionCompPtr);
 	I_REF(IProcessHost, m_processHostCompPtr);
-	I_REF(IServiceTypeCatalog, m_typeCatalogCompPtr);
 	I_ATTR(int, m_stopTimeoutMsAttrPtr);
 	I_ATTR(int, m_stableSecondsAttrPtr);
 	I_ATTR(QString, m_runtimeStatePathAttrPtr);
