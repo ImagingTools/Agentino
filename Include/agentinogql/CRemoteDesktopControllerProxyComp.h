@@ -15,6 +15,9 @@
 #include <imtclientgql/TClientRequestManagerCompWrap.h>
 #include <GeneratedFiles/agentinosdl/SDL/1.0/CPP/RemoteDesktop_fwd.h>
 
+// Agentino includes
+#include <agentinodata/IRemoteDesktopIceServerProvider.h>
+
 
 namespace agentinogql
 {
@@ -31,6 +34,8 @@ namespace agentinogql
 	  replace them and read the screen.
 	- The operator name shown to the user comes from the authenticated user, never from the
 	  GUI.
+	- The STUN and TURN servers of the session (\c IceServers), TURN ones with short-lived
+	  credentials: none from the GUI is taken.
 	- Session ownership: only the user who opened a session may use it (fail-closed, as for
 	  the terminal).
 	- Security audit: opened, refused and closed sessions (\c SecurityAuditLog).
@@ -49,6 +54,7 @@ public:
 		I_ASSIGN(m_sslConfigurationCompPtr, "SslConfiguration", "SSL configuration of the server; its parameter 'EnableSsl' tells whether clients connect over TLS", false, "SslConfiguration");
 		I_ASSIGN(m_allowWithoutTlsCompPtr, "AllowWithoutTls", "If enabled, remote desktop sessions are allowed on a server without TLS (test setups only)", false, "AllowWithoutTls");
 		I_ASSIGN(m_securityAuditLogCompPtr, "SecurityAuditLog", "Audit log of opened, refused and closed remote desktop sessions", false, "SecurityAuditLog");
+		I_ASSIGN(m_iceServersCompPtr, "IceServers", "STUN and TURN servers of the sessions, so that computers in other networks are reached; not set: the local network only", false, "IceServers");
 	I_END_COMPONENT;
 
 	/**
@@ -96,6 +102,7 @@ private:
 	I_REF(iprm::IParamsSet, m_sslConfigurationCompPtr);
 	I_REF(iprm::IEnableableParam, m_allowWithoutTlsCompPtr);
 	I_REF(imtauth::ISecurityAuditLog, m_securityAuditLogCompPtr);
+	I_REF(agentinodata::IRemoteDesktopIceServerProvider, m_iceServersCompPtr);
 
 	// Shared by all instances (one per request handler worker), as in the terminal proxy.
 	static QMutex s_sessionOwnersMutex;

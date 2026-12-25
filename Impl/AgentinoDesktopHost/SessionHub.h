@@ -40,6 +40,12 @@ public:
 	void SetConnectionListener(ConnectionListener listener);
 	void AttachPipeline(CaptureEncodePipeline* pipeline);
 
+	/**
+		Servers of the connections made from now on, in place of those of the command line.
+		Servers libdatachannel does not take are left out and logged (without credentials).
+	*/
+	void SetIceServers(const std::vector<IceServer>& servers);
+
 	/// Signaling message of the viewer, relayed by the agent: hello, answer or candidate.
 	void OnViewerSignal(const nlohmann::json& message);
 	void Stop();
@@ -99,6 +105,7 @@ private:
 	ConnectionListener m_connectionListener;
 
 	std::mutex m_mutex;
+	std::vector<IceServer> m_iceServers; // guarded by m_mutex
 	std::map<int, std::shared_ptr<PeerSession>> m_sessions;
 	std::vector<std::shared_ptr<PeerSession>> m_closedSessions;
 	int m_nextSessionId = 1;

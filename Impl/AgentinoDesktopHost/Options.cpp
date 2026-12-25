@@ -125,7 +125,7 @@ bool Options::Parse(const std::vector<std::string>& arguments, std::string& erro
 		}
 		else if (arg == "--ice"){
 			if (!nextValue(value)) return false;
-			iceServers.emplace_back(value);
+			iceServers.push_back(IceServer{std::string(value), {}, {}});
 		}
 		else{
 			error = std::format("Unknown argument: {}", arg);

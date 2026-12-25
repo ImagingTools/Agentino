@@ -33,6 +33,7 @@
 #include <agentinogql/CAgentsSubscriberProxyControllerComp.h>
 #include <agentinogql/CTerminalOutputSubscriberProxyComp.h>
 #include <agentinogql/CRemoteDesktopControllerProxyComp.h>
+#include <agentinogql/CRemoteDesktopIceServersComp.h>
 #include <agentinogql/CRemoteDesktopEventsSubscriberProxyComp.h>
 #include <agentinogql/CAgentinoGqlRemoteRepresentationControllerComp.h>
 #include <agentinogql/CEnrollmentStoreComp.h>
@@ -71,6 +72,7 @@ typedef agentinogql::CModelChangePublisherComp ModelChangePublisher;
 typedef agentinogql::CAgentsSubscriberProxyControllerComp AgentsSubscriberProxyController;
 typedef agentinogql::CTerminalOutputSubscriberProxyComp TerminalOutputSubscriberProxy;
 typedef agentinogql::CRemoteDesktopControllerProxyComp RemoteDesktopControllerProxy;
+typedef agentinogql::CRemoteDesktopIceServersComp RemoteDesktopIceServers;
 typedef agentinogql::CRemoteDesktopEventsSubscriberProxyComp RemoteDesktopEventsSubscriberProxy;
 typedef agentinogql::CAgentinoGqlRemoteRepresentationControllerComp AgentinoGqlRemoteRepresentationController;
 typedef agentgql::TVisualStatusControllerCompWrap<AgentinoGqlRemoteRepresentationController> AgentinoRemoteVisualStatusController;

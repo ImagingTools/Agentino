@@ -26,6 +26,15 @@ enum RemoteDesktopEventKind {
 	SIGNAL
 }
 
+# A STUN or TURN server of the peer connection: computers in different networks reach each
+# other through it. TURN servers come with short-lived credentials made by the server.
+input RemoteDesktopIceServerInput {
+	# stun:host[:port], turn:host[:port][?transport=udp|tcp] or turns:host[:port]
+	url: String!
+	username: String
+	credential: String
+}
+
 input OpenRemoteDesktopSessionInput {
 	# Session without input from the operator.
 	viewOnly: Boolean
@@ -36,6 +45,9 @@ input OpenRemoteDesktopSessionInput {
 	# permission of the operator; a value sent by the GUI is replaced. The agent grants it only
 	# when the computer allows unattended access locally.
 	unattended: Boolean
+	# STUN and TURN servers of the server's settings, passed on to the helper and the viewer.
+	# Set by the server; a value sent by the GUI is replaced. None: the local network only.
+	iceServers: [RemoteDesktopIceServerInput]
 }
 
 type OpenRemoteDesktopSessionResponse {

@@ -99,12 +99,13 @@ sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse CRemoteDesktopControllerP
 
 		return sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse();
 	}
+	// Only the wish for a view-only session comes from the GUI, the rest is set here.
 	const imtgql::CGqlParamObject* inputPtr = gqlRequest.GetParamObject("input");
-	imtgql::CGqlParamObject input = inputPtr != nullptr ? *inputPtr : imtgql::CGqlParamObject();
+	imtgql::CGqlParamObject input;
 	input.InsertParam("operatorName", QVariant(ExtractUserName(gqlRequest)));
 
 	// Control needs its own permission; without it the session is view-only, whatever was asked.
-	bool viewOnly = input.GetParamArgumentValue("viewOnly").toBool();
+	bool viewOnly = inputPtr != nullptr && inputPtr->GetParamArgumentValue("viewOnly").toBool();
 	if (!viewOnly){
 		QString refusalReason;
 		if (!imtservergql::CheckPermissions(gqlRequest, m_checkPermissionCompPtr.GetPtr(), {QByteArrayLiteral("RemoteDesktopControl")}, refusalReason)){
@@ -120,6 +121,24 @@ sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse CRemoteDesktopControllerP
 	const bool unattendedRequested = imtservergql::CheckPermissions(
 				gqlRequest, m_checkPermissionCompPtr.GetPtr(), {QByteArrayLiteral("RemoteDesktopUnattended")}, unattendedRefusal);
 	input.InsertParam("unattended", QVariant(unattendedRequested));
+
+	// The servers of the connection come from the settings of the server. None: the field is left
+	// out, an agent of a version without it takes the request as before.
+	QList<imtgql::CGqlParamObject> iceServers;
+	if (m_iceServersCompPtr.IsValid()){
+		for (const agentinodata::IRemoteDesktopController::IceServer& server: m_iceServersCompPtr->GetIceServers(ExtractUserId(gqlRequest))){
+			imtgql::CGqlParamObject item;
+			item.InsertParam("url", QVariant(server.url));
+			if (!server.username.isEmpty()){
+				item.InsertParam("username", QVariant(server.username));
+				item.InsertParam("credential", QVariant(server.credential));
+			}
+			iceServers.append(item);
+		}
+	}
+	if (!iceServers.isEmpty()){
+		input.InsertParam("iceServers", iceServers);
+	}
 	agentRequest.AddParam("input", input);
 
 	sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse retVal =

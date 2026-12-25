@@ -137,12 +137,30 @@ private:
 
 } // namespace
 
-PeerSession::PeerSession(int id, SignalSender sendSignal, const Options& options, Host& host)
+PeerSession::PeerSession(int id, SignalSender sendSignal, const Options& options, std::vector<IceServer> iceServers, Host& host)
 	:m_id(id),
 	m_options(options),
+	m_iceServers(std::move(iceServers)),
 	m_host(host),
 	m_sendSignal(std::move(sendSignal))
 {
+}
+
+bool PeerSession::IsValidIceServer(const IceServer& server, std::string& error)
+{
+	try {
+		const rtc::IceServer parsed(server.url);
+		if (parsed.type == rtc::IceServer::Type::Turn && (server.username.empty() || server.credential.empty())){
+			error = "a TURN server without credentials";
+			return false;
+		}
+	}
+	catch (const std::exception& exception){
+		error = exception.what();
+		return false;
+	}
+
+	return true;
 }
 
 PeerSession::~PeerSession()
@@ -152,7 +170,17 @@ PeerSession::~PeerSession()
 
 void PeerSession::Start()
 {
-	SendSignaling({{"type", "welcome"}, {"session", m_id}, {"viewOnly", m_options.viewOnly}, {"iceServers", m_options.iceServers}});
+	// The form of RTCIceServer of the browser
+	nlohmann::json iceServers = nlohmann::json::array();
+	for (const IceServer& server : m_iceServers){
+		nlohmann::json item = {{"urls", server.url}};
+		if (!server.username.empty()){
+			item["username"] = server.username;
+			item["credential"] = server.credential;
+		}
+		iceServers.push_back(std::move(item));
+	}
+	SendSignaling({{"type", "welcome"}, {"session", m_id}, {"viewOnly", m_options.viewOnly}, {"iceServers", std::move(iceServers)}});
 	CreatePeerConnection();
 }
 
@@ -225,8 +253,15 @@ void PeerSession::CreatePeerConnection()
 	const int id = m_id;
 
 	rtc::Configuration configuration;
-	for (const std::string& url : m_options.iceServers){
-		configuration.iceServers.emplace_back(url);
+	for (const IceServer& server : m_iceServers){
+		// Checked by IsValidIceServer before; the credentials may hold any character, so they
+		// are set apart from the URL
+		rtc::IceServer iceServer(server.url);
+		if (iceServer.type == rtc::IceServer::Type::Turn){
+			iceServer.username = server.username;
+			iceServer.password = server.credential;
+		}
+		configuration.iceServers.push_back(std::move(iceServer));
 	}
 	configuration.disableAutoNegotiation = true;
 

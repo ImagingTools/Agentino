@@ -55,6 +55,24 @@
                 </AttributeInfoMap>
             </Data>
         </Element>
+        <Element Id="IceServerProvider" PackageId="AgentinoGqlPck" ComponentId="RemoteDesktopIceServers">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="CredentialLifetime" Type="Integer" ExportId="">
+                        <Data IsEnabled="true" Value="86400"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="IceServers" Type="Reference" ExportId="IceServers">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="TurnSecret" Type="Reference" ExportId="TurnSecret">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
         <Element Id="OpenRemoteDesktopSessionPermissions" PackageId="ImtServerAppPck" ComponentId="SingleCommandPermissionsProvider">
             <Data IsEnabled="true" Flags="0">
                 <AttributeInfoMap>
@@ -103,6 +121,9 @@
                     </AttributeInfo>
                     <AttributeInfo Id="ApiClient" Type="Reference" ExportId="ApiClient">
                         <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="IceServers" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="IceServerProvider"/>
                     </AttributeInfo>
                     <AttributeInfo Id="CommandIds" Type="Id[]" ExportId="">
                         <Data IsEnabled="true">

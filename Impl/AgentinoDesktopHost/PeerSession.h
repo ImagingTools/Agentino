@@ -43,7 +43,11 @@ public:
 
 	using SignalSender = std::function<void(const nlohmann::json& message)>;
 
-	PeerSession(int id, SignalSender sendSignal, const Options& options, Host& host);
+	/// \param iceServers Servers of this connection, checked with \ref IsValidIceServer.
+	PeerSession(int id, SignalSender sendSignal, const Options& options, std::vector<IceServer> iceServers, Host& host);
+
+	/// True when libdatachannel takes the URL of the server; the viewer is not sent the others.
+	static bool IsValidIceServer(const IceServer& server, std::string& error);
 	~PeerSession();
 
 	/// Sends "welcome" and the offer.
@@ -67,6 +71,7 @@ private:
 
 	const int m_id;
 	const Options& m_options;
+	const std::vector<IceServer> m_iceServers;
 	Host& m_host;
 
 	const SignalSender m_sendSignal;

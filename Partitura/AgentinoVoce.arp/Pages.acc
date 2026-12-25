@@ -60,6 +60,12 @@
                     <AttributeInfo Id="AllowRemoteDesktopWithoutTls" Type="Reference" ExportId="AllowRemoteDesktopWithoutTls">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="RemoteDesktopIceServers" Type="Reference" ExportId="RemoteDesktopIceServers">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RemoteDesktopTurnSecret" Type="Reference" ExportId="RemoteDesktopTurnSecret">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="ApplicationInfo" Type="Reference" ExportId="ApplicationInfo">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
@@ -461,6 +467,12 @@
                         <Data IsEnabled="true" Flags="0">
                             <AttributeInfoMap>
                                 <AttributeInfo Id="AllowWithoutTls" Type="Reference" ExportId="AllowRemoteDesktopWithoutTls">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="IceServers" Type="Reference" ExportId="RemoteDesktopIceServers">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="TurnSecret" Type="Reference" ExportId="RemoteDesktopTurnSecret">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
                                 <AttributeInfo Id="ApiClient" Type="Reference" ExportId="ApiClient">

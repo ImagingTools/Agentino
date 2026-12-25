@@ -6,6 +6,7 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QFileInfo>
+#include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QThread>
@@ -120,6 +121,55 @@ void CloseHandleIfValid(HANDLE& handle)
 		::CloseHandle(handle);
 	}
 	handle = nullptr;
+}
+
+
+/**
+	Writes all of \p line to a pipe.
+	\return False when the other end does not take it.
+*/
+bool WriteToPipe(HANDLE pipe, const QByteArray& line)
+{
+	const char* data = line.constData();
+	qint64 left = line.size();
+	while (left > 0){
+		DWORD written = 0;
+		if (!::WriteFile(pipe, data, DWORD(left), &written, nullptr) || written == 0){
+			return false;
+		}
+		data += written;
+		left -= written;
+	}
+
+	return true;
+}
+
+
+/**
+	The message that hands the servers of the peer connection to the helper, ahead of every
+	signal. On stdin and not on the command line: the TURN credentials are not for other
+	processes to read.
+*/
+QByteArray IceServersMessage(const QList<IRemoteDesktopController::IceServer>& servers)
+{
+	QJsonArray list;
+	for (const IRemoteDesktopController::IceServer& server: servers){
+		QJsonObject item;
+		item.insert(QStringLiteral("url"), server.url);
+		if (!server.username.isEmpty()){
+			item.insert(QStringLiteral("username"), server.username);
+		}
+		if (!server.credential.isEmpty()){
+			item.insert(QStringLiteral("credential"), server.credential);
+		}
+		list.append(item);
+	}
+
+	QJsonObject message;
+	message.insert(QStringLiteral("t"), QStringLiteral("config"));
+	message.insert(QStringLiteral("iceServers"), list);
+
+	return QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n';
 }
 
 
@@ -666,6 +716,11 @@ QByteArray CRemoteDesktopSessionManagerComp::OpenSessionOnOwnThread(const OpenOp
 		return QByteArray();
 	}
 
+	// Ahead of every signal: the helper takes the servers for the connections it makes.
+	if (!options.iceServers.isEmpty() && !WriteToPipe(stdinWrite, IceServersMessage(options.iceServers))){
+		SendWarningMessage(0, QString("Remote desktop: the servers of the connection not passed to the helper (Win32 error %1), the local network only").arg(::GetLastError()), "CRemoteDesktopSessionManagerComp");
+	}
+
 	const QByteArray sessionId = QByteArrayLiteral("rd-") + QUuid::createUuid().toByteArray(QUuid::Id128);
 
 	QMutexLocker locker(&m_mutex);
@@ -718,17 +773,10 @@ bool CRemoteDesktopSessionManagerComp::WriteMessageOnOwnThread(const QByteArray&
 	}
 
 	// The handle is closed on this thread only, so it stays valid without the lock.
-	const char* data = line.constData();
-	qint64 left = line.size();
-	while (left > 0){
-		DWORD written = 0;
-		if (!::WriteFile(stdinWrite, data, DWORD(left), &written, nullptr) || written == 0){
-			SendWarningMessage(0, QString("Remote desktop session '%1': helper does not accept input (Win32 error %2)").arg(QString(sessionId)).arg(::GetLastError()), "CRemoteDesktopSessionManagerComp");
+	if (!WriteToPipe(stdinWrite, line)){
+		SendWarningMessage(0, QString("Remote desktop session '%1': helper does not accept input (Win32 error %2)").arg(QString(sessionId)).arg(::GetLastError()), "CRemoteDesktopSessionManagerComp");
 
-			return false;
-		}
-		data += written;
-		left -= written;
+		return false;
 	}
 
 	return true;

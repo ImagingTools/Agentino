@@ -72,6 +72,17 @@ public:
 		QString data;						///< EK_SIGNAL only: signaling message of the host as JSON text.
 	};
 
+	/**
+		A STUN or TURN server of the peer connection. TURN servers come with short-lived
+		credentials made by the server.
+	*/
+	struct IceServer
+	{
+		QString url;		///< stun:host[:port], turn:host[:port][?transport=udp|tcp] or turns:host[:port]
+		QString username;
+		QString credential;
+	};
+
 	struct OpenOptions
 	{
 		bool viewOnly = false;
@@ -82,6 +93,8 @@ public:
 			allows unattended access (a local setting the server cannot change).
 		*/
 		bool unattended = false;
+		/// Servers of the peer connection; none: the computers reach each other in the local network only.
+		QList<IceServer> iceServers;
 	};
 
 	/**

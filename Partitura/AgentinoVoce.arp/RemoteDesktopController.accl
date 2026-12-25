@@ -11,6 +11,7 @@
         <Element ComponentName="CheckPermissionOr" X="1100" Y="450" Note=""/>
         <Element ComponentName="CloseRemoteDesktopSessionPermissions" X="525" Y="350" Note=""/>
         <Element ComponentName="GetRemoteDesktopEventsPermissions" X="175" Y="225" Note=""/>
+        <Element ComponentName="IceServerProvider" X="1400" Y="125" Note=""/>
         <Element ComponentName="OpenRemoteDesktopSessionPermissions" X="525" Y="225" Note=""/>
         <Element ComponentName="RemoteDesktopControllerProxy" X="1075" Y="125" Note=""/>
         <Element ComponentName="RemoteDesktopPermissions" X="675" Y="75" Note=""/>

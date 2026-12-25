@@ -53,6 +53,30 @@ SessionHub::SessionHub(const Options& options, InputInjector& input)
 	m_input(input),
 	m_targetBitrate(options.startBitrate)
 {
+	SetIceServers(options.iceServers);
+}
+
+void SessionHub::SetIceServers(const std::vector<IceServer>& servers)
+{
+	std::vector<IceServer> valid;
+	std::string urls;
+	for (const IceServer& server : servers){
+		std::string error;
+		if (PeerSession::IsValidIceServer(server, error)){
+			valid.push_back(server);
+			// The URLs hold no credentials, they come apart
+			urls += (urls.empty() ? "" : ", ") + server.url;
+		}
+		else{
+			Log("ICE server '{}' left out: {}", server.url, error);
+		}
+	}
+	if (!servers.empty()){
+		Log("ICE servers: {}", urls.empty() ? std::string("none") : urls);
+	}
+
+	std::lock_guard lock(m_mutex);
+	m_iceServers = std::move(valid);
 }
 
 SessionHub::~SessionHub()
@@ -86,7 +110,7 @@ void SessionHub::OnViewerSignal(const nlohmann::json& message)
 				previous = it->second;
 			}
 			const int id = m_nextSessionId++;
-			session = std::make_shared<PeerSession>(id, m_signalSender, m_options, *this);
+			session = std::make_shared<PeerSession>(id, m_signalSender, m_options, m_iceServers, *this);
 			m_sessions[id] = session;
 			m_currentSessionId = id;
 		}

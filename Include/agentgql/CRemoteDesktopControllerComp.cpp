@@ -116,6 +116,23 @@ sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse CRemoteDesktopControllerC
 			options.operatorName = *arguments.input->operatorName;
 		}
 		options.unattended = arguments.input->unattended.has_value() && *arguments.input->unattended;
+		if (arguments.input->iceServers.has_value()){
+			istd::TNullableValue<imtsdl::TElementList<sdl::V1_0::agentino::CRemoteDesktopIceServerInput>> serverList = *arguments.input->iceServers;
+			for (const istd::TNullableValue<sdl::V1_0::agentino::CRemoteDesktopIceServerInput>& server : *serverList.GetPtr()){
+				if (!server.has_value() || !server->url.has_value() || server->url->isEmpty()){
+					continue;
+				}
+				agentinodata::IRemoteDesktopController::IceServer iceServer;
+				iceServer.url = *server->url;
+				if (server->username.has_value()){
+					iceServer.username = *server->username;
+				}
+				if (server->credential.has_value()){
+					iceServer.credential = *server->credential;
+				}
+				options.iceServers.append(iceServer);
+			}
+		}
 	}
 
 	bool unattended = false;

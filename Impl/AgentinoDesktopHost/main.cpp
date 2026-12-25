@@ -231,6 +231,21 @@ private:
 				m_pendingHello = data;
 			}
 		}
+		else if (type == "config" && message.contains("iceServers") && message["iceServers"].is_array()){
+			// Servers of the peer connections, sent by the agent ahead of every signal
+			std::vector<IceServer> servers;
+			for (const nlohmann::json& item : message["iceServers"]){
+				try {
+					if (item.is_object()){
+						servers.push_back(IceServer{item.value("url", ""), item.value("username", ""), item.value("credential", "")});
+					}
+				}
+				catch (const std::exception& exception){
+					Log("ICE server of the agent left out: {}", exception.what());
+				}
+			}
+			m_hub.SetIceServers(servers);
+		}
 		else if (type == "close"){
 			const std::string reason = message.value("reason", "agent");
 			Log("Close requested by the agent: {}", reason);
