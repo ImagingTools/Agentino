@@ -35,6 +35,11 @@ I_EXPORT_COMPONENT(
 			"GraphQl Remote Terminal Controller");
 
 I_EXPORT_COMPONENT(
+			AgentIdentity,
+			"Agent id of this installation, bound to the computer",
+			"Agent Identity Id Machine Binding");
+
+I_EXPORT_COMPONENT(
 			AgentRegistrationClient,
 			"Announces this agent to the central server on every (re)connect",
 			"Agent Registration Client");

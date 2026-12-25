@@ -9,6 +9,7 @@
     </AcfHeader>
     <PositionMap>
         <Element ComponentName="Agent" X="875" Y="425" Note=""/>
+        <Element ComponentName="AgentIdentity" X="875" Y="675" Note=""/>
         <Element ComponentName="AgentinoAgent" X="400" Y="425" Note=""/>
         <Element ComponentName="AgentinoServer" X="125" Y="425" Note=""/>
         <Element ComponentName="ClientId" X="875" Y="575" Note=""/>
@@ -16,6 +17,8 @@
         <Element ComponentName="FileAutoPersistence" X="575" Y="50" Note=""/>
         <Element ComponentName="FileBasedSslConfiguration" X="1050" Y="325" Note=""/>
         <Element ComponentName="LoggingParams" X="650" Y="425" Note=""/>
+        <Element ComponentName="MachineBinding" X="1075" Y="575" Note=""/>
+        <Element ComponentName="MachineSecretProtector" X="1075" Y="675" Note=""/>
         <Element ComponentName="Preferences" X="575" Y="200" Note=""/>
     </PositionMap>
     <EmbeddedRegistries/>

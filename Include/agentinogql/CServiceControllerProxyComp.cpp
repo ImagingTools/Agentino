@@ -398,6 +398,8 @@ bool CServiceControllerProxyComp::ApplyServicesListReconcile(
 		return false;
 	}
 
+	ReportDuplicateServices(agentId, agentServiceIds);
+
 	const QByteArrayList mirrorIds = GetMirrorServiceIds(agentId);
 
 	QByteArrayList staleIds;
@@ -2025,6 +2027,35 @@ bool CServiceControllerProxyComp::UpdateConnectionForService(
 	}
 
 	return false;
+}
+
+
+void CServiceControllerProxyComp::ReportDuplicateServices(const QByteArray& agentId, const QByteArrayList& serviceIds)
+{
+	if (!m_agentCollectionCompPtr.IsValid()){
+		return;
+	}
+
+	const imtbase::ICollectionInfo::Ids otherAgentIds = m_agentCollectionCompPtr->GetElementIds();
+	for (const imtbase::ICollectionInfo::Id& otherAgentId : otherAgentIds){
+		if (otherAgentId == agentId){
+			continue;
+		}
+
+		const QByteArrayList otherServiceIds = GetMirrorServiceIds(otherAgentId);
+		for (const QByteArray& serviceId : serviceIds){
+			if (!otherServiceIds.contains(serviceId) || m_reportedDuplicateServices.contains(serviceId)){
+				continue;
+			}
+			m_reportedDuplicateServices.insert(serviceId);
+
+			SendWarningMessage(
+						0,
+						QStringLiteral("The agents '%1' and '%2' have a service with the same id '%3': its status and its connections are mixed up. Add the service again on one of the agents.")
+									.arg(QString::fromUtf8(agentId), QString::fromUtf8(otherAgentId), QString::fromUtf8(serviceId)),
+						"CServiceControllerProxyComp");
+		}
+	}
 }
 
 

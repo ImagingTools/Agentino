@@ -60,6 +60,8 @@ struct EnrollmentStatusChange
 struct EnrollmentRecord
 {
 	QByteArray agentId;
+	/// Random id of the agent installation; empty for agents that do not report one
+	QString installationId;
 	EnrollmentStatus status = EnrollmentStatus::Unknown;
 	QString claimedName;
 	QString computerName;
@@ -78,7 +80,9 @@ enum class GateDecision
 {
 	Active,
 	Quarantine,
-	Deny
+	Deny,
+	/// Another computer uses the id of a registered agent; the record of that agent is not changed
+	Conflict
 };
 
 

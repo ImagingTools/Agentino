@@ -20,7 +20,7 @@
 #include <imtcom/CRequestSender.h>
 #include <imtgql/CGqlContext.h>
 #include <imtgql/CGqlRequest.h>
-#include <imtrest/CHttpRequest.h>
+#include <imthttp/CHttpRequest.h>
 
 // Agentino includes
 #include <agentinodata/CServiceVersionInfo.h>
@@ -56,12 +56,12 @@ static const QByteArray s_archiveEntryNotFoundError = QByteArrayLiteral("archive
 
 // reimplemented (imtrest::IHttpFileResolver)
 
-imtrest::IProtocolEngine::StatusCode CServiceUpdateControllerComp::ResolveFile(const imtrest::CHttpRequest& request, FileDescription& file) const
+imthttp::IProtocolEngine::StatusCode CServiceUpdateControllerComp::ResolveFile(const imthttp::CHttpRequest& request, FileDescription& file) const
 {
 	if (!m_serviceVersionCollectionCompPtr.IsValid()){
 		SendErrorMessage(0, QStringLiteral("Unable to send the archive of a service version. Error: Component reference 'ServiceVersionCollection' was not set"), "CServiceUpdateControllerComp");
 
-		return imtrest::IProtocolEngine::SC_INTERNAL_ERROR;
+		return imthttp::IProtocolEngine::SC_INTERNAL_ERROR;
 	}
 
 	// The path of the request: <FileCommandId>/<version ID>/<file name> (decoded).
@@ -72,12 +72,12 @@ imtrest::IProtocolEngine::StatusCode CServiceUpdateControllerComp::ResolveFile(c
 
 	const QString commandPrefix = GetFileCommandId() + QLatin1Char('/');
 	if (!requestPath.startsWith(commandPrefix)){
-		return imtrest::IProtocolEngine::SC_NOT_FOUND;
+		return imthttp::IProtocolEngine::SC_NOT_FOUND;
 	}
 
 	const QStringList parts = requestPath.mid(commandPrefix.length()).split(QLatin1Char('/'));
 	if (parts.count() != 2 || parts[0].isEmpty() || !IsArchiveFileName(parts[1])){
-		return imtrest::IProtocolEngine::SC_NOT_FOUND;
+		return imthttp::IProtocolEngine::SC_NOT_FOUND;
 	}
 
 	const QByteArray versionId = parts[0].toUtf8();
@@ -92,7 +92,7 @@ imtrest::IProtocolEngine::StatusCode CServiceUpdateControllerComp::ResolveFile(c
 								.arg(fileName, QString::fromUtf8(versionId), request.GetRemoteAddress().toString()),
 					"CServiceUpdateControllerComp");
 
-		return imtrest::IProtocolEngine::SC_FORBIDDEN;
+		return imthttp::IProtocolEngine::SC_FORBIDDEN;
 	}
 
 	if (m_enrollmentControllerCompPtr.IsValid() && m_enrollmentControllerCompPtr->Get(agentId).status != EnrollmentStatus::Approved){
@@ -102,7 +102,7 @@ imtrest::IProtocolEngine::StatusCode CServiceUpdateControllerComp::ResolveFile(c
 								.arg(fileName, QString::fromUtf8(versionId), QString::fromUtf8(agentId)),
 					"CServiceUpdateControllerComp");
 
-		return imtrest::IProtocolEngine::SC_FORBIDDEN;
+		return imthttp::IProtocolEngine::SC_FORBIDDEN;
 	}
 
 	// Only the archives of the versions added to the server are given.
@@ -113,12 +113,12 @@ imtrest::IProtocolEngine::StatusCode CServiceUpdateControllerComp::ResolveFile(c
 	}
 
 	if (versionInfoPtr == nullptr){
-		return imtrest::IProtocolEngine::SC_NOT_FOUND;
+		return imthttp::IProtocolEngine::SC_NOT_FOUND;
 	}
 
 	const QString folderPath = GetCleanPath(versionInfoPtr->GetPath());
 	if (folderPath.isEmpty()){
-		return imtrest::IProtocolEngine::SC_NOT_FOUND;
+		return imthttp::IProtocolEngine::SC_NOT_FOUND;
 	}
 
 	// A version of the version repository: the agent downloads the archive from the repository itself.
@@ -130,13 +130,13 @@ imtrest::IProtocolEngine::StatusCode CServiceUpdateControllerComp::ResolveFile(c
 	const QFileInfo fileInfo(QDir(folderPath), fileName);
 	const QString canonicalFolderPath = QFileInfo(folderPath).canonicalFilePath();
 	if (!fileInfo.isFile() || canonicalFolderPath.isEmpty() || !IsSamePath(fileInfo.canonicalPath(), canonicalFolderPath)){
-		return imtrest::IProtocolEngine::SC_NOT_FOUND;
+		return imthttp::IProtocolEngine::SC_NOT_FOUND;
 	}
 
 	file.filePath = fileInfo.absoluteFilePath();
 	file.dataTypeId = QByteArrayLiteral("application/zip");
 
-	return imtrest::IProtocolEngine::SC_OK;
+	return imthttp::IProtocolEngine::SC_OK;
 }
 
 
@@ -2150,7 +2150,7 @@ bool CServiceUpdateControllerComp::GetRepositoryArchiveFileNames(const QString& 
 }
 
 
-imtrest::IProtocolEngine::StatusCode CServiceUpdateControllerComp::RedirectToRepositoryFile(
+imthttp::IProtocolEngine::StatusCode CServiceUpdateControllerComp::RedirectToRepositoryFile(
 			const QString& folderPath,
 			const QString& fileName,
 			const QByteArray& versionId,
@@ -2164,7 +2164,7 @@ imtrest::IProtocolEngine::StatusCode CServiceUpdateControllerComp::RedirectToRep
 								.arg(fileName, QString::fromUtf8(versionId)),
 					"CServiceUpdateControllerComp");
 
-		return imtrest::IProtocolEngine::SC_INTERNAL_ERROR;
+		return imthttp::IProtocolEngine::SC_INTERNAL_ERROR;
 	}
 
 	// A link of a file of the folder of the version: the name has no separators (IsArchiveFileName), the repository
@@ -2181,7 +2181,7 @@ imtrest::IProtocolEngine::StatusCode CServiceUpdateControllerComp::RedirectToRep
 								.arg(fileName, QString::fromUtf8(versionId), QString::fromUtf8(agentId), error),
 					"CServiceUpdateControllerComp");
 
-		return imtrest::IProtocolEngine::SC_BAD_GATEWAY;
+		return imthttp::IProtocolEngine::SC_BAD_GATEWAY;
 	}
 
 	// The agent downloads the archive from the storage agent of the repository (the ticket is in the URL). Not the
@@ -2195,7 +2195,7 @@ imtrest::IProtocolEngine::StatusCode CServiceUpdateControllerComp::RedirectToRep
 	file.headers.insert(QByteArrayLiteral("Location"), QUrl(link.url).toEncoded());
 	file.headers.insert(QByteArrayLiteral("Cache-Control"), QByteArrayLiteral("no-store"));
 
-	return imtrest::IProtocolEngine::SC_TEMPORARY_REDIRECT;
+	return imthttp::IProtocolEngine::SC_TEMPORARY_REDIRECT;
 }
 
 

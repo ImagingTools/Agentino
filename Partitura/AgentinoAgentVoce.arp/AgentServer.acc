@@ -112,11 +112,17 @@
         <Element Id="AgentRegistrationClient" PackageId="AgentGqlPck" ComponentId="AgentRegistrationClient">
             <Data IsEnabled="true" Flags="0">
                 <AttributeInfoMap>
+                    <AttributeInfo Id="AgentIdentity" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/AgentIdentity"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="ApplicationInfo" Type="Reference" ExportId="ApplicationInfo">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
                     <AttributeInfo Id="ClientIdParam" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ServerSettings/ClientId"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="ConnectionController" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="WebSocketClient"/>
                     </AttributeInfo>
                     <AttributeInfo Id="GqlClient" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="WebSocketClient"/>
@@ -941,7 +947,7 @@
                             </AttributeInfoMap>
                         </Data>
                     </Element>
-                    <Element Id="WorkerManager" PackageId="ImtRestPck" ComponentId="WorkerManager">
+                    <Element Id="WorkerManager" PackageId="ImtHttpPck" ComponentId="WorkerManager">
                         <Data IsEnabled="true" Flags="0">
                             <AttributeInfoMap>
                                 <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
@@ -969,8 +975,8 @@
                     <Interface InterfaceId="imtclientgql::IGqlClient" ComponentId="WebSocketClient"/>
                     <Interface InterfaceId="imtcom::IConnectionController" ComponentId="WebSocketClient"/>
                     <Interface InterfaceId="imtcom::IConnectionStatusProvider" ComponentId="WebSocketClient/ConnectionStatusProvider"/>
-                    <Interface InterfaceId="imtrest::IResponseDispatcher" ComponentId="WebSocketClient"/>
-                    <Interface InterfaceId="imtrest::ITransport" ComponentId="WebSocketClient"/>
+                    <Interface InterfaceId="imthttp::IResponseDispatcher" ComponentId="WebSocketClient"/>
+                    <Interface InterfaceId="imthttp::ITransport" ComponentId="WebSocketClient"/>
                     <Interface InterfaceId="istd::IChangeable" ComponentId="WebSocketClient/ConnectionStatusProvider"/>
                     <Interface InterfaceId="istd::IPolymorphic" ComponentId="WebSocketClient"/>
                 </ExportedInterfaces>
@@ -979,7 +985,7 @@
         </EmbeddedRegistry>
     </EmbeddedRegistriesList>
     <ExportedInterfaces>
-        <Interface InterfaceId="imtrest::IResponseDispatcher" ComponentId="HttpServerFramework"/>
+        <Interface InterfaceId="imthttp::IResponseDispatcher" ComponentId="HttpServerFramework"/>
         <Interface InterfaceId="istd::IPolymorphic" ComponentId="HttpServerFramework"/>
     </ExportedInterfaces>
     <ExportedComponents>

@@ -48,7 +48,7 @@ protected:
 	mutable PluginMap m_pluginMap;
 
 	// Guards 'm_pluginMap': GraphQL requests are dispatched across a worker-thread pool
-	// (see imtrest::CWorkerManagerComp, default ThreadsLimit=5), so concurrent 'GetServiceLog'
+	// (see imthttp::CWorkerManagerComp, default ThreadsLimit=5), so concurrent 'GetServiceLog'
 	// requests can call into the same component instance from different threads at once.
 	mutable QMutex m_pluginMapMutex;
 };

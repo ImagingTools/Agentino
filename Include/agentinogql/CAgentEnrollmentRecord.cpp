@@ -30,6 +30,7 @@ EnrollmentRecord CAgentEnrollmentRecord::GetRecord(const QByteArray& agentId) co
 {
 	EnrollmentRecord record;
 	record.agentId = agentId;
+	record.installationId = m_installationId;
 	record.status = m_status;
 	record.claimedName = m_claimedName;
 	record.computerName = m_computerName;
@@ -50,6 +51,7 @@ void CAgentEnrollmentRecord::SetRecord(const EnrollmentRecord& record)
 {
 	istd::CChangeNotifier changeNotifier(this);
 
+	m_installationId = record.installationId;
 	m_status = record.status;
 	m_claimedName = record.claimedName;
 	m_computerName = record.computerName;
@@ -130,6 +132,18 @@ bool CAgentEnrollmentRecord::Serialize(iser::IArchive& archive)
 	retVal = retVal && archive.Process(m_decisionNote);
 	retVal = retVal && archive.EndTag(decisionNoteTag);
 
+	iser::CArchiveTag installationIdTag("InstallationId", "Installation ID", iser::CArchiveTag::TT_LEAF);
+	retVal = retVal && archive.BeginTag(installationIdTag);
+	if (archive.IsStoring()){
+		retVal = retVal && archive.Process(m_installationId);
+	}
+	else if (retVal){
+		// Files of older versions have no installation id. The records (and the approvals in them) must be read nevertheless
+		QString installationId;
+		m_installationId = archive.Process(installationId) ? installationId : QString();
+	}
+	retVal = retVal && archive.EndTag(installationIdTag);
+
 	int historyCount = imtbase::narrow_cast<int>(m_history.count());
 	if (!archive.IsStoring()){
 		historyCount = 0;
@@ -197,6 +211,7 @@ bool CAgentEnrollmentRecord::CopyFrom(const IChangeable& object, CompatibilityMo
 	if (sourcePtr != nullptr){
 		istd::CChangeNotifier changeNotifier(this);
 
+		m_installationId = sourcePtr->m_installationId;
 		m_status = sourcePtr->m_status;
 		m_claimedName = sourcePtr->m_claimedName;
 		m_computerName = sourcePtr->m_computerName;
@@ -231,6 +246,7 @@ bool CAgentEnrollmentRecord::ResetData(CompatibilityMode /*mode*/)
 {
 	istd::CChangeNotifier changeNotifier(this);
 
+	m_installationId.clear();
 	m_status = EnrollmentStatus::Unknown;
 	m_claimedName.clear();
 	m_computerName.clear();

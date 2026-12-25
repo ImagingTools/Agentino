@@ -136,6 +136,10 @@ bool CAgentCollectionControllerComp::CreateRepresentationFromObject(
 		representationObject.enrollmentStatus = enrollmentStatusStr;
 	}
 
+	if (requestInfo.items.isIdentityWarningRequested && m_enrollmentControllerCompPtr.IsValid()){
+		representationObject.identityWarning = m_enrollmentControllerCompPtr->GetIdentityWarning(objectId);
+	}
+
 	if (requestInfo.items.isVersionRequested){
 		representationObject.version = agentPtr->GetVersion();
 	}
@@ -454,6 +458,11 @@ QJsonObject CAgentCollectionControllerComp::InsertObject(
 	}
 
 	const GateDecision decision = AdmitAgentFromRequest(gqlRequest, agentId);
+	if (decision == GateDecision::Conflict){
+		// Another computer than the registered agent: nothing of that agent may change
+		return QJsonObject{{QStringLiteral("identityStatus"), QStringLiteral("Conflict")}};
+	}
+
 	if (decision == GateDecision::Deny){
 		// Still fall through to the row upsert below: the agent itself is told it was denied
 		// via this errorMessage, but the operator still needs to see/reset it on the Agents
@@ -552,6 +561,10 @@ QJsonObject CAgentCollectionControllerComp::InsertObject(
 		else{
 			m_approvedAgents.remove(agentId);
 		}
+	}
+
+	if (m_enrollmentGateCompPtr.IsValid() && m_enrollmentGateCompPtr->TakeReconnectRequest(agentId)){
+		return QJsonObject{{QStringLiteral("identityStatus"), QStringLiteral("ReconnectRequired")}};
 	}
 
 	return QJsonObject();
@@ -737,6 +750,7 @@ GateDecision CAgentCollectionControllerComp::AdmitAgentFromRequest(
 
 	IEnrollmentGate::AgentIdentity identity;
 	identity.agentId = agentId;
+	identity.installationId = itemObj.value(QStringLiteral("installationId")).toString();
 
 	IEnrollmentGate::AgentAttributes attrs;
 	attrs.computerName = itemObj.value(QStringLiteral("computerName")).toString();

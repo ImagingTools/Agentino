@@ -12,6 +12,7 @@
 #include <agentgql/CServiceCollectionControllerComp.h>
 #include <agentgql/CServiceControllerComp.h>
 #include <agentgql/CTerminalControllerComp.h>
+#include <agentgql/CAgentIdentityComp.h>
 #include <agentgql/CAgentRegistrationClientComp.h>
 #include <agentgql/CAgentLogControllerComp.h>
 #include <agentgql/CMessageCollectionControllerComp.h>
@@ -39,6 +40,7 @@ namespace AgentGqlPck
 typedef agentgql::CServiceCollectionControllerComp ServiceCollectionController;
 typedef agentgql::CServiceControllerComp ServiceController;
 typedef agentgql::CTerminalControllerComp TerminalController;
+typedef agentgql::CAgentIdentityComp AgentIdentity;
 typedef agentgql::CAgentRegistrationClientComp AgentRegistrationClient;
 typedef agentgql::CAgentLogControllerComp AgentLogController;
 typedef agentgql::CMessageCollectionControllerComp MessageCollectionController;

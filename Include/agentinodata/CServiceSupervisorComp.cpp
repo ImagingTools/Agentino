@@ -171,7 +171,7 @@ IServiceStatusInfo::ServiceStatus CServiceSupervisorComp::GetServiceStatus(const
 
 bool CServiceSupervisorComp::StartService(const QByteArray& serviceId)
 {
-	// GQL StartService is handled on imtrest::CWorkerThread. ProcessHost / QTimer children
+	// GQL StartService is handled on imthttp::CWorkerThread. ProcessHost / QTimer children
 	// of this supervisor live on the main thread — never touch them from the worker.
 	if (QThread::currentThread() != thread()){
 		bool ok = false;

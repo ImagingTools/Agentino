@@ -36,12 +36,12 @@ protected:
 	virtual bool RegisterSubscription(
 				const QByteArray& subscriptionId,
 				const imtgql::CGqlRequest& gqlRequest,
-				const imtrest::IRequest& networkRequest,
+				const imthttp::IRequest& networkRequest,
 				QString& errorMessage) override;
 	virtual bool UnregisterSubscription(const QByteArray& connectionId, const QByteArray& subscriptionId) override;
 
-	// reimplemented (imtrest::IRequestEventHandler)
-	virtual void OnRequestDestroyed(imtrest::IRequest* request) override;
+	// reimplemented (imthttp::IRequestEventHandler)
+	virtual void OnRequestDestroyed(imthttp::IRequest* request) override;
 
 Q_SIGNALS:
 	void EmitQueryDataReceived(int resultCode = 1);
@@ -72,7 +72,7 @@ private:
 	struct RequestInfo
 	{
 		QByteArray serviceId;
-		const imtrest::IRequest* networkRequestPtr;
+		const imthttp::IRequest* networkRequestPtr;
 		imtclientgql::IGqlClient::GqlRequestPtr gqlRequestPtr;
 	};
 

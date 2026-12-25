@@ -49,6 +49,12 @@ public:
 	virtual EnrollmentRecord Get(const QByteArray& agentId) const = 0;
 	virtual QVector<EnrollmentRecord> ListByStatus(EnrollmentStatus status) const = 0;
 	virtual QVector<EnrollmentRecord> ListAll() const = 0;
+
+	/**
+		Recent doubt about the identity of an agent for the operator, e.g. another computer reports the same id.
+		\return Empty string if there is none.
+	*/
+	virtual QString GetIdentityWarning(const QByteArray& agentId) const = 0;
 };
 
 
@@ -56,7 +62,8 @@ public:
 	Admission gate for connecting agents.
 
 	There is deliberately **no cryptographic proof of identity**: an agent is
-	recognised by the agent id it reports. The gate's job is to make a first-seen
+	recognised by the agent id it reports. The installation id only tells two
+	computers with the same (copied) agent id apart. The gate's job is to make a first-seen
 	agent land in Pending and stay inert until an operator approves it — not to
 	authenticate it. Adding key-based identity later means extending AgentIdentity
 	and verifying it inside Admit; nothing else needs to change.
@@ -67,6 +74,8 @@ public:
 	struct AgentIdentity
 	{
 		QByteArray agentId;
+		/// Empty for agents that do not report one
+		QString installationId;
 	};
 
 	struct AgentAttributes
@@ -82,6 +91,12 @@ public:
 				const AgentIdentity& identity,
 				const AgentAttributes& attributes,
 				EnrollmentRecord& recordOut) = 0;
+
+	/**
+		After a conflict the server may still send the requests for \a agentId to the other computer.
+		\return \c true once for the registered agent, which has to reconnect to take the requests back.
+	*/
+	virtual bool TakeReconnectRequest(const QByteArray& agentId) = 0;
 };
 
 

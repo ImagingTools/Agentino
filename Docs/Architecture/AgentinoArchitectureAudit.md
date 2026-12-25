@@ -168,13 +168,13 @@ flowchart LR
 
 ### 2.2 Agent ↔ Server communication
 
-**Transport.** GraphQL-over-WebSocket, using the ImtCore stack (`imtclientgql`, `imtservergql`, `imtrest`).
+**Transport.** GraphQL-over-WebSocket, using the ImtCore stack (`imtclientgql`, `imtservergql`, `imthttp`).
 The agent's upstream link is `AgentinoAgentVoce.arp/AgentServer.acc → WebSocketClient`, an embedded registry
 combining:
 
 - `ImtClientGqlPck::WebSocketClient` — the dialer. Hard-coded `ClientId=1111`, `ProductId=Agent`,
   `ServerLoginParam=su`, `ServerPasswordParam=1`.
-- `ImtServerGqlPck::WebSocketServlet` + `ImtRestPck::WorkerManager` (`ThreadsLimit=100`) — meaning the "client"
+- `ImtServerGqlPck::WebSocketServlet` + `ImtHttpPck::WorkerManager` (`ThreadsLimit=100`) — meaning the "client"
   link *also serves inbound requests* on worker threads. The connection is **bidirectional and reentrant**.
 
 **Authentication.** `AuthenticationManager` + `JwtSessionController` (from `ImtAuthVoce`) with a local SQLite
@@ -494,7 +494,7 @@ flowchart LR
     servergql[agentinogql]
     qml[agentinoqml]
     loc[AgentinoLoc]
-    imtcore[[ImtCore: imtbase/imtcom/imtclientgql/imtservergql/imtrest/imtauth/imtservice]]
+    imtcore[[ImtCore: imtbase/imtcom/imtclientgql/imtservergql/imthttp/imtrest/imtauth/imtservice]]
 
     data --> imtcore
     agentgql --> data --> imtcore
@@ -1988,7 +1988,7 @@ open decision from [§7.4](#74-open-decisions--assumptions), stop and get it con
 | **`istd::IChangeable` / `CChangeNotifier` / `ChangeSet`** | Change-notification core: mutate under a notifier, observers react. |
 | **`iser::IObject` / `ISerializable`** | Serialization base interfaces. |
 | **`imod` (IModel, TSingleModelObserverBase, CModelUpdateBridge)** | Model/observer layer bridging data to views. |
-| **`imtgql` / `imtclientgql` / `imtservergql` / `imtrest`** | GraphQL request layer / GQL client / GQL server / REST+transport. The transport that [§4.5](#45-wire-protocol-redesign) tightens and [§6](#6-gui-qml-architecture--improvement-plan) hides behind ports. |
+| **`imtgql` / `imtclientgql` / `imtservergql` / `imthttp` / `imtrest`** | GraphQL request layer / GQL client / GQL server / protocols and servers (transport) / REST API. The transport that [§4.5](#45-wire-protocol-redesign) tightens and [§6](#6-gui-qml-architecture--improvement-plan) hides behind ports. |
 | **Mirror** | The server's copy of an agent's services. Being redesigned into a **projection** ([§4.9](#49-data-model)). |
 | **Revision** | Monotonic per-collection sequence number enabling delta sync ([§4.5](#45-wire-protocol-redesign)). |
 | **Endpoint / Binding** | A service's exposed connection point / a consumer's link to one ([§4.12](#412-service-connections--cross-agent-wiring)). |
