@@ -2699,6 +2699,30 @@
         <translation>Połączono, tylko podgląd</translation>
     </message>
     <message>
+        <source>Nobody is logged on to the computer to allow the connection.</source>
+        <translation>Nikt nie jest zalogowany na komputerze, aby zezwolić na połączenie.</translation>
+    </message>
+    <message>
+        <source>The computer is locked: nobody can allow the connection.</source>
+        <translation>Komputer jest zablokowany: nikt nie może zezwolić na połączenie.</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation, view only</source>
+        <translation>Połączono bez potwierdzenia, tylko podgląd</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation</source>
+        <translation>Połączono bez potwierdzenia</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt+Del</source>
+        <translation>Ctrl+Alt+Del</translation>
+    </message>
+    <message>
+        <source>Send Ctrl+Alt+Del to the remote computer, for example to unlock it</source>
+        <translation>Wyślij Ctrl+Alt+Del do komputera zdalnego, na przykład aby go odblokować</translation>
+    </message>
+    <message>
         <source>Connected</source>
         <translation>Połączono</translation>
     </message>

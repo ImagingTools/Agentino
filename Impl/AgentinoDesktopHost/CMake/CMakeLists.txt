@@ -87,6 +87,8 @@ set(DESKTOPHOST_SOURCES
 	PeerSession.cpp
 	SessionHub.h
 	SessionHub.cpp
+	InputDesktop.h
+	InputDesktop.cpp
 	InputInjector.h
 	InputInjector.cpp
 	StdioChannel.h

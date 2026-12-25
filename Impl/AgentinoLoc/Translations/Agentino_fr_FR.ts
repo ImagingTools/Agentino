@@ -2699,6 +2699,30 @@
         <translation>Connecté, affichage seul</translation>
     </message>
     <message>
+        <source>Nobody is logged on to the computer to allow the connection.</source>
+        <translation>Personne n&apos;est connecté à l&apos;ordinateur pour autoriser la connexion.</translation>
+    </message>
+    <message>
+        <source>The computer is locked: nobody can allow the connection.</source>
+        <translation>L&apos;ordinateur est verrouillé : personne ne peut autoriser la connexion.</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation, view only</source>
+        <translation>Connecté sans confirmation, affichage seul</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation</source>
+        <translation>Connecté sans confirmation</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt+Del</source>
+        <translation>Ctrl+Alt+Suppr</translation>
+    </message>
+    <message>
+        <source>Send Ctrl+Alt+Del to the remote computer, for example to unlock it</source>
+        <translation>Envoyer Ctrl+Alt+Suppr à l&apos;ordinateur distant, par exemple pour le déverrouiller</translation>
+    </message>
+    <message>
         <source>Connected</source>
         <translation>Connecté</translation>
     </message>

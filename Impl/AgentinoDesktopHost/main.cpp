@@ -1,13 +1,17 @@
-// AgentinoDesktopHost: remote desktop helper. The agent service starts it in the session of the
-// logged-on user with pipes as the standard handles; see StdioChannel for the protocol.
+// AgentinoDesktopHost: remote desktop helper. The agent service starts it in the console session
+// with pipes as the standard handles; see StdioChannel for the protocol. A service starts it with
+// the SYSTEM token, so that capture and input follow the logon, lock and UAC screens too (see
+// InputDesktop); an agent started by hand starts it as the user.
 //
-// Lifetime: confirmation (unless --no-confirmation) -> capture and the session banner ->
+// Lifetime: confirmation (unless --no-confirmation; refused when nobody is logged on or the
+// screen is locked) -> capture and the session banner ->
 // exit on "close" from the agent, end of input, the banner's "Disconnect", refusal, or after
 // --idle-timeout seconds without a connected viewer.
 
 #include "CaptureEncodePipeline.h"
 #include "Clock.h"
 #include "ConfirmWindow.h"
+#include "InputDesktop.h"
 #include "InputInjector.h"
 #include "Log.h"
 #include "Options.h"
@@ -88,7 +92,17 @@ public:
 			}
 		});
 
-		if (m_options.requireConfirmation){
+		// Only a user at the computer can allow a session: nobody logged on, or the lock screen
+		// (also a secure UAC prompt) where the window would not be seen, refuse at once.
+		if (m_options.requireConfirmation && inputdesktop::SessionUserName().empty()){
+			Log("Nobody is logged on to the session: no one can confirm");
+			Finish("rejected", "no-user");
+		}
+		else if (m_options.requireConfirmation && !inputdesktop::IsUserDesktop()){
+			Log("The input desktop is '{}': no one can confirm", Narrow(inputdesktop::Name()));
+			Finish("rejected", "locked");
+		}
+		else if (m_options.requireConfirmation){
 			SendState("waiting-confirmation");
 			m_confirm = std::make_unique<ConfirmWindow>(Widen(m_options.operatorName), m_options.viewOnly, m_options.confirmTimeoutSec,
 						[controller](ConfirmWindow::Result result) {
@@ -201,6 +215,14 @@ private:
 		const std::string type = message.value("t", "");
 		if (type == "signal" && message.contains("data")){
 			const nlohmann::json& data = message["data"];
+			if (data.is_object() && data.value("type", "") == "sas"){
+				// Ctrl+Alt+Del cannot be injected; the agent (a service) calls SendSAS.
+				if (m_state == State::Accepted && !m_options.viewOnly){
+					Log("Ctrl+Alt+Del requested by the operator");
+					m_channel.Write({{"t", "sas"}});
+				}
+				return;
+			}
 			if (m_state == State::Accepted){
 				m_hub.OnViewerSignal(data);
 			}
@@ -404,8 +426,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 
 	DWORD sessionId = 0;
 	ProcessIdToSessionId(GetCurrentProcessId(), &sessionId);
-	Log("Started in session {}, operator '{}', confirmation {}, view only {}",
+	Log("Started in session {} as {}, user '{}', input desktop '{}', operator '{}', confirmation {}, view only {}",
 				sessionId,
+				inputdesktop::IsLocalSystem() ? "LocalSystem" : "the user",
+				Narrow(inputdesktop::SessionUserName()),
+				Narrow(inputdesktop::Name()),
 				options.operatorName,
 				options.requireConfirmation ? "on" : "off",
 				options.viewOnly ? "yes" : "no");

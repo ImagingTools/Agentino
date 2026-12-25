@@ -185,6 +185,15 @@ static void FillProduct(imtlic::IProductInfo& productInfo){
 
 	agentManagementFeatureInfo->InsertSubFeature(remoteDesktopControlFeatureInfo.PopPtr());
 
+	istd::TDelPtr<imtlic::CFeatureInfo> remoteDesktopUnattendedFeatureInfo;
+	remoteDesktopUnattendedFeatureInfo.SetPtr(new imtlic::CFeatureInfo);
+	remoteDesktopUnattendedFeatureInfo->SetFeatureId("RemoteDesktopUnattended");
+	remoteDesktopUnattendedFeatureInfo->SetFeatureName(QT_TRANSLATE_NOOP("Feature", "Remote Desktop: Unattended Access"));
+	remoteDesktopUnattendedFeatureInfo->SetOptional(false);
+	remoteDesktopUnattendedFeatureInfo->SetIsPermission(true);
+
+	agentManagementFeatureInfo->InsertSubFeature(remoteDesktopUnattendedFeatureInfo.PopPtr());
+
 	agentinoManagementFeatureInfo->InsertSubFeature(agentManagementFeatureInfo.PopPtr());
 
 	istd::TDelPtr<imtlic::CFeatureInfo> topologyManagementFeatureInfo;

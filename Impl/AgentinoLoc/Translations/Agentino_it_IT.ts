@@ -2699,6 +2699,30 @@
         <translation>Connesso, solo visualizzazione</translation>
     </message>
     <message>
+        <source>Nobody is logged on to the computer to allow the connection.</source>
+        <translation>Nessuno ha effettuato l&apos;accesso al computer per consentire la connessione.</translation>
+    </message>
+    <message>
+        <source>The computer is locked: nobody can allow the connection.</source>
+        <translation>Il computer è bloccato: nessuno può consentire la connessione.</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation, view only</source>
+        <translation>Connesso senza conferma, solo visualizzazione</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation</source>
+        <translation>Connesso senza conferma</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt+Del</source>
+        <translation>Ctrl+Alt+Canc</translation>
+    </message>
+    <message>
+        <source>Send Ctrl+Alt+Del to the remote computer, for example to unlock it</source>
+        <translation>Invia Ctrl+Alt+Canc al computer remoto, ad esempio per sbloccarlo</translation>
+    </message>
+    <message>
         <source>Connected</source>
         <translation>Connesso</translation>
     </message>

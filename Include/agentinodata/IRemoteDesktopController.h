@@ -76,14 +76,21 @@ public:
 	{
 		bool viewOnly = false;
 		QString operatorName;
+		/**
+			Without the confirmation of the user. The server asks for it for an operator with the
+			RemoteDesktopUnattended permission; the agent grants it only when the computer itself
+			allows unattended access (a local setting the server cannot change).
+		*/
+		bool unattended = false;
 	};
 
 	/**
-		Start a session: launches the helper in the session of the logged-on user, which asks
-		the user for confirmation.
+		Start a session: launches the helper in the console session. The helper asks the user for
+		confirmation unless the session is unattended.
+		\param unattended Filled with true when the session runs without confirmation.
 		\return The new session identifier or an empty value on failure (\p errorMessage set).
 	*/
-	virtual QByteArray OpenSession(const OpenOptions& options, QString& errorMessage) = 0;
+	virtual QByteArray OpenSession(const OpenOptions& options, bool& unattended, QString& errorMessage) = 0;
 
 	/**
 		Pass a signaling message of the viewer (JSON object as text) to the helper.

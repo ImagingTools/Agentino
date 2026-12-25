@@ -124,8 +124,67 @@ void CloseHandleIfValid(HANDLE& handle)
 
 
 /**
-	Start \p commandLine in the session of the user logged on to the console, with the two
-	pipe ends as its only inherited handles.
+	True when this process runs as LocalSystem (the agent service).
+*/
+bool IsLocalSystem()
+{
+	HANDLE token = nullptr;
+	if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &token)){
+		return false;
+	}
+
+	BYTE buffer[SECURITY_MAX_SID_SIZE + sizeof(TOKEN_USER)] = {};
+	DWORD size = 0;
+	bool retVal = false;
+	if (::GetTokenInformation(token, TokenUser, buffer, sizeof(buffer), &size)){
+		retVal = ::IsWellKnownSid(reinterpret_cast<TOKEN_USER*>(buffer)->User.Sid, WinLocalSystemSid) != FALSE;
+	}
+	::CloseHandle(token);
+
+	return retVal;
+}
+
+
+/**
+	The token of this process (LocalSystem) moved to \p sessionId. A helper started with it can
+	open every desktop of that session: the logon, lock and UAC screens too, and the logon
+	screen when nobody is logged on.
+*/
+HANDLE CreateSystemTokenForSession(DWORD sessionId, QString& errorMessage)
+{
+	HANDLE processToken = nullptr;
+	if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY, &processToken)){
+		errorMessage = QString("Unable to open the token of the agent: Win32 error %1").arg(::GetLastError());
+
+		return nullptr;
+	}
+
+	HANDLE primaryToken = nullptr;
+	const BOOL duplicated = ::DuplicateTokenEx(processToken, TOKEN_ALL_ACCESS, nullptr, SecurityImpersonation, TokenPrimary, &primaryToken);
+	::CloseHandle(processToken);
+	if (!duplicated){
+		errorMessage = QString("Unable to duplicate the token of the agent: Win32 error %1").arg(::GetLastError());
+
+		return nullptr;
+	}
+
+	// Needs SeTcbPrivilege, which LocalSystem has enabled.
+	DWORD targetSession = sessionId;
+	if (!::SetTokenInformation(primaryToken, TokenSessionId, &targetSession, sizeof(targetSession))){
+		errorMessage = QString("Unable to move the token of the agent to session %1: Win32 error %2").arg(sessionId).arg(::GetLastError());
+		::CloseHandle(primaryToken);
+
+		return nullptr;
+	}
+
+	return primaryToken;
+}
+
+
+/**
+	Start \p commandLine in the console session, with the two pipe ends as its only inherited
+	handles: as LocalSystem when the agent is the service, otherwise as the console user (or as
+	the agent itself when it runs in the console session).
 */
 bool LaunchInConsoleSession(
 			const QString& program,
@@ -147,7 +206,13 @@ bool LaunchInConsoleSession(
 
 	HANDLE userToken = nullptr;
 	HANDLE primaryToken = nullptr;
-	if (::WTSQueryUserToken(consoleSession, &userToken)){
+	if (IsLocalSystem()){
+		primaryToken = CreateSystemTokenForSession(consoleSession, errorMessage);
+		if (primaryToken == nullptr){
+			return false;
+		}
+	}
+	else if (::WTSQueryUserToken(consoleSession, &userToken)){
 		const BOOL duplicated = ::DuplicateTokenEx(userToken, MAXIMUM_ALLOWED, nullptr, SecurityIdentification, TokenPrimary, &primaryToken);
 		::CloseHandle(userToken);
 		if (!duplicated){
@@ -276,12 +341,13 @@ bool LaunchInConsoleSession(
 
 // reimplemented (agentinodata::IRemoteDesktopController)
 
-QByteArray CRemoteDesktopSessionManagerComp::OpenSession(const OpenOptions& options, QString& errorMessage)
+QByteArray CRemoteDesktopSessionManagerComp::OpenSession(const OpenOptions& options, bool& unattended, QString& errorMessage)
 {
 	QByteArray retVal;
+	unattended = false;
 
 	RunOnComponentThread([&](){
-		retVal = OpenSessionOnOwnThread(options, errorMessage);
+		retVal = OpenSessionOnOwnThread(options, unattended, errorMessage);
 	});
 
 	return retVal;
@@ -445,9 +511,81 @@ QString CRemoteDesktopSessionManagerComp::HelperPath() const
 }
 
 
+bool CRemoteDesktopSessionManagerComp::IsUnattendedAllowedLocally()
+{
+#if defined(Q_OS_WIN)
+	DWORD value = 0;
+	DWORD size = sizeof(value);
+	const LSTATUS status = ::RegGetValueW(
+				HKEY_LOCAL_MACHINE,
+				L"SOFTWARE\\ImagingTools\\Agentino\\RemoteDesktop",
+				L"AllowUnattended",
+				RRF_RT_REG_DWORD,
+				nullptr,
+				&value,
+				&size);
+
+	return status == ERROR_SUCCESS && value == 1;
+#else
+	return false;
+#endif
+}
+
+
+void CRemoteDesktopSessionManagerComp::SendSecureAttentionSequence(const QByteArray& sessionId, const Session& session)
+{
+	if (session.viewOnly){
+		SendWarningMessage(0, QString("Remote desktop session '%1': Ctrl+Alt+Del refused in a view-only session").arg(QString(sessionId)), "CRemoteDesktopSessionManagerComp");
+
+		return;
+	}
+
+#if defined(Q_OS_WIN)
+	// SendSAS (sas.dll) is honoured for a service running as LocalSystem when the policy
+	// SoftwareSASGeneration allows services (1 or 3); otherwise Windows ignores it silently.
+	using SendSasFunction = void (WINAPI*)(BOOL);
+	static const SendSasFunction sendSas = []() -> SendSasFunction {
+		const HMODULE module = ::LoadLibraryExW(L"sas.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+		if (module == nullptr){
+			return nullptr;
+		}
+
+		return reinterpret_cast<SendSasFunction>(reinterpret_cast<void*>(::GetProcAddress(module, "SendSAS")));
+	}();
+	if (sendSas == nullptr){
+		SendWarningMessage(0, QString("Remote desktop session '%1': Ctrl+Alt+Del is not available (sas.dll)").arg(QString(sessionId)), "CRemoteDesktopSessionManagerComp");
+
+		return;
+	}
+
+	DWORD policy = 0;
+	DWORD size = sizeof(policy);
+	const bool policyAllows = ::RegGetValueW(
+				HKEY_LOCAL_MACHINE,
+				L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+				L"SoftwareSASGeneration",
+				RRF_RT_REG_DWORD,
+				nullptr,
+				&policy,
+				&size) == ERROR_SUCCESS && (policy == 1 || policy == 3);
+	if (!policyAllows || !IsLocalSystem()){
+		SendWarningMessage(
+					0,
+					QString("Remote desktop session '%1': Ctrl+Alt+Del is ignored by Windows unless the agent runs as a service and the policy SoftwareSASGeneration allows services").arg(QString(sessionId)),
+					"CRemoteDesktopSessionManagerComp");
+	}
+
+	sendSas(FALSE);
+	SendInfoMessage(0, QString("Remote desktop session '%1': Ctrl+Alt+Del sent").arg(QString(sessionId)), "CRemoteDesktopSessionManagerComp");
+#else
+	Q_UNUSED(sessionId);
+#endif
+}
+
+
 #if defined(Q_OS_WIN)
 
-QByteArray CRemoteDesktopSessionManagerComp::OpenSessionOnOwnThread(const OpenOptions& options, QString& errorMessage)
+QByteArray CRemoteDesktopSessionManagerComp::OpenSessionOnOwnThread(const OpenOptions& options, bool& unattended, QString& errorMessage)
 {
 	{
 		QMutexLocker locker(&m_mutex);
@@ -476,6 +614,14 @@ QByteArray CRemoteDesktopSessionManagerComp::OpenSessionOnOwnThread(const OpenOp
 	}
 	if (options.viewOnly){
 		arguments << QStringLiteral("--view-only");
+	}
+	// Without confirmation only when this computer allows it, whatever the server asked for.
+	unattended = options.unattended && IsUnattendedAllowedLocally();
+	if (unattended){
+		arguments << QStringLiteral("--no-confirmation");
+	}
+	else if (options.unattended){
+		SendInfoMessage(0, QStringLiteral("Remote desktop: unattended access is not allowed on this computer, the user is asked"), "CRemoteDesktopSessionManagerComp");
 	}
 	const int confirmTimeout = m_confirmTimeoutAttrPtr.IsValid() ? *m_confirmTimeoutAttrPtr : 30;
 	arguments << QStringLiteral("--confirm-timeout") << QString::number(qMax(5, confirmTimeout));
@@ -525,6 +671,7 @@ QByteArray CRemoteDesktopSessionManagerComp::OpenSessionOnOwnThread(const OpenOp
 	QMutexLocker locker(&m_mutex);
 
 	Session* sessionPtr = new Session;
+	sessionPtr->viewOnly = options.viewOnly;
 	sessionPtr->processHandle = processHandle;
 	sessionPtr->stdinWrite = stdinWrite;
 	sessionPtr->stdoutRead = stdoutRead;
@@ -548,8 +695,10 @@ QByteArray CRemoteDesktopSessionManagerComp::OpenSessionOnOwnThread(const OpenOp
 
 	SendInfoMessage(
 				0,
-				QString("Remote desktop session '%1' started for '%2'%3")
-							.arg(QString(sessionId), operatorName, options.viewOnly ? QStringLiteral(" (view only)") : QString()),
+				QString("Remote desktop session '%1' started for '%2'%3%4")
+							.arg(QString(sessionId), operatorName,
+										options.viewOnly ? QStringLiteral(" (view only)") : QString(),
+										unattended ? QStringLiteral(" (unattended)") : QString()),
 				"CRemoteDesktopSessionManagerComp");
 
 	return sessionId;
@@ -645,8 +794,9 @@ void CRemoteDesktopSessionManagerComp::RemoveSession(const QByteArray& sessionId
 
 #else // Q_OS_WIN
 
-QByteArray CRemoteDesktopSessionManagerComp::OpenSessionOnOwnThread(const OpenOptions& /*options*/, QString& errorMessage)
+QByteArray CRemoteDesktopSessionManagerComp::OpenSessionOnOwnThread(const OpenOptions& /*options*/, bool& unattended, QString& errorMessage)
 {
+	unattended = false;
 	errorMessage = QStringLiteral("Remote desktop is not supported on this platform yet");
 	SendErrorMessage(0, errorMessage, "CRemoteDesktopSessionManagerComp");
 
@@ -734,6 +884,11 @@ void CRemoteDesktopSessionManagerComp::OnHelperLine(const QByteArray& sessionId,
 								.arg(QString(sessionId), message.value(QStringLiteral("state")).toString(),
 											reason.isEmpty() ? QString() : QStringLiteral(" (") + reason + QLatin1Char(')')),
 					"CRemoteDesktopSessionManagerComp");
+	}
+	else if (type == QStringLiteral("sas")){
+		if (session.active){
+			SendSecureAttentionSequence(sessionId, session);
+		}
 	}
 	else if (type == QStringLiteral("signal")){
 		if (!session.active || !message.value(QStringLiteral("data")).isObject()){

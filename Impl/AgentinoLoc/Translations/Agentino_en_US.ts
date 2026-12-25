@@ -2699,6 +2699,30 @@
         <translation>Connected, view only</translation>
     </message>
     <message>
+        <source>Nobody is logged on to the computer to allow the connection.</source>
+        <translation>Nobody is logged on to the computer to allow the connection.</translation>
+    </message>
+    <message>
+        <source>The computer is locked: nobody can allow the connection.</source>
+        <translation>The computer is locked: nobody can allow the connection.</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation, view only</source>
+        <translation>Connected without confirmation, view only</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation</source>
+        <translation>Connected without confirmation</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt+Del</source>
+        <translation>Ctrl+Alt+Del</translation>
+    </message>
+    <message>
+        <source>Send Ctrl+Alt+Del to the remote computer, for example to unlock it</source>
+        <translation>Send Ctrl+Alt+Del to the remote computer, for example to unlock it</translation>
+    </message>
+    <message>
         <source>Connected</source>
         <translation>Connected</translation>
     </message>

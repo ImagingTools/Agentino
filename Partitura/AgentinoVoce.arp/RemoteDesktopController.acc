@@ -7,7 +7,7 @@
             <Version Id="1023" Number="396034" Description="Qt Framework"/>
         </VersionInfos>
     </AcfHeader>
-    <Description>Server-side remote desktop GraphQL proxy (agentinogql::CRemoteDesktopControllerProxyComp): forwards each request to the agent named by the &quot;clientid&quot; header, requires TLS (SslConfiguration) unless AllowWithoutTls is enabled, sets the operator name from the authenticated user, keeps the session owner and writes the security audit. Permissions: RemoteDesktopView or RemoteDesktopControl; control of mouse and keyboard needs RemoteDesktopControl. The OnRemoteDesktopEventsChanged bridge lives in ServerBase.acc (Subscribers/RemoteDesktopEventsSubscriberProxy).</Description>
+    <Description>Server-side remote desktop GraphQL proxy (agentinogql::CRemoteDesktopControllerProxyComp): forwards each request to the agent named by the &quot;clientid&quot; header, requires TLS (SslConfiguration) unless AllowWithoutTls is enabled, sets the operator name from the authenticated user, keeps the session owner and writes the security audit. Permissions: RemoteDesktopView or RemoteDesktopControl; control of mouse and keyboard needs RemoteDesktopControl; RemoteDesktopUnattended in addition asks the agent to skip the user confirmation (the agent grants it only where its local policy allows). The OnRemoteDesktopEventsChanged bridge lives in ServerBase.acc (Subscribers/RemoteDesktopEventsSubscriberProxy).</Description>
     <Keywords>RemoteDesktop Remote Desktop Server Company='ImagingTools' Project='Agentino'</Keywords>
     <ElementsList>
         <Element Id="CheckPermissionOr" PackageId="ImtAuthPck" ComponentId="CheckPermissionOr">

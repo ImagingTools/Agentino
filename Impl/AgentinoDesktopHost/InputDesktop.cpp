@@ -1,0 +1,127 @@
+#include "InputDesktop.h"
+
+#include "Log.h"
+
+#include <windows.h>
+#include <wtsapi32.h>
+
+#include <vector>
+
+#pragma comment(lib, "wtsapi32.lib")
+
+namespace desktophost::inputdesktop
+{
+
+namespace
+{
+
+// Everything the capture and input threads do on a desktop (reading it, SendInput, the hooks of
+// Desktop Duplication).
+constexpr ACCESS_MASK DesktopAccess = DESKTOP_READOBJECTS | DESKTOP_WRITEOBJECTS | DESKTOP_CREATEWINDOW
+			| DESKTOP_CREATEMENU | DESKTOP_HOOKCONTROL | DESKTOP_JOURNALRECORD | DESKTOP_JOURNALPLAYBACK
+			| DESKTOP_ENUMERATE | DESKTOP_SWITCHDESKTOP | GENERIC_READ | GENERIC_WRITE;
+
+std::wstring DesktopName(HDESK desktop)
+{
+	if (desktop == nullptr){
+		return {};
+	}
+	DWORD needed = 0;
+	GetUserObjectInformationW(desktop, UOI_NAME, nullptr, 0, &needed);
+	if (needed == 0){
+		return {};
+	}
+	std::vector<wchar_t> buffer(needed / sizeof(wchar_t) + 1, L'\0');
+	if (!GetUserObjectInformationW(desktop, UOI_NAME, buffer.data(), static_cast<DWORD>(buffer.size() * sizeof(wchar_t)), &needed)){
+		return {};
+	}
+	return buffer.data();
+}
+
+} // namespace
+
+std::wstring Name()
+{
+	const HDESK desktop = OpenInputDesktop(0, FALSE, GENERIC_READ);
+	if (desktop == nullptr){
+		return {};
+	}
+	std::wstring name = DesktopName(desktop);
+	CloseDesktop(desktop);
+	return name;
+}
+
+bool IsUserDesktop()
+{
+	return _wcsicmp(Name().c_str(), L"Default") == 0;
+}
+
+bool AttachThread()
+{
+	// The desktop this thread was switched to last; the one it started on is not ours to close.
+	thread_local HDESK attached = nullptr;
+
+	const HDESK input = OpenInputDesktop(0, FALSE, DesktopAccess);
+	if (input == nullptr){
+		return false;
+	}
+
+	const std::wstring inputName = DesktopName(input);
+	const std::wstring threadName = DesktopName(GetThreadDesktop(GetCurrentThreadId()));
+	if (!inputName.empty() && _wcsicmp(inputName.c_str(), threadName.c_str()) == 0){
+		CloseDesktop(input);
+		return true;
+	}
+
+	if (!SetThreadDesktop(input)){
+		// Callers retry often: the same failure is logged once.
+		thread_local std::wstring failedName;
+		if (failedName != inputName){
+			Log("Cannot switch a thread to the desktop '{}': error {}", Narrow(inputName), GetLastError());
+			failedName = inputName;
+		}
+		CloseDesktop(input);
+		return false;
+	}
+
+	if (attached != nullptr){
+		CloseDesktop(attached);
+	}
+	attached = input;
+	Log("Thread {} follows the input desktop '{}'", GetCurrentThreadId(), Narrow(inputName));
+	return true;
+}
+
+std::wstring SessionUserName()
+{
+	DWORD sessionId = 0;
+	if (!ProcessIdToSessionId(GetCurrentProcessId(), &sessionId)){
+		return {};
+	}
+	LPWSTR buffer = nullptr;
+	DWORD bytes = 0;
+	if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, sessionId, WTSUserName, &buffer, &bytes) || buffer == nullptr){
+		return {};
+	}
+	std::wstring name = buffer;
+	WTSFreeMemory(buffer);
+	return name;
+}
+
+bool IsLocalSystem()
+{
+	HANDLE token = nullptr;
+	if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)){
+		return false;
+	}
+	BYTE buffer[SECURITY_MAX_SID_SIZE + sizeof(TOKEN_USER)] = {};
+	DWORD size = 0;
+	bool retVal = false;
+	if (GetTokenInformation(token, TokenUser, buffer, sizeof(buffer), &size)){
+		retVal = IsWellKnownSid(reinterpret_cast<TOKEN_USER*>(buffer)->User.Sid, WinLocalSystemSid) != FALSE;
+	}
+	CloseHandle(token);
+	return retVal;
+}
+
+} // namespace desktophost::inputdesktop

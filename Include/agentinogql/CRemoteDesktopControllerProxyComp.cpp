@@ -113,12 +113,20 @@ sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse CRemoteDesktopControllerP
 		}
 	}
 	input.InsertParam("viewOnly", QVariant(viewOnly));
+
+	// Without confirmation only for an operator with its permission; the agent still needs the
+	// local policy of the computer. A value sent by the GUI is replaced.
+	QString unattendedRefusal;
+	const bool unattendedRequested = imtservergql::CheckPermissions(
+				gqlRequest, m_checkPermissionCompPtr.GetPtr(), {QByteArrayLiteral("RemoteDesktopUnattended")}, unattendedRefusal);
+	input.InsertParam("unattended", QVariant(unattendedRequested));
 	agentRequest.AddParam("input", input);
 
 	sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse retVal =
 				ForwardToAgent<sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse>(agentRequest, errorMessage);
 
 	const bool started = errorMessage.isEmpty() && retVal.sessionId.HasValue() && !retVal.sessionId.GetValue().isEmpty();
+	const bool unattended = started && retVal.unattended.HasValue() && retVal.unattended.GetValue();
 	if (started){
 		QMutexLocker locker(&s_sessionOwnersMutex);
 		s_sessionOwners.insert(retVal.sessionId.GetValue(), ExtractUserId(gqlRequest));
@@ -129,7 +137,11 @@ sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse CRemoteDesktopControllerP
 				started ? s_auditSessionOpened : s_auditSessionRefused,
 				started,
 				started
-							? QStringLiteral("Session '%1' requested on the agent '%2'%3").arg(QString::fromUtf8(retVal.sessionId.GetValue()), QString::fromUtf8(agentId), viewOnly ? QStringLiteral(" (view only)") : QString())
+							? QStringLiteral("Session '%1' requested on the agent '%2'%3%4").arg(
+										QString::fromUtf8(retVal.sessionId.GetValue()),
+										QString::fromUtf8(agentId),
+										viewOnly ? QStringLiteral(" (view only)") : QString(),
+										unattended ? QStringLiteral(" (unattended, without confirmation)") : QString())
 							: QStringLiteral("Not started on the agent '%1': %2").arg(QString::fromUtf8(agentId), errorMessage));
 
 	return retVal;

@@ -1317,6 +1317,30 @@
         <translation>Verbunden, nur Ansicht</translation>
     </message>
     <message>
+        <source>Nobody is logged on to the computer to allow the connection.</source>
+        <translation>Am Computer ist niemand angemeldet, der die Verbindung erlauben könnte.</translation>
+    </message>
+    <message>
+        <source>The computer is locked: nobody can allow the connection.</source>
+        <translation>Der Computer ist gesperrt: niemand kann die Verbindung erlauben.</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation, view only</source>
+        <translation>Ohne Bestätigung verbunden, nur Ansicht</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation</source>
+        <translation>Ohne Bestätigung verbunden</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt+Del</source>
+        <translation>Strg+Alt+Entf</translation>
+    </message>
+    <message>
+        <source>Send Ctrl+Alt+Del to the remote computer, for example to unlock it</source>
+        <translation>Strg+Alt+Entf an den entfernten Computer senden, zum Beispiel um ihn zu entsperren</translation>
+    </message>
+    <message>
         <source>Connected</source>
         <translation>Verbunden</translation>
     </message>

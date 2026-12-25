@@ -115,12 +115,15 @@ sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse CRemoteDesktopControllerC
 		if (arguments.input->operatorName.has_value()){
 			options.operatorName = *arguments.input->operatorName;
 		}
+		options.unattended = arguments.input->unattended.has_value() && *arguments.input->unattended;
 	}
 
-	const QByteArray sessionId = m_sessionManagerCompPtr->OpenSession(options, errorMessage);
+	bool unattended = false;
+	const QByteArray sessionId = m_sessionManagerCompPtr->OpenSession(options, unattended, errorMessage);
 
 	response.sessionId = sessionId;
 	response.started = !sessionId.isEmpty();
+	response.unattended = unattended;
 
 	return response;
 }

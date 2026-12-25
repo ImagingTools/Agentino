@@ -97,6 +97,10 @@
                                 <Dependencies/>
                                 <SubFeatures/>
                             </Object>
+                            <Object FeatureId="RemoteDesktopUnattended" FeatureName="Remote Desktop: Unattended Access" FeatureDescription="Together with Remote Desktop: View or Control, connect without the user's confirmation, also to the logon and lock screen (only on computers where unattended access is allowed locally)" Optional="false">
+                                <Dependencies/>
+                                <SubFeatures/>
+                            </Object>
                         </SubFeatures>
                     </Object>
                     <Object FeatureId="TopologyManagement" FeatureName="Topology Management" FeatureDescription="" Optional="false">

@@ -1,6 +1,7 @@
 #include "CaptureEncodePipeline.h"
 
 #include "Clock.h"
+#include "InputDesktop.h"
 #include "Log.h"
 
 #include <objbase.h>
@@ -53,6 +54,10 @@ void CaptureEncodePipeline::SetTargetBitrate(uint32_t bitrate)
 
 bool CaptureEncodePipeline::Initialize()
 {
+	// Duplication of the logon, lock or UAC screen needs this thread on that desktop. Access is
+	// lost on every desktop switch, so each new start follows the input desktop again.
+	inputdesktop::AttachThread();
+
 	std::string error;
 	if (!m_capture.Open(m_options.monitor, error)){
 		if (error != m_lastInitError){

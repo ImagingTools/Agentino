@@ -23,15 +23,26 @@ namespace agentinodata
 	Default implementation of \ref IRemoteDesktopController (Windows; other platforms refuse
 	to open a session).
 
-	Each session is one AgentinoDesktopHost process in the session of the user logged on to
-	the console (\c WTSQueryUserToken + \c CreateProcessAsUserW on \c winsta0\\default). Its
-	standard input and output are anonymous pipes, and only these two handles are inherited
+	Each session is one AgentinoDesktopHost process in the console session. The agent service
+	starts it with its own (SYSTEM) token moved to that session, so that capture and input
+	follow the logon, lock and UAC screens; an agent started by hand starts it with the token of
+	the console user (\c WTSQueryUserToken), or as itself. Its standard input and output are
+	anonymous pipes, and only these two handles are inherited
 	(\c PROC_THREAD_ATTRIBUTE_HANDLE_LIST): nobody else can talk to the helper. The protocol
 	is one JSON object per line (see AgentinoDesktopHost/StdioChannel.h): signaling and state
 	from the helper become session events, helper log lines go to the agent log.
 
 	The helper asks the user for confirmation, shows a banner while the session is allowed
 	and ends the session on its own (refusal, the banner's button, no viewer for a while).
+
+	Unattended sessions (no confirmation) need both the request of the server (operator with
+	the RemoteDesktopUnattended permission) and the local policy of the computer: the value
+	\c AllowUnattended = 1 (REG_DWORD) under \c HKLM\\SOFTWARE\\ImagingTools\\Agentino\\RemoteDesktop,
+	writable by local administrators only (the installer sets it on request). The server cannot
+	change it, so a compromised server does not get unattended access to the computers.
+
+	Ctrl+Alt+Del asked by the operator reaches \c SendSAS of the agent service; Windows honours
+	it only when the policy \c SoftwareSASGeneration allows services (the installer sets it).
 
 	\note Thread affinity as in \ref CTerminalSessionManagerComp: process and pipe handles are
 	used on this component's thread only (\ref RunOnComponentThread); the event lists are
@@ -56,7 +67,7 @@ public:
 	I_END_COMPONENT;
 
 	// reimplemented (agentinodata::IRemoteDesktopController)
-	virtual QByteArray OpenSession(const OpenOptions& options, QString& errorMessage) override;
+	virtual QByteArray OpenSession(const OpenOptions& options, bool& unattended, QString& errorMessage) override;
 	virtual bool SendSignal(const QByteArray& sessionId, const QString& data) override;
 	virtual bool CloseSession(const QByteArray& sessionId) override;
 	virtual QList<Event> GetEvents(
@@ -77,6 +88,7 @@ private:
 		qint64 nextSequence = 0;
 		SessionState state = SS_STARTING;
 		bool active = true;
+		bool viewOnly = false;
 		QByteArray pendingOutput; // incomplete line from the helper
 
 #if defined(AGENTINO_TERMINAL_WIN)
@@ -91,7 +103,7 @@ private:
 	template <class Func>
 	void RunOnComponentThread(Func func);
 
-	QByteArray OpenSessionOnOwnThread(const OpenOptions& options, QString& errorMessage);
+	QByteArray OpenSessionOnOwnThread(const OpenOptions& options, bool& unattended, QString& errorMessage);
 	bool WriteMessageOnOwnThread(const QByteArray& sessionId, const QByteArray& line);
 	void OnHelperOutput(const QByteArray& sessionId, const QByteArray& data);
 	void OnHelperLine(const QByteArray& sessionId, Session& session, const QByteArray& line);
@@ -102,6 +114,10 @@ private:
 	void ScheduleRemoval(const QByteArray& sessionId);
 	void RemoveSession(const QByteArray& sessionId);
 	QString HelperPath() const;
+	/// The local policy of this computer: unattended sessions allowed (see the class description).
+	static bool IsUnattendedAllowedLocally();
+	/// Ctrl+Alt+Del for the session: SendSAS from the agent service.
+	void SendSecureAttentionSequence(const QByteArray& sessionId, const Session& session);
 
 private:
 	/** Events kept per session; signaling needs a few dozen. */

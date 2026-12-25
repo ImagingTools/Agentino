@@ -2699,6 +2699,30 @@
         <translation>Ansluten, endast visning</translation>
     </message>
     <message>
+        <source>Nobody is logged on to the computer to allow the connection.</source>
+        <translation>Ingen är inloggad på datorn för att tillåta anslutningen.</translation>
+    </message>
+    <message>
+        <source>The computer is locked: nobody can allow the connection.</source>
+        <translation>Datorn är låst: ingen kan tillåta anslutningen.</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation, view only</source>
+        <translation>Ansluten utan bekräftelse, endast visning</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation</source>
+        <translation>Ansluten utan bekräftelse</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt+Del</source>
+        <translation>Ctrl+Alt+Del</translation>
+    </message>
+    <message>
+        <source>Send Ctrl+Alt+Del to the remote computer, for example to unlock it</source>
+        <translation>Skicka Ctrl+Alt+Del till fjärrdatorn, till exempel för att låsa upp den</translation>
+    </message>
+    <message>
         <source>Connected</source>
         <translation>Ansluten</translation>
     </message>

@@ -6,8 +6,8 @@ schema {
 	version: 1.0
 }
 
-# Remote desktop: the agent starts AgentinoDesktopHost in the session of the logged-on user;
-# video and input go peer-to-peer over WebRTC. Only signaling (SDP offer/answer, ICE
+# Remote desktop: the agent starts AgentinoDesktopHost in the console session; video and input
+# go peer-to-peer over WebRTC. Only signaling (SDP offer/answer, ICE
 # candidates) and the session state pass through the server and the agent.
 
 # Values must stay in sync with agentinodata::IRemoteDesktopController::SessionState.
@@ -32,11 +32,17 @@ input OpenRemoteDesktopSessionInput {
 	# Shown to the user in the confirmation window and the session banner. Set by the
 	# server from the authenticated user; a value sent by the GUI is replaced.
 	operatorName: String
+	# Without the confirmation of the user. Set by the server from the RemoteDesktopUnattended
+	# permission of the operator; a value sent by the GUI is replaced. The agent grants it only
+	# when the computer allows unattended access locally.
+	unattended: Boolean
 }
 
 type OpenRemoteDesktopSessionResponse {
 	sessionId: ID!
 	started: Boolean!
+	# The session runs without confirmation.
+	unattended: Boolean
 }
 
 # One signaling message of the viewer (hello, answer, candidate) as JSON text.
