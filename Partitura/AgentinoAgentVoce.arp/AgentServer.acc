@@ -7,7 +7,7 @@
             <Version Id="1023" Number="396034" Description="Qt Framework"/>
         </VersionInfos>
     </AcfHeader>
-    <Description>AgentHandlers serve the agent's own HTTP and WebSocket ports (its web UI): without the terminal session manager, so the terminal is refused there. ServerChannelHandlers serve the connection to the Agentino server, which authenticates the operators and checks their permissions.</Description>
+    <Description>AgentHandlers serve the agent's own HTTP and WebSocket ports (its web UI): without the terminal session manager, so the terminal is refused there, and they serve only logged-in callers apart from the login itself. ServerChannelHandlers serve the connection to the Agentino server, which authenticates the operators and checks their permissions.</Description>
     <Keywords></Keywords>
     <ElementsList>
         <Element Id="AgentHandlers" PackageId="AgentinoAgentVoce" ComponentId="Handlers">
@@ -33,6 +33,9 @@
                     </AttributeInfo>
                     <AttributeInfo Id="DatabaseEngine" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="DatabaseEngine"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="DenyAnonymousRequests" Type="Boolean" ExportId="">
+                        <Data IsEnabled="true" Value="true"/>
                     </AttributeInfo>
                     <AttributeInfo Id="FeatureContainer" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="FeatureContainer"/>
@@ -651,6 +654,9 @@
                 <AttributeInfoMap>
                     <AttributeInfo Id="AuthenticationManager" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="AuthenticationManager"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="DenyAnonymousSubscriptions" Type="Boolean" ExportId="">
+                        <Data IsEnabled="true" Value="true"/>
                     </AttributeInfo>
                     <AttributeInfo Id="GqlSubscriberControllers" Type="Reference[]" ExportId="">
                         <Data IsEnabled="true">
