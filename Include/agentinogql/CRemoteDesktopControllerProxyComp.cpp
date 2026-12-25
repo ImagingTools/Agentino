@@ -119,7 +119,7 @@ sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse CRemoteDesktopControllerP
 	// local policy of the computer. A value sent by the GUI is replaced.
 	QString unattendedRefusal;
 	const bool unattendedRequested = imtservergql::CheckPermissions(
-				gqlRequest, m_checkPermissionCompPtr.GetPtr(), {QByteArrayLiteral("RemoteDesktopUnattended")}, unattendedRefusal);
+				gqlRequest, m_checkPermissionCompPtr.GetPtr(), {QByteArrayLiteral("/AgentinoManagement/AgentManagement/RemoteDesktopUnattended")}, unattendedRefusal);
 	input.InsertParam("unattended", QVariant(unattendedRequested));
 
 	// The servers of the connection come from the settings of the server. None: the field is left
