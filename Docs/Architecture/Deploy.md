@@ -18,12 +18,39 @@
 
 ## Enrollment
 
-1. Agent generates fingerprint under AppData `agent_identity.key`.
-2. On connect: `GetEnrollmentChallenge` → `AgentAdd` with `challengeResponse`.
-3. First agent may be bootstrap-approved; later agents **Pending** until **Approvals** page (`su` can approve).
-4. `RequireChallengeResponse` defaults to **true**.
+1. The agent id is `ClientId` in `AgentinoAgentSettings.xml`. If it is empty, the agent creates one at the start.
+2. On connect and every 60 s the agent sends `AgentAdd` with its id, installation id, computer name, version and OS.
+3. Every new id is **Pending** until an operator approves it on the **Agents** page. There is no automatic approval and
+   no cryptographic proof of identity.
+
+### Agent id and computer
+
+The agent stores `MachineBinding` next to `ClientId`: the agent id and a random installation id, encrypted with DPAPI
+(scope of the machine) on Windows, or with a keyed hash of the machine id on Linux. Settings copied to another computer
+are recognised by it, and the agent creates a new id there. If the check is not possible, the id is kept and an error is
+logged.
+
+The server stores the installation id in `AgentEnrollment.xml` and compares it on every `AgentAdd`:
+
+| Reported | Result |
+|----------|--------|
+| Same installation id | Accepted, also with a new computer name |
+| Other installation id | Conflict: the record is not changed, the agent creates a new id and becomes **Pending** |
+| No installation id (older agent), other computer name, registered computer connected in the last 3 minutes | Conflict: the record is not changed; the older agent has to get a new `ClientId` by hand |
+| No installation id on one side, other computer name, registered computer not connected | Accepted with a warning; computer name, version and OS are not changed. **Suspend** and **Resume** accept the new name |
+
+After a conflict the registered agent reconnects at its next `AgentAdd`, because the server sends its requests to the
+computer that connected last. Agents of older versions do not do this and have to be restarted.
+
+A cloned disk image with the same machine key and the same computer name cannot be recognised.
+
+### Prepared settings (installers)
+
+- Leave `ClientId` and `MachineBinding` empty.
+- Create the ids of the services in `ServicesSettings.xml` during the installation. They have to be unique among all
+  agents; the server logs a warning about duplicates.
 
 ## Operator UI
 
-- **Topology**, **Agents**, **Approvals** pages on the server GUI.
-- Approvals: Pending list, Approve / Reject.
+- **Topology** and **Agents** pages on the server GUI.
+- **Agents**: list of all agents, Approve / Reject / Suspend / Resume / Revoke / Reset.

@@ -17,6 +17,7 @@
                         <Data IsEnabled="true">
                             <Values>
                                 <Value>ClientId</Value>
+                                <Value>MachineBinding</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -24,11 +25,36 @@
                         <Data IsEnabled="true">
                             <Values>
                                 <Value>ClientId</Value>
+                                <Value>MachineBinding</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
                     <AttributeInfo Id="TypeId" Type="Id" ExportId="">
                         <Data IsEnabled="true" Value="Default"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="AgentIdentity" PackageId="AgentGqlPck" ComponentId="AgentIdentity">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="MachineBindingParam" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="MachineBinding"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="SecretProtector" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="MachineSecretProtector"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="SettingsPersistence" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="FileAutoPersistence/AutoPersistence"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="StoredIdParam" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ClientId"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="TracingConfiguration" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="LoggingParams/TracingConfiguration"/>
                     </AttributeInfo>
                 </AttributeInfoMap>
             </Data>
@@ -181,6 +207,24 @@
                 <AttributeInfoMap/>
             </Data>
         </Element>
+        <Element Id="MachineBinding" PackageId="BasePck" ComponentId="TextParam">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="DefaultText" Type="Text" ExportId="">
+                        <Data IsEnabled="true" Value=""/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="MachineSecretProtector" PackageId="ImtCryptPck" ComponentId="SystemSecretProtector">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="MachineScope" Type="Boolean" ExportId="">
+                        <Data IsEnabled="true" Value="true"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
         <Element Id="Preferences" PackageId="BasePck" ComponentId="ComposedParamsSet">
             <Data IsEnabled="true" Flags="0">
                 <AttributeInfoMap>
@@ -217,14 +261,15 @@
     <ExportedInterfaces>
         <Interface InterfaceId="imod::IModel" ComponentId="Preferences"/>
         <Interface InterfaceId="iprm::IParamsSet" ComponentId="Preferences"/>
-        <Interface InterfaceId="iprm::ITextParam" ComponentId="ClientId"/>
+        <Interface InterfaceId="iprm::ITextParam" ComponentId="AgentIdentity"/>
         <Interface InterfaceId="iser::ISerializable" ComponentId="Preferences"/>
         <Interface InterfaceId="istd::IChangeable" ComponentId="Preferences"/>
     </ExportedInterfaces>
     <ExportedComponents>
+        <Component ExportedId="AgentIdentity" ComponentId="AgentIdentity"/>
         <Component ExportedId="AgentinoServerConnectionInterface" ComponentId="AgentinoServer/ServerConnectionInterface"/>
         <Component ExportedId="AutoPersistence" ComponentId="FileAutoPersistence/AutoPersistence"/>
-        <Component ExportedId="ClientId" ComponentId="ClientId"/>
+        <Component ExportedId="ClientId" ComponentId="AgentIdentity"/>
         <Component ExportedId="FileBasedSslConfiguration" ComponentId="FileBasedSslConfiguration"/>
         <Component ExportedId="Preferences" ComponentId="Preferences"/>
         <Component ExportedId="ServerConnectionInterface" ComponentId="AgentinoAgent/ServerConnectionInterface"/>

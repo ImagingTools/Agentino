@@ -4,7 +4,9 @@
 
 // Qt includes
 #include <QtCore/QDateTime>
+#include <QtCore/QHash>
 #include <QtCore/QMutex>
+#include <QtCore/QSet>
 
 // ACF includes
 #include <icomp/CComponentBase.h>
@@ -45,6 +47,8 @@ public:
 		I_REGISTER_INTERFACE(IEnrollmentController);
 		I_REGISTER_INTERFACE(IEnrollmentGate);
 		I_ASSIGN(m_recordCollectionCompPtr, "RecordCollection", "Durable per-agent enrollment records (agent id = element id)", true, "RecordCollection");
+		I_ASSIGN(m_liveIntervalSecAttrPtr, "LiveIntervalSec", "A computer seen within this time counts as connected when two computers without installation id report the same agent id; longer than the re-announce interval of the agents", true, 180);
+		I_ASSIGN(m_warningIntervalSecAttrPtr, "WarningIntervalSec", "How long an identity warning is shown after its last cause", true, 600);
 	I_END_COMPONENT;
 
 	// reimplemented (IEnrollmentController)
@@ -56,14 +60,39 @@ public:
 	virtual EnrollmentRecord Get(const QByteArray& agentId) const override;
 	virtual QVector<EnrollmentRecord> ListByStatus(EnrollmentStatus status) const override;
 	virtual QVector<EnrollmentRecord> ListAll() const override;
+	virtual QString GetIdentityWarning(const QByteArray& agentId) const override;
 
 	// reimplemented (IEnrollmentGate)
 	virtual GateDecision Admit(
 				const AgentIdentity& identity,
 				const AgentAttributes& attributes,
 				EnrollmentRecord& recordOut) override;
+	virtual bool TakeReconnectRequest(const QByteArray& agentId) override;
 
 private:
+	enum class IdentityCheck
+	{
+		/// The agent of the record
+		Match,
+		/// Another computer name, but nothing proves a second computer
+		Doubtful,
+		/// Another computer than the one of the record
+		Conflict
+	};
+
+	struct IdentityWarning
+	{
+		QString text;
+		QDateTime at;
+	};
+
+	IdentityCheck CheckIdentity(const EnrollmentRecord& record, const AgentIdentity& identity, const QString& computerName, const QDateTime& now) const;
+	/**
+		Remembers the warning; logs it and adds it to the history of \a record once per computer.
+		\return \c true if the warning is new.
+	*/
+	bool AddIdentityWarning(EnrollmentRecord& record, const QString& computerName, const QString& text, const QDateTime& now);
+
 	bool SetStatus(
 				const QByteArray& agentId,
 				EnrollmentStatus status,
@@ -79,6 +108,19 @@ private:
 
 private:
 	I_REF(imtbase::IObjectCollection, m_recordCollectionCompPtr);
+
+	I_ATTR(int, m_liveIntervalSecAttrPtr);
+	I_ATTR(int, m_warningIntervalSecAttrPtr);
+
+	// Agent id -> computer name in lower case -> last announce
+	QHash<QByteArray, QHash<QString, QDateTime>> m_seenComputers;
+	QHash<QByteArray, IdentityWarning> m_identityWarnings;
+	QSet<QString> m_reportedWarnings;
+	// Agent id -> names in lower case of computers proven to be other ones than the registered agent
+	QHash<QByteArray, QSet<QString>> m_conflictingComputers;
+	// Agent id -> new computer name, accepted by the next approval of the operator
+	QHash<QByteArray, QString> m_doubtfulNames;
+	QSet<QByteArray> m_reconnectRequests;
 
 	mutable QMutex m_mutex;
 };
