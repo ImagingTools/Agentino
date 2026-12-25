@@ -68,6 +68,9 @@
         <Element Id="AgentinoHandlers" PackageId="AgentinoVoce" ComponentId="Handlers">
             <Data IsEnabled="true" Flags="2">
                 <AttributeInfoMap>
+                    <AttributeInfo Id="AllowRemoteDesktopWithoutTls" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/AllowRemoteDesktopWithoutTls"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="AdminCollections" Type="Reference[]" ExportId="">
                         <Data IsEnabled="true">
                             <Values>
@@ -134,6 +137,9 @@
                     </AttributeInfo>
                     <AttributeInfo Id="SecurityAuditLog" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="SecurityAuditLog"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="SslConfiguration" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/FileBasedSslConfiguration"/>
                     </AttributeInfo>
                     <AttributeInfo Id="ServerConnectionInterface" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ServerSettings/ServerConnectionInterface"/>
@@ -1061,6 +1067,7 @@
                                 <Value>ServiceStatusSubscriberController</Value>
                                 <Value>Subscribers/LogSubscriberProxyController</Value>
                                 <Value>Subscribers/TerminalOutputSubscriberProxy</Value>
+                                <Value>Subscribers/RemoteDesktopEventsSubscriberProxy</Value>
                                 <Value>RoleCollectionDocumentService</Value>
                                 <Value>UserCollectionDocumentService</Value>
                                 <Value>UserGroupCollectionDocumentService</Value>
@@ -1399,6 +1406,39 @@
                             </AttributeInfoMap>
                         </Data>
                     </Element>
+                    <Element Id="RemoteDesktopEventsSubscriberProxy" PackageId="AgentinoGqlPck" ComponentId="RemoteDesktopEventsSubscriberProxy">
+                        <Data IsEnabled="true" Flags="0">
+                            <AttributeInfoMap>
+                                <AttributeInfo Id="CommandIds" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>OnRemoteDesktopEventsChanged</Value>
+                                        </Values>
+                                    </Data>
+                                </AttributeInfo>
+                                <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="ReadPermissions" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>/AgentinoManagement/AgentManagement/RemoteDesktopView</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/RemoteDesktopControl</Value>
+                                        </Values>
+                                    </Data>
+                                </AttributeInfo>
+                                <AttributeInfo Id="RequestManager" Type="Reference" ExportId="RequestManager">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="SubscriptionManager" Type="Reference" ExportId="SubscriptionManager">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="TracingConfiguration" Type="Reference" ExportId="TracingConfiguration">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                            </AttributeInfoMap>
+                        </Data>
+                    </Element>
                     <Element Id="TerminalOutputSubscriberProxy" PackageId="AgentinoGqlPck" ComponentId="TerminalOutputSubscriberProxy">
                         <Data IsEnabled="true" Flags="0">
                             <AttributeInfoMap>
@@ -1508,6 +1548,7 @@
                     <Component ExportedId="ServiceCollectionSubscriberController" ComponentId="ServiceCollectionSubscriberController"/>
                     <Component ExportedId="ServiceStatusCollectionSubscriberController" ComponentId="ServiceStatusCollectionSubscriberController"/>
                     <Component ExportedId="ServiceVersionUpdatesSubscriber" ComponentId="ServiceVersionUpdatesSubscriber"/>
+                    <Component ExportedId="RemoteDesktopEventsSubscriberProxy" ComponentId="RemoteDesktopEventsSubscriberProxy"/>
                     <Component ExportedId="TerminalOutputSubscriberProxy" ComponentId="TerminalOutputSubscriberProxy"/>
                     <Component ExportedId="TopologySubscriber" ComponentId="TopologySubscriber"/>
                     <Component ExportedId="UserGroupsSubscriberController" ComponentId="UserGroupsSubscriberController"/>

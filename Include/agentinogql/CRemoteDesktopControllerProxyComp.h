@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: LicenseRef-Agentino-Commercial
+#pragma once
+
+
+// Qt includes
+#include <QtCore/QMap>
+#include <QtCore/QMutex>
+
+// ACF includes
+#include <iprm/IEnableableParam.h>
+#include <iprm/IParamsSet.h>
+
+// ImtCore includes
+#include <imtauth/ISecurityAuditLog.h>
+#include <imtclientgql/TClientRequestManagerCompWrap.h>
+#include <GeneratedFiles/agentinosdl/SDL/1.0/CPP/RemoteDesktop_fwd.h>
+
+
+namespace agentinogql
+{
+
+
+/**
+	Server side proxy for the remote desktop feature.
+
+	Forwards every request to the agent named by the \c clientid header, like
+	\ref CTerminalControllerProxyComp, and adds what only the server can decide:
+	- TLS: a session is refused unless the server runs with TLS (\c SslConfiguration,
+	  parameter \c EnableSsl) or \c AllowWithoutTls is enabled (test setups). Signaling
+	  carries the DTLS fingerprints of the peers: over plain HTTP anyone on the path could
+	  replace them and read the screen.
+	- The operator name shown to the user comes from the authenticated user, never from the
+	  GUI.
+	- Session ownership: only the user who opened a session may use it (fail-closed, as for
+	  the terminal).
+	- Security audit: opened, refused and closed sessions (\c SecurityAuditLog).
+
+	\ingroup RemoteDesktop
+*/
+class CRemoteDesktopControllerProxyComp:
+			public imtclientgql::TClientRequestManagerCompWrap<
+										sdl::V1_0::agentino::CRemoteDesktopGqlHandlerCompBase>
+{
+public:
+	typedef imtclientgql::TClientRequestManagerCompWrap<
+				sdl::V1_0::agentino::CRemoteDesktopGqlHandlerCompBase> BaseClass;
+
+	I_BEGIN_COMPONENT(CRemoteDesktopControllerProxyComp);
+		I_ASSIGN(m_sslConfigurationCompPtr, "SslConfiguration", "SSL configuration of the server; its parameter 'EnableSsl' tells whether clients connect over TLS", false, "SslConfiguration");
+		I_ASSIGN(m_allowWithoutTlsCompPtr, "AllowWithoutTls", "If enabled, remote desktop sessions are allowed on a server without TLS (test setups only)", false, "AllowWithoutTls");
+		I_ASSIGN(m_securityAuditLogCompPtr, "SecurityAuditLog", "Audit log of opened, refused and closed remote desktop sessions", false, "SecurityAuditLog");
+	I_END_COMPONENT;
+
+	/**
+		\return true if \p userId opened the session \p sessionId and it was not closed since.
+		Used by the subscription proxy as well.
+	*/
+	static bool IsSessionOwner(const QByteArray& sessionId, const QByteArray& userId);
+
+protected:
+	// reimplemented (sdl::V1_0::agentino::CRemoteDesktopGqlHandlerCompBase)
+	virtual sdl::V1_0::agentino::CRemoteDesktopEventsResponse OnGetRemoteDesktopEvents(
+				const sdl::V1_0::agentino::CGetRemoteDesktopEventsGqlRequest& getRemoteDesktopEventsRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse OnOpenRemoteDesktopSession(
+				const sdl::V1_0::agentino::COpenRemoteDesktopSessionGqlRequest& openRemoteDesktopSessionRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CSendRemoteDesktopSignalResponse OnSendRemoteDesktopSignal(
+				const sdl::V1_0::agentino::CSendRemoteDesktopSignalGqlRequest& sendRemoteDesktopSignalRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+	virtual sdl::V1_0::agentino::CCloseRemoteDesktopSessionResponse OnCloseRemoteDesktopSession(
+				const sdl::V1_0::agentino::CCloseRemoteDesktopSessionGqlRequest& closeRemoteDesktopSessionRequest,
+				const ::imtgql::CGqlRequest& gqlRequest,
+				QString& errorMessage) const override;
+
+private:
+	template <class SdlResponse>
+	SdlResponse ForwardToAgent(const imtgql::CGqlRequest& gqlRequest, QString& errorMessage) const;
+
+	bool IsTlsSatisfied() const;
+	bool CheckSessionOwnership(const imtgql::CGqlRequest& gqlRequest, QString& errorMessage) const;
+	void ReportAudit(
+				const imtgql::CGqlRequest& gqlRequest,
+				const QByteArray& eventId,
+				bool success,
+				const QString& details) const;
+
+	static QByteArray ExtractSessionId(const imtgql::CGqlRequest& gqlRequest);
+	static QByteArray ExtractUserId(const imtgql::CGqlRequest& gqlRequest);
+	static QString ExtractUserName(const imtgql::CGqlRequest& gqlRequest);
+
+private:
+	I_REF(iprm::IParamsSet, m_sslConfigurationCompPtr);
+	I_REF(iprm::IEnableableParam, m_allowWithoutTlsCompPtr);
+	I_REF(imtauth::ISecurityAuditLog, m_securityAuditLogCompPtr);
+
+	// Shared by all instances (one per request handler worker), as in the terminal proxy.
+	static QMutex s_sessionOwnersMutex;
+	static QMap<QByteArray, QByteArray> s_sessionOwners; // sessionId -> owning userId
+};
+
+
+} // namespace agentinogql

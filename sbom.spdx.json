@@ -117,6 +117,78 @@
       "copyrightText": "NOASSERTION",
       "description": "ZIP compression/decompression library",
       "homepage": "https://github.com/stachenov/quazip"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-libdatachannel",
+      "name": "libdatachannel",
+      "versionInfo": "0.25.0",
+      "downloadLocation": "https://github.com/paullouisageneau/libdatachannel",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MPL-2.0",
+      "licenseDeclared": "MPL-2.0",
+      "copyrightText": "NOASSERTION",
+      "description": "WebRTC library (peer connection, data channels, media transport) of the remote desktop helper AgentinoDesktopHost",
+      "homepage": "https://github.com/paullouisageneau/libdatachannel"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-libjuice",
+      "name": "libjuice",
+      "versionInfo": "1.7.6",
+      "downloadLocation": "https://github.com/paullouisageneau/libjuice",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MPL-2.0",
+      "licenseDeclared": "MPL-2.0",
+      "copyrightText": "NOASSERTION",
+      "description": "ICE library (bundled with libdatachannel)",
+      "homepage": "https://github.com/paullouisageneau/libjuice"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-libsrtp",
+      "name": "libsrtp",
+      "versionInfo": "2.8.0",
+      "downloadLocation": "https://github.com/cisco/libsrtp",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-3-Clause",
+      "licenseDeclared": "BSD-3-Clause",
+      "copyrightText": "NOASSERTION",
+      "description": "SRTP library (bundled with libdatachannel)",
+      "homepage": "https://github.com/cisco/libsrtp"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-usrsctp",
+      "name": "usrsctp",
+      "versionInfo": "6a768c4",
+      "downloadLocation": "https://github.com/sctplab/usrsctp",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-3-Clause",
+      "licenseDeclared": "BSD-3-Clause",
+      "copyrightText": "NOASSERTION",
+      "description": "SCTP library for the data channels (bundled with libdatachannel, commit 6a768c4)",
+      "homepage": "https://github.com/sctplab/usrsctp"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-plog",
+      "name": "plog",
+      "versionInfo": "94899e0",
+      "downloadLocation": "https://github.com/SergiusTheBest/plog",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "description": "Logging library (bundled with libdatachannel, commit 94899e0)",
+      "homepage": "https://github.com/SergiusTheBest/plog"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-nlohmann-json",
+      "name": "nlohmann/json",
+      "versionInfo": "3.12.0",
+      "downloadLocation": "https://github.com/nlohmann/json",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "description": "JSON library (bundled with libdatachannel, also used by AgentinoDesktopHost)",
+      "homepage": "https://github.com/nlohmann/json"
     }
   ],
   "relationships": [
@@ -164,6 +236,41 @@
       "spdxElementId": "SPDXRef-Package-ACF",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-Qt"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-Agentino",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-libdatachannel"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-libdatachannel",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-libjuice"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-libdatachannel",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-libsrtp"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-libdatachannel",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-usrsctp"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-libdatachannel",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-plog"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-libdatachannel",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-nlohmann-json"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-libdatachannel",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-OpenSSL"
     }
   ]
 }

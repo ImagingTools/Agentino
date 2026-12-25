@@ -163,6 +163,31 @@
                 </AttributeInfoMap>
             </Data>
         </Element>
+        <Element Id="RemoteDesktopEventsPublisher" PackageId="AgentGqlPck" ComponentId="RemoteDesktopEventsPublisher">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="CommandIds" Type="Id[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>OnRemoteDesktopEventsChanged</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Model" Type="Reference" ExportId="RemoteDesktopSessionManager">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RemoteDesktopController" Type="Reference" ExportId="RemoteDesktopSessionManager">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RequestManager" Type="Reference" ExportId="WebSocketClient">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
         <Element Id="ServiceLogSubscriberController" PackageId="AgentGqlPck" ComponentId="ServiceLogSubscriberController">
             <Data IsEnabled="true" Flags="0">
                 <AttributeInfoMap>
@@ -243,6 +268,7 @@
         <Component ExportedId="LocalServiceStatusSubscriberController" ComponentId="LocalServiceStatusSubscriberController"/>
         <Component ExportedId="LocalTopologySubscriberController" ComponentId="LocalTopologySubscriberController"/>
         <Component ExportedId="RemoteServiceCollectionSubscriberController" ComponentId="RemoteServiceCollectionSubscriberController"/>
+        <Component ExportedId="RemoteDesktopEventsPublisher" ComponentId="RemoteDesktopEventsPublisher"/>
         <Component ExportedId="ServiceLogSubscriberController" ComponentId="ServiceLogSubscriberController"/>
         <Component ExportedId="ServiceStatusSubscriberController" ComponentId="ServiceStatusSubscriberController"/>
         <Component ExportedId="TerminalOutputPublisher" ComponentId="TerminalOutputPublisher"/>

@@ -89,6 +89,14 @@
                                 <Dependencies/>
                                 <SubFeatures/>
                             </Object>
+                            <Object FeatureId="RemoteDesktopView" FeatureName="Remote Desktop: View" FeatureDescription="See the screen of the logged-on user of a managed agent (the user confirms each session)" Optional="false">
+                                <Dependencies/>
+                                <SubFeatures/>
+                            </Object>
+                            <Object FeatureId="RemoteDesktopControl" FeatureName="Remote Desktop: Control" FeatureDescription="See the screen and control mouse and keyboard of the logged-on user of a managed agent (the user confirms each session)" Optional="false">
+                                <Dependencies/>
+                                <SubFeatures/>
+                            </Object>
                         </SubFeatures>
                     </Object>
                     <Object FeatureId="TopologyManagement" FeatureName="Topology Management" FeatureDescription="" Optional="false">

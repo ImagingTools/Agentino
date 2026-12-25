@@ -68,6 +68,18 @@ DocumentViewBase {
 		multiPageView.addPage("Terminal", qsTr("Terminal"), terminalPageComp, "Icons/Terminal")
 	}
 
+	// The screen of the agent's computer: web only (RemoteScreen is a type of the JQML runtime),
+	// with RemoteDesktopView or RemoteDesktopControl. The user of the computer allows each session.
+	function ensureRemoteDesktopPage(){
+		if (isNewAgent || Qt.platform.os !== "web" || multiPageView.getIndexById("RemoteDesktop") >= 0){
+			return
+		}
+		if (!PermissionsController.checkPermission("/AgentinoManagement/AgentManagement/RemoteDesktopView") && !PermissionsController.checkPermission("/AgentinoManagement/AgentManagement/RemoteDesktopControl")){
+			return
+		}
+		multiPageView.addPage("RemoteDesktop", qsTr("Remote Desktop"), remoteDesktopPageComp, "Icons/SupportDesk")
+	}
+
 	// "Services (N)" in the page list - N comes straight off the AgentData payload
 	// (serviceCount, populated the same way the Agents grid's own "services" column is:
 	// m_serviceManagerCompPtr->GetServiceCollection(agentId)), so it's known as soon as the
@@ -130,6 +142,7 @@ DocumentViewBase {
 			ensureServicesPage()
 			ensureLogPage()
 			ensureTerminalPage()
+			ensureRemoteDesktopPage()
 			agentLogSubscriptionClient.registerSubscription()
 		}
 	}
@@ -142,6 +155,7 @@ DocumentViewBase {
 				agentEditorContainer.ensureServicesPage()
 				agentEditorContainer.ensureLogPage()
 				agentEditorContainer.ensureTerminalPage()
+				agentEditorContainer.ensureRemoteDesktopPage()
 			}
 		}
 		// openDocument marks isNew=false before the view gets documentId; once the model is
@@ -153,6 +167,7 @@ DocumentViewBase {
 				agentEditorContainer.ensureServicesPage()
 				agentEditorContainer.ensureLogPage()
 				agentEditorContainer.ensureTerminalPage()
+				agentEditorContainer.ensureRemoteDesktopPage()
 			}
 		}
 		function onDocumentAdded(addedDocumentId){
@@ -191,6 +206,7 @@ DocumentViewBase {
 			agentEditorContainer.ensureServicesPage()
 			agentEditorContainer.ensureLogPage()
 			agentEditorContainer.ensureTerminalPage()
+			agentEditorContainer.ensureRemoteDesktopPage()
 			multiPageView.currentIndex = multiPageView.getIndexById("General")
 		}
 	}
@@ -512,6 +528,20 @@ DocumentViewBase {
 		TerminalView {
 			anchors.fill: parent
 			agentId: agentEditorContainer.documentId
+		}
+	}
+
+	// Loaded by its file name: the native client must not compile RemoteDesktopView (RemoteScreen).
+	Component {
+		id: remoteDesktopPageComp
+
+		Loader {
+			anchors.fill: parent
+			source: "RemoteDesktopView.qml"
+
+			onLoaded: {
+				item.agentId = agentEditorContainer.documentId
+			}
 		}
 	}
 }

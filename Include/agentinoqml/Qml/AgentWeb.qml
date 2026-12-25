@@ -19,6 +19,9 @@ Window {
 		anchors.fill: parent;
 
 		serverReady: true
+		// The agent's local ports serve no one before the login, sign up included:
+		// its users are created by the administrator
+		canRegisterUser: false
 
 		Component.onCompleted: {
 			designProvider.setDesignSchema("Light");

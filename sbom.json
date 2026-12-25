@@ -137,6 +137,126 @@
           "url": "https://github.com/stachenov/quazip"
         }
       ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "libdatachannel@0.25.0",
+      "name": "libdatachannel",
+      "version": "0.25.0",
+      "description": "WebRTC library (peer connection, data channels, media transport) of the remote desktop helper AgentinoDesktopHost",
+      "licenses": [
+        {
+          "license": {
+            "id": "MPL-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/paullouisageneau/libdatachannel"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "libjuice@1.7.6",
+      "name": "libjuice",
+      "version": "1.7.6",
+      "description": "ICE library (bundled with libdatachannel)",
+      "licenses": [
+        {
+          "license": {
+            "id": "MPL-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/paullouisageneau/libjuice"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "libsrtp@2.8.0",
+      "name": "libsrtp",
+      "version": "2.8.0",
+      "description": "SRTP library (bundled with libdatachannel)",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/cisco/libsrtp"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "usrsctp@6a768c4",
+      "name": "usrsctp",
+      "version": "6a768c4",
+      "description": "SCTP library for the data channels (bundled with libdatachannel, commit 6a768c4)",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/sctplab/usrsctp"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "plog@94899e0",
+      "name": "plog",
+      "version": "94899e0",
+      "description": "Logging library (bundled with libdatachannel, commit 94899e0)",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/SergiusTheBest/plog"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nlohmann-json@3.12.0",
+      "name": "nlohmann/json",
+      "version": "3.12.0",
+      "description": "JSON library (bundled with libdatachannel, also used by AgentinoDesktopHost)",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/nlohmann/json"
+        }
+      ]
     }
   ],
   "dependencies": [
@@ -147,7 +267,8 @@
         "imtcore",
         "acf@1.0.0",
         "openssl@3.0",
-        "quazip"
+        "quazip",
+        "libdatachannel@0.25.0"
       ]
     },
     {
@@ -173,6 +294,37 @@
     },
     {
       "ref": "quazip",
+      "dependsOn": []
+    },
+    {
+      "ref": "libdatachannel@0.25.0",
+      "dependsOn": [
+        "libjuice@1.7.6",
+        "libsrtp@2.8.0",
+        "usrsctp@6a768c4",
+        "plog@94899e0",
+        "nlohmann-json@3.12.0",
+        "openssl@3.0"
+      ]
+    },
+    {
+      "ref": "libjuice@1.7.6",
+      "dependsOn": []
+    },
+    {
+      "ref": "libsrtp@2.8.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "usrsctp@6a768c4",
+      "dependsOn": []
+    },
+    {
+      "ref": "plog@94899e0",
+      "dependsOn": []
+    },
+    {
+      "ref": "nlohmann-json@3.12.0",
       "dependsOn": []
     }
   ]

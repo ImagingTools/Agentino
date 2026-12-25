@@ -164,6 +164,10 @@
         <source>Enter the description</source>
         <translation>Wprowadź opis</translation>
     </message>
+    <message>
+        <source>Remote Desktop</source>
+        <translation>Pulpit zdalny</translation>
+    </message>
 </context>
 <context>
     <name>AgentSettings</name>
@@ -2631,6 +2635,120 @@
         <location line="+13"/>
         <source>Update</source>
         <translation>Aktualizuj</translation>
+    </message>
+</context>
+<context>
+    <name>RemoteDesktopController</name>
+    <message>
+        <source>The agent could not start the remote desktop.</source>
+        <translation>Agent nie mógł uruchomić pulpitu zdalnego.</translation>
+    </message>
+</context>
+<context>
+    <name>RemoteDesktopView</name>
+    <message>
+        <source>The user of the computer ended the session.</source>
+        <translation>Użytkownik komputera zakończył sesję.</translation>
+    </message>
+    <message>
+        <source>The session is closed.</source>
+        <translation>Sesja została zamknięta.</translation>
+    </message>
+    <message>
+        <source>The session closed: no connection for a long time.</source>
+        <translation>Sesja została zamknięta: długo nie było połączenia.</translation>
+    </message>
+    <message>
+        <source>The user of the computer logged off.</source>
+        <translation>Użytkownik komputera wylogował się.</translation>
+    </message>
+    <message>
+        <source>The session ended unexpectedly.</source>
+        <translation>Sesja nieoczekiwanie się zakończyła.</translation>
+    </message>
+    <message>
+        <source>Starting the session...</source>
+        <translation>Uruchamianie sesji...</translation>
+    </message>
+    <message>
+        <source>The user of the computer did not answer the request.</source>
+        <translation>Użytkownik komputera nie odpowiedział na prośbę.</translation>
+    </message>
+    <message>
+        <source>The screen of the computer cannot be captured.</source>
+        <translation>Nie można przechwycić ekranu komputera.</translation>
+    </message>
+    <message>
+        <source>The user of the computer denied the connection.</source>
+        <translation>Użytkownik komputera odrzucił połączenie.</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>Nie połączono</translation>
+    </message>
+    <message>
+        <source>The connection to the agent is lost.</source>
+        <translation>Utracono połączenie z agentem.</translation>
+    </message>
+    <message>
+        <source>Waiting for the user of the computer to allow the connection...</source>
+        <translation>Oczekiwanie na zgodę użytkownika komputera...</translation>
+    </message>
+    <message>
+        <source>Connected, view only</source>
+        <translation>Połączono, tylko podgląd</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Połączono</translation>
+    </message>
+    <message>
+        <source>The connection is interrupted, connecting again...</source>
+        <translation>Połączenie przerwane, ponowne łączenie...</translation>
+    </message>
+    <message>
+        <source>The browser does not support WebRTC.</source>
+        <translation>Przeglądarka nie obsługuje WebRTC.</translation>
+    </message>
+    <message>
+        <source>Connecting...</source>
+        <translation>Łączenie...</translation>
+    </message>
+    <message>
+        <source>ms</source>
+        <translation>ms</translation>
+    </message>
+    <message>
+        <source>fps</source>
+        <translation>kl./s</translation>
+    </message>
+    <message>
+        <source>kbit/s</source>
+        <translation>kbit/s</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Połącz</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Rozłącz</translation>
+    </message>
+    <message>
+        <source>View only</source>
+        <translation>Tylko podgląd</translation>
+    </message>
+    <message>
+        <source>Control</source>
+        <translation>Sterowanie</translation>
+    </message>
+    <message>
+        <source>Send the mouse and the keyboard to the remote computer</source>
+        <translation>Przekazuj mysz i klawiaturę do komputera zdalnego</translation>
+    </message>
+    <message>
+        <source>Full screen: there Win, Alt+Tab and Esc go to the remote computer</source>
+        <translation>Pełny ekran: Win, Alt+Tab i Esc trafiają do komputera zdalnego</translation>
     </message>
 </context>
 <context>

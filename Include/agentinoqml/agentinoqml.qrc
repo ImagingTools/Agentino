@@ -38,6 +38,8 @@
 	<file alias="TerminalEmulator.js">Qml/TerminalEmulator.js</file>
 	<file alias="TerminalWheelHandler.qml">Qml/TerminalWheelHandler.qml</file>
 	<file alias="TerminalController.qml">Qml/TerminalController.qml</file>
+	<file alias="RemoteDesktopController.qml">Qml/RemoteDesktopController.qml</file>
+	<file alias="RemoteDesktopView.qml">Qml/RemoteDesktopView.qml</file>
 	<file alias="DataScope.qml">Qml/DataScope.qml</file>
 	<file alias="ServiceStatusModel.qml">Qml/ServiceStatusModel.qml</file>
 	<file alias="EnrollmentViewModel.qml">Qml/EnrollmentViewModel.qml</file>
