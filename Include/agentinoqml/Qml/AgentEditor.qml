@@ -62,7 +62,7 @@ DocumentViewBase {
 		if (isNewAgent || multiPageView.getIndexById("Terminal") >= 0){
 			return
 		}
-		if (!PermissionsController.checkPermission("RemoteTerminal")){
+		if (!PermissionsController.checkPermission("/AgentinoManagement/AgentManagement/RemoteTerminal")){
 			return
 		}
 		multiPageView.addPage("Terminal", qsTr("Terminal"), terminalPageComp, "Icons/Terminal")

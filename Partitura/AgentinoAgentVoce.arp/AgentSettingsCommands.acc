@@ -101,8 +101,8 @@
                     <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                         <Data IsEnabled="false">
                             <Values>
-                                <Value>ChangeService</Value>
-                                <Value>AddService</Value>
+                                <Value>/AgentinoManagement/ServiceManagement/EditService/ChangeService</Value>
+                                <Value>/AgentinoManagement/ServiceManagement/EditService/AddService</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -145,8 +145,8 @@
                     <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                         <Data IsEnabled="false">
                             <Values>
-                                <Value>ChangeService</Value>
-                                <Value>AddService</Value>
+                                <Value>/AgentinoManagement/ServiceManagement/EditService/ChangeService</Value>
+                                <Value>/AgentinoManagement/ServiceManagement/EditService/AddService</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -168,8 +168,8 @@
                     <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                         <Data IsEnabled="false">
                             <Values>
-                                <Value>ChangeService</Value>
-                                <Value>AddService</Value>
+                                <Value>/AgentinoManagement/ServiceManagement/EditService/ChangeService</Value>
+                                <Value>/AgentinoManagement/ServiceManagement/EditService/AddService</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>

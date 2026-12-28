@@ -98,7 +98,7 @@ DocumentViewBase {
 
 		// Agent: no permission gating for the editor. Server: keep ChangeService lock.
 		if (serviceEditorContainer.remoteAgentBrowse){
-			let ok = PermissionsController.checkPermission("ChangeService");
+			let ok = PermissionsController.checkPermission("/AgentinoManagement/ServiceManagement/EditService/ChangeService");
 			serviceEditorContainer.readOnly = !ok;
 		}
 		else{

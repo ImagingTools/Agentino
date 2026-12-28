@@ -31,11 +31,11 @@
                     <AttributeInfo Id="PagePermissions" Type="Id[]" ExportId="">
                         <Data IsEnabled="true">
                             <Values>
-                                <Value>ViewAgents</Value>
-                                <Value>AddAgent</Value>
-                                <Value>RemoveAgent</Value>
-                                <Value>ChangeAgent</Value>
-                                <Value>ApproveAgents</Value>
+                                <Value>/AgentinoManagement/AgentManagement/ViewAgents</Value>
+                                <Value>/AgentinoManagement/AgentManagement/EditAgent/AddAgent</Value>
+                                <Value>/AgentinoManagement/AgentManagement/EditAgent/RemoveAgent</Value>
+                                <Value>/AgentinoManagement/AgentManagement/EditAgent/ChangeAgent</Value>
+                                <Value>/AgentinoManagement/AgentManagement/ApproveAgents</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -191,7 +191,7 @@
                     <AttributeInfo Id="PagePermissions" Type="Id[]" ExportId="">
                         <Data IsEnabled="true">
                             <Values>
-                                <Value>ViewTopology</Value>
+                                <Value>/AgentinoManagement/TopologyManagement/ViewTopology</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -225,7 +225,7 @@
                     <AttributeInfo Id="PagePermissions" Type="Id[]" ExportId="">
                         <Data IsEnabled="true">
                             <Values>
-                                <Value>ViewServices</Value>
+                                <Value>/AgentinoManagement/ServiceManagement/ViewServices</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -842,10 +842,10 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ViewAgents</Value>
-                                            <Value>AddAgent</Value>
-                                            <Value>RemoveAgent</Value>
-                                            <Value>ChangeAgent</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/ViewAgents</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/EditAgent/AddAgent</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/EditAgent/RemoveAgent</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/EditAgent/ChangeAgent</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -879,7 +879,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ViewTopology</Value>
+                                            <Value>/AgentinoManagement/TopologyManagement/ViewTopology</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>

@@ -277,7 +277,7 @@
                                 <AttributeInfo Id="ClosePermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ViewAgents</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/ViewAgents</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -287,15 +287,15 @@
                                 <AttributeInfo Id="RedoPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ChangeAgent</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/EditAgent/ChangeAgent</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
                                 <AttributeInfo Id="SavePermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ChangeAgent</Value>
-                                            <Value>AddAgent</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/EditAgent/ChangeAgent</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/EditAgent/AddAgent</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -311,7 +311,7 @@
                                 <AttributeInfo Id="UndoPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ChangeAgent</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/EditAgent/ChangeAgent</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -340,7 +340,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ApproveAgents</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/ApproveAgents</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -411,7 +411,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ApproveAgents</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/ApproveAgents</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -445,7 +445,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ApproveAgents</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/ApproveAgents</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -479,7 +479,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ApproveAgents</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/ApproveAgents</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -513,7 +513,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ApproveAgents</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/ApproveAgents</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -544,7 +544,7 @@
                                 <AttributeInfo Id="EditPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ChangeAgent</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/EditAgent/ChangeAgent</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -554,7 +554,7 @@
                                 <AttributeInfo Id="RemovePermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>RemoveAgent</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/EditAgent/RemoveAgent</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -576,7 +576,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ApproveAgents</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/ApproveAgents</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -651,7 +651,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ViewAgents</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/ViewAgents</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -786,7 +786,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ChangeAgent</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/EditAgent/ChangeAgent</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -829,7 +829,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ChangeAgent</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/EditAgent/ChangeAgent</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -872,7 +872,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ChangeAgent</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/EditAgent/ChangeAgent</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>

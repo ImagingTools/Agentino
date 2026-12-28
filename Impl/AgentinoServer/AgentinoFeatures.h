@@ -167,6 +167,16 @@ static void FillProduct(imtlic::IProductInfo& productInfo){
 
 	agentManagementFeatureInfo->InsertSubFeature(approveAgentsFeatureInfo.PopPtr());
 
+	istd::TDelPtr<imtlic::CFeatureInfo> remoteTerminalFeatureInfo;
+	remoteTerminalFeatureInfo.SetPtr(new imtlic::CFeatureInfo);
+	remoteTerminalFeatureInfo->SetFeatureId("RemoteTerminal");
+	remoteTerminalFeatureInfo->SetFeatureName(QT_TRANSLATE_NOOP("Feature", "Remote Terminal"));
+	remoteTerminalFeatureInfo->SetFeatureDescription(QT_TRANSLATE_NOOP("Feature", "Open an interactive remote shell (cmd/PowerShell/bash) on a managed agent"));
+	remoteTerminalFeatureInfo->SetOptional(false);
+	remoteTerminalFeatureInfo->SetIsPermission(true);
+
+	agentManagementFeatureInfo->InsertSubFeature(remoteTerminalFeatureInfo.PopPtr());
+
 	agentinoManagementFeatureInfo->InsertSubFeature(agentManagementFeatureInfo.PopPtr());
 
 	istd::TDelPtr<imtlic::CFeatureInfo> topologyManagementFeatureInfo;

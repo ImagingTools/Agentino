@@ -197,7 +197,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ChangeService</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/EditService/ChangeService</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -231,7 +231,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ChangeService</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/EditService/ChangeService</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -265,7 +265,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ChangeService</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/EditService/ChangeService</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -299,7 +299,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ChangeService</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/EditService/ChangeService</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -333,7 +333,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>ChangeService</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/EditService/ChangeService</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>

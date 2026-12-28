@@ -71,8 +71,8 @@
                                 <AttributeInfo Id="EditCommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="false">
                                         <Values>
-                                            <Value>ViewServices</Value>
-                                            <Value>EditService</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/ViewServices</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/EditService</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -82,14 +82,14 @@
                                 <AttributeInfo Id="NewCommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="false">
                                         <Values>
-                                            <Value>EditService</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/EditService</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
                                 <AttributeInfo Id="RemoveCommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="false">
                                         <Values>
-                                            <Value>EditService</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/EditService</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -304,7 +304,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="false">
                                         <Values>
-                                            <Value>StartService</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/StartService</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -344,7 +344,7 @@
                                 <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="false">
                                         <Values>
-                                            <Value>StopService</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/StopService</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
