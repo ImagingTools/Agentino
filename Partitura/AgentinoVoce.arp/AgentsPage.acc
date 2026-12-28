@@ -544,7 +544,7 @@
                                 <AttributeInfo Id="EditPermissions" Type="Id[]" ExportId="">
                                     <Data IsEnabled="true">
                                         <Values>
-                                            <Value>/AgentinoManagement/AgentManagement/EditAgent/ChangeAgent</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/ViewAgents</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>

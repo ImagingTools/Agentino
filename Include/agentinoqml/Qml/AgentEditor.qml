@@ -29,6 +29,12 @@ DocumentViewBase {
 	// any Save).
 	property bool isNewAgent: true
 
+	// ViewAgents opens the editor; changing the fields needs ChangeAgent (AddAgent for a new agent),
+	// the same permissions that enable Save
+	readOnly: !PermissionsController.checkPermission(isNewAgent
+				? "/AgentinoManagement/AgentManagement/EditAgent/AddAgent"
+				: "/AgentinoManagement/AgentManagement/EditAgent/ChangeAgent")
+
 	function refreshIsNewAgent(){
 		if (!documentManager || documentId === "")
 			return
@@ -284,6 +290,7 @@ DocumentViewBase {
 					height: Style.itemSizeM
 
 					placeHolderText: qsTr("Enter the name")
+					readOnly: agentEditorContainer.readOnly
 
 					onEditingFinished: {
 						agentEditorContainer.doUpdateModel()
@@ -312,6 +319,7 @@ DocumentViewBase {
 					height: Style.itemSizeM
 
 					placeHolderText: qsTr("Enter the description")
+					readOnly: agentEditorContainer.readOnly
 
 					onEditingFinished: {
 						agentEditorContainer.doUpdateModel()
@@ -345,6 +353,7 @@ DocumentViewBase {
 						objectName: "AgentVerboseMessageSwitch"
 
 						backgroundColor: "#D4D4D4"
+						readOnly: agentEditorContainer.readOnly
 						onCheckedChanged: {
 							agentEditorContainer.doUpdateModel()
 						}
@@ -375,6 +384,7 @@ DocumentViewBase {
 						height: Style.itemSizeM * 0.75
 						width: Style.itemSizeL
 						visible: switchVerboseMessage.checked
+						enabled: !agentEditorContainer.readOnly
 
 						model: TreeItemModel {}
 
