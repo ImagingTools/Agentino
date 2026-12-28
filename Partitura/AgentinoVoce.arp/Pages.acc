@@ -582,6 +582,44 @@
                             </AttributeInfoMap>
                         </Data>
                     </Element>
+                    <Element Id="ServiceControllerProxyCancelServiceVersionUpdatePermissions" PackageId="ImtServerAppPck" ComponentId="SingleCommandPermissionsProvider">
+                        <Data IsEnabled="true" Flags="0">
+                            <AttributeInfoMap>
+                                <AttributeInfo Id="CommandId" Type="Id" ExportId="">
+                                    <Data IsEnabled="true" Value="CancelServiceVersionUpdate"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>/AgentinoManagement/ServiceManagement/EditService/ChangeService</Value>
+                                        </Values>
+                                    </Data>
+                                </AttributeInfo>
+                                <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                            </AttributeInfoMap>
+                        </Data>
+                    </Element>
+                    <Element Id="ServiceControllerProxyClearServiceLogPermissions" PackageId="ImtServerAppPck" ComponentId="SingleCommandPermissionsProvider">
+                        <Data IsEnabled="true" Flags="0">
+                            <AttributeInfoMap>
+                                <AttributeInfo Id="CommandId" Type="Id" ExportId="">
+                                    <Data IsEnabled="true" Value="ClearServiceLog"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>/AgentinoManagement/ServiceManagement/EditService/ChangeService</Value>
+                                        </Values>
+                                    </Data>
+                                </AttributeInfo>
+                                <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                            </AttributeInfoMap>
+                        </Data>
+                    </Element>
                     <Element Id="ServiceControllerProxyGetServicePermissions" PackageId="ImtServerAppPck" ComponentId="SingleCommandPermissionsProvider">
                         <Data IsEnabled="true" Flags="0">
                             <AttributeInfoMap>
@@ -623,6 +661,27 @@
                             </AttributeInfoMap>
                         </Data>
                     </Element>
+                    <Element Id="ServiceControllerProxyGetServiceStatusPermissions" PackageId="ImtServerAppPck" ComponentId="SingleCommandPermissionsProvider">
+                        <Data IsEnabled="true" Flags="0">
+                            <AttributeInfoMap>
+                                <AttributeInfo Id="CommandId" Type="Id" ExportId="">
+                                    <Data IsEnabled="true" Value="GetServiceStatus"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>/AgentinoManagement/ServiceManagement/ViewServices</Value>
+                                            <Value>/AgentinoManagement/TopologyManagement/ViewTopology</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/ViewAgents</Value>
+                                        </Values>
+                                    </Data>
+                                </AttributeInfo>
+                                <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                            </AttributeInfoMap>
+                        </Data>
+                    </Element>
                     <Element Id="ServiceControllerProxyLoadPluginPermissions" PackageId="ImtServerAppPck" ComponentId="SingleCommandPermissionsProvider">
                         <Data IsEnabled="true" Flags="0">
                             <AttributeInfoMap>
@@ -650,6 +709,7 @@
                                     <Data IsEnabled="true">
                                         <Values>
                                             <Value>ServiceControllerProxyGetServicePermissions</Value>
+                                            <Value>ServiceControllerProxyGetServiceStatusPermissions</Value>
                                             <Value>ServiceControllerProxyGetServiceSettingsPermissions</Value>
                                             <Value>ServiceControllerProxyAvailableConnectionsPermissions</Value>
                                             <Value>ServiceControllerProxyAddServicePermissions</Value>
@@ -657,11 +717,14 @@
                                             <Value>ServiceControllerProxyLoadPluginPermissions</Value>
                                             <Value>ServiceControllerProxyUpdateServiceSettingsPermissions</Value>
                                             <Value>ServiceControllerProxySetOutputConnectionPermissions</Value>
+                                            <Value>ServiceControllerProxyUpdateConnectionUrlPermissions</Value>
                                             <Value>ServiceControllerProxyStartServicePermissions</Value>
                                             <Value>ServiceControllerProxyStopServicePermissions</Value>
                                             <Value>ServiceControllerProxyRemoveElementsPermissions</Value>
                                             <Value>ServiceControllerProxyServicesRemovePermissions</Value>
                                             <Value>ServiceControllerProxyUpdateServiceVersionPermissions</Value>
+                                            <Value>ServiceControllerProxyCancelServiceVersionUpdatePermissions</Value>
+                                            <Value>ServiceControllerProxyClearServiceLogPermissions</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -755,6 +818,26 @@
                                     <Data IsEnabled="true">
                                         <Values>
                                             <Value>/AgentinoManagement/ServiceManagement/StopService</Value>
+                                        </Values>
+                                    </Data>
+                                </AttributeInfo>
+                                <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                            </AttributeInfoMap>
+                        </Data>
+                    </Element>
+                    <Element Id="ServiceControllerProxyUpdateConnectionUrlPermissions" PackageId="ImtServerAppPck" ComponentId="SingleCommandPermissionsProvider">
+                        <Data IsEnabled="true" Flags="0">
+                            <AttributeInfoMap>
+                                <AttributeInfo Id="CommandId" Type="Id" ExportId="">
+                                    <Data IsEnabled="true" Value="UpdateConnectionUrl"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>/AgentinoManagement/ServiceManagement/EditService/ChangeService</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/EditService/AddService</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>
@@ -1511,6 +1594,25 @@
                             </AttributeInfoMap>
                         </Data>
                     </Element>
+                    <Element Id="ServiceVersionFileSystemControllerGetDownloadLinkPermissions" PackageId="ImtServerAppPck" ComponentId="SingleCommandPermissionsProvider">
+                        <Data IsEnabled="true" Flags="0">
+                            <AttributeInfoMap>
+                                <AttributeInfo Id="CommandId" Type="Id" ExportId="">
+                                    <Data IsEnabled="true" Value="GetDownloadLink"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>/AgentinoManagement/ServiceManagement/EditService/ChangeService</Value>
+                                        </Values>
+                                    </Data>
+                                </AttributeInfo>
+                                <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                            </AttributeInfoMap>
+                        </Data>
+                    </Element>
                     <Element Id="ServiceVersionFileSystemControllerGetFileSystemEntriesPermissions" PackageId="ImtServerAppPck" ComponentId="SingleCommandPermissionsProvider">
                         <Data IsEnabled="true" Flags="0">
                             <AttributeInfoMap>
@@ -1537,6 +1639,7 @@
                                     <Data IsEnabled="true">
                                         <Values>
                                             <Value>ServiceVersionFileSystemControllerGetFileSystemEntriesPermissions</Value>
+                                            <Value>ServiceVersionFileSystemControllerGetDownloadLinkPermissions</Value>
                                         </Values>
                                     </Data>
                                 </AttributeInfo>

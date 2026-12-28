@@ -331,6 +331,25 @@
                 </AttributeInfoMap>
             </Data>
         </Element>
+        <Element Id="AgentCollectionControllerGetAgentPermissions" PackageId="ImtServerAppPck" ComponentId="SingleCommandPermissionsProvider">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="CommandId" Type="Id" ExportId="">
+                        <Data IsEnabled="true" Value="GetAgent"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>/AgentinoManagement/AgentManagement/ViewAgents</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
         <Element Id="AgentCollectionControllerGetCollectionHeadersPermissions" PackageId="ImtServerAppPck" ComponentId="SingleCommandPermissionsProvider">
             <Data IsEnabled="true" Flags="0">
                 <AttributeInfoMap>
@@ -618,9 +637,11 @@
                                 <Value>AgentCollectionControllerAgentsObjectViewPermissions</Value>
                                 <Value>AgentCollectionControllerAgentItemPermissions</Value>
                                 <Value>AgentCollectionControllerServicesItemPermissions</Value>
+                                <Value>AgentCollectionControllerGetAgentPermissions</Value>
                                 <Value>AgentCollectionControllerAgentsRemovePermissions</Value>
                                 <Value>AgentCollectionControllerAgentsSetDescriptionPermissions</Value>
                                 <Value>AgentCollectionControllerAgentUpdatePermissions</Value>
+                                <Value>AgentCollectionControllerUpdateAgentPermissions</Value>
                                 <Value>AgentCollectionControllerGetCollectionHeadersPermissions</Value>
                                 <Value>AgentCollectionControllerGetElementsCountPermissions</Value>
                                 <Value>AgentCollectionControllerGetElementIdsPermissions</Value>
@@ -789,6 +810,25 @@
                 <AttributeInfoMap>
                     <AttributeInfo Id="CommandId" Type="Id" ExportId="">
                         <Data IsEnabled="true" Value="SetObjectName"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>/AgentinoManagement/AgentManagement/EditAgent/ChangeAgent</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="AgentCollectionControllerUpdateAgentPermissions" PackageId="ImtServerAppPck" ComponentId="SingleCommandPermissionsProvider">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="CommandId" Type="Id" ExportId="">
+                        <Data IsEnabled="true" Value="UpdateAgent"/>
                     </AttributeInfo>
                     <AttributeInfo Id="CommandPermissions" Type="Id[]" ExportId="">
                         <Data IsEnabled="true">
