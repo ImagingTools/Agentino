@@ -6,6 +6,7 @@ import imtgui 1.0
 import imtguigql 1.0
 import imtcolgui 1.0
 import imtdocgui 1.0
+import imtauthgui 1.0
 import agentino 1.0
 import agentinoServicesSdl 1.0
 
@@ -41,6 +42,9 @@ ViewBase {
 	// by agents, the user-defined views group them freely. Items: {id, name, pinned}.
 	property ListModel viewsModel: ListModel {}
 	readonly property string viewId: topologyViewModel.viewId
+	// The views are shared by all the users: the server lets create and remove them with EditService only
+	// (TopologyController in TopologyPage.acc)
+	readonly property bool canEditViews: PermissionsController.checkPermission("/AgentinoManagement/ServiceManagement/EditService")
 	// Services that are not in the current user-defined view and can be added to it: [{id, name}].
 	property var availableServices: []
 
@@ -1013,12 +1017,16 @@ ViewBase {
 	}
 
 	function requestAddView(){
+		if (!topologyPage.canEditViews){
+			return
+		}
+
 		ModalDialogManager.openDialog(newViewDialogComp, {})
 	}
 
 	function requestRemoveView(viewId){
 		// The default view cannot be removed.
-		if (viewId === ""){
+		if (viewId === "" || !topologyPage.canEditViews){
 			return
 		}
 		ModalDialogManager.openDialog(removeViewDialogComp, {"viewId": viewId, "viewName": topologyPage.getViewName(viewId)})
@@ -1028,7 +1036,7 @@ ViewBase {
 
 	// Context menu of a view item: Remove only. The pinned default view has no commands, so no menu is opened for it.
 	function openViewContextMenu(viewId, x, y){
-		if (viewId === ""){
+		if (viewId === "" || !topologyPage.canEditViews){
 			return
 		}
 
@@ -1737,6 +1745,8 @@ ViewBase {
 
 					anchors.verticalCenter: parent.verticalCenter
 					anchors.right: parent.right
+
+					visible: topologyPage.canEditViews
 
 					spacing: Style.spacingXS
 
