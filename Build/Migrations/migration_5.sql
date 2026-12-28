@@ -2,6 +2,8 @@
 -- feature in the permission tree of Agentino ("/AgentinoManagement/AgentManagement/ViewAgents"): only paths
 -- are permissions now. Every revision is converted, an old one can be restored. Paths and unknown ids are
 -- left as they are, the ids are the nodes of Impl/AgentinoServer/AgentinoFeatures.h.
+-- json() around every inserted value: a subquery may lose the JSON subtype in some SQLite versions, the value
+-- would be stored as a string then
 WITH "PermissionPaths"("Id", "Path") AS (VALUES
     ('AgentinoManagement', '/AgentinoManagement'),
     ('ServiceManagement', '/AgentinoManagement/ServiceManagement'),
@@ -25,6 +27,6 @@ WITH "PermissionPaths"("Id", "Path") AS (VALUES
     ('ViewTopology', '/AgentinoManagement/TopologyManagement/ViewTopology')
 )
 UPDATE "Roles" SET "Document" = json_replace("Document",
-    '$.Permissions', (SELECT json_group_array(COALESCE((SELECT "Path" FROM "PermissionPaths" WHERE "PermissionPaths"."Id" = "permission"."value"), "permission"."value")) FROM json_each("Document", '$.Permissions') AS "permission"),
-    '$.Restrictions', (SELECT json_group_array(COALESCE((SELECT "Path" FROM "PermissionPaths" WHERE "PermissionPaths"."Id" = "restriction"."value"), "restriction"."value")) FROM json_each("Document", '$.Restrictions') AS "restriction"))
+    '$.Permissions', json((SELECT json_group_array(COALESCE((SELECT "Path" FROM "PermissionPaths" WHERE "PermissionPaths"."Id" = "permission"."value"), "permission"."value")) FROM json_each("Document", '$.Permissions') AS "permission")),
+    '$.Restrictions', json((SELECT json_group_array(COALESCE((SELECT "Path" FROM "PermissionPaths" WHERE "PermissionPaths"."Id" = "restriction"."value"), "restriction"."value")) FROM json_each("Document", '$.Restrictions') AS "restriction")))
 WHERE json_extract("Document", '$.ProductId') = 'Agentino' AND EXISTS (SELECT 1 FROM "PermissionPaths" WHERE instr("Document", '"' || "PermissionPaths"."Id" || '"') > 0);

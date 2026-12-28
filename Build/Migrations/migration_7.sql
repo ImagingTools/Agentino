@@ -3,6 +3,8 @@
 -- are permissions now. Every revision is converted, an old one can be restored. Paths and unknown ids are
 -- left as they are, the ids are the nodes of Impl/AgentinoServer/AgentinoFeatures.h.
 -- The permissions are kept by product: only the ones of Agentino are converted.
+-- json() around every inserted value: a subquery or CASE may lose the JSON subtype in some SQLite versions,
+-- the value would be stored as a string then
 WITH "PermissionPaths"("Id", "Path") AS (VALUES
     ('AgentinoManagement', '/AgentinoManagement'),
     ('ServiceManagement', '/AgentinoManagement/ServiceManagement'),
@@ -26,11 +28,11 @@ WITH "PermissionPaths"("Id", "Path") AS (VALUES
     ('ViewTopology', '/AgentinoManagement/TopologyManagement/ViewTopology')
 )
 UPDATE "UserGroups" SET "Document" = json_replace("Document",
-    '$.Permissions', (SELECT json_group_array(CASE
+    '$.Permissions', json((SELECT json_group_array(json(CASE
             WHEN "product"."type" = 'object' AND json_extract("product"."value", '$.ProductId') = 'Agentino'
-                THEN json_replace("product"."value", '$.Permissions', (SELECT json_group_array(COALESCE((SELECT "Path" FROM "PermissionPaths" WHERE "PermissionPaths"."Id" = "permission"."value"), "permission"."value")) FROM json_each("product"."value", '$.Permissions') AS "permission"))
-            WHEN "product"."type" = 'object' THEN json("product"."value")
-            ELSE "product"."value" END)
-        FROM json_each("Document", '$.Permissions') AS "product"),
-    '$.Restrictions', (SELECT json_group_array(COALESCE((SELECT "Path" FROM "PermissionPaths" WHERE "PermissionPaths"."Id" = "restriction"."value"), "restriction"."value")) FROM json_each("Document", '$.Restrictions') AS "restriction"))
+                THEN json_replace("product"."value", '$.Permissions', json((SELECT json_group_array(COALESCE((SELECT "Path" FROM "PermissionPaths" WHERE "PermissionPaths"."Id" = "permission"."value"), "permission"."value")) FROM json_each("product"."value", '$.Permissions') AS "permission")))
+            WHEN "product"."type" = 'object' THEN "product"."value"
+            ELSE json_quote("product"."value") END))
+        FROM json_each("Document", '$.Permissions') AS "product")),
+    '$.Restrictions', json((SELECT json_group_array(COALESCE((SELECT "Path" FROM "PermissionPaths" WHERE "PermissionPaths"."Id" = "restriction"."value"), "restriction"."value")) FROM json_each("Document", '$.Restrictions') AS "restriction")))
 WHERE EXISTS (SELECT 1 FROM "PermissionPaths" WHERE instr("Document", '"' || "PermissionPaths"."Id" || '"') > 0);
