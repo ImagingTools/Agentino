@@ -23,10 +23,12 @@ namespace agentinodata
 	Default implementation of \ref IRemoteDesktopController (Windows; other platforms refuse
 	to open a session).
 
-	Each session is one AgentinoDesktopHost process in the console session. The agent service
-	starts it with its own (SYSTEM) token moved to that session, so that capture and input
-	follow the logon, lock and UAC screens; an agent started by hand starts it with the token of
-	the console user (\c WTSQueryUserToken), or as itself. Its standard input and output are
+	Each session is one AgentinoDesktopHost process in one Windows session: the console session
+	when somebody is logged on to it, otherwise the only active session of a user connected over
+	Remote Desktop, otherwise the logon screen of the console. The agent service starts it with
+	its own (SYSTEM) token moved to that session, so that capture and input follow the logon,
+	lock and UAC screens; an agent started by hand starts it as itself in its own session. Its
+	standard input and output are
 	anonymous pipes, and only these two handles are inherited
 	(\c PROC_THREAD_ATTRIBUTE_HANDLE_LIST): nobody else can talk to the helper. The protocol
 	is one JSON object per line (see AgentinoDesktopHost/StdioChannel.h): signaling and state

@@ -232,59 +232,125 @@ HANDLE CreateSystemTokenForSession(DWORD sessionId, QString& errorMessage)
 
 
 /**
-	Start \p commandLine in the console session, with the two pipe ends as its only inherited
-	handles: as LocalSystem when the agent is the service, otherwise as the console user (or as
-	the agent itself when it runs in the console session).
+	The name of the user logged on to the Windows session, empty when nobody is (the logon screen).
 */
-bool LaunchInConsoleSession(
-			const QString& program,
-			const QString& commandLine,
-			HANDLE childStdin,
-			HANDLE childStdout,
-			HANDLE& processHandle,
-			QString& errorMessage)
+QString SessionUserName(DWORD sessionId)
+{
+	QString retVal;
+
+	LPWSTR buffer = nullptr;
+	DWORD bytes = 0;
+	if (::WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, sessionId, WTSUserName, &buffer, &bytes) && buffer != nullptr){
+		retVal = QString::fromWCharArray(buffer).trimmed();
+	}
+	if (buffer != nullptr){
+		::WTSFreeMemory(buffer);
+	}
+
+	return retVal;
+}
+
+
+/**
+	The Windows session the helper is started in, when the agent is the service:
+	- the console session when somebody is logged on to it (the screen of the computer);
+	- otherwise the only active session of a user connected remotely (Remote Desktop): a user who
+	  works on the computer over Remote Desktop leaves the logon screen on the console;
+	- otherwise the console session, its logon screen: with several remote users none is guessed.
+	Only an active session is taken: a disconnected one has no screen to show.
+	\param description Says in the log which session it is and why.
+*/
+bool ChooseSession(DWORD& sessionId, QString& description, QString& errorMessage)
 {
 	const DWORD consoleSession = ::WTSGetActiveConsoleSessionId();
+	if (consoleSession != 0xFFFFFFFF){
+		const QString consoleUser = SessionUserName(consoleSession);
+		if (!consoleUser.isEmpty()){
+			sessionId = consoleSession;
+			description = QString("the console session %1 of '%2'").arg(consoleSession).arg(consoleUser);
+
+			return true;
+		}
+	}
+
+	QList<QPair<DWORD, QString>> remoteSessions;
+	PWTS_SESSION_INFOW sessions = nullptr;
+	DWORD count = 0;
+	if (::WTSEnumerateSessionsW(WTS_CURRENT_SERVER_HANDLE, 0, 1, &sessions, &count)){
+		for (DWORD index = 0; index < count; ++index){
+			const WTS_SESSION_INFOW& session = sessions[index];
+			// Session 0 is the one of the services, it has no user desktop.
+			if (session.State != WTSActive || session.SessionId == 0 || session.SessionId == consoleSession){
+				continue;
+			}
+			const QString userName = SessionUserName(session.SessionId);
+			if (!userName.isEmpty()){
+				remoteSessions.append(qMakePair(session.SessionId, userName));
+			}
+		}
+		::WTSFreeMemory(sessions);
+	}
+
+	if (remoteSessions.count() == 1){
+		sessionId = remoteSessions.first().first;
+		description = QString("the remote session %1 of '%2', nobody is logged on to the console").arg(sessionId).arg(remoteSessions.first().second);
+
+		return true;
+	}
+
 	if (consoleSession == 0xFFFFFFFF){
 		errorMessage = QStringLiteral("No session is attached to the console");
 
 		return false;
 	}
 
-	DWORD ownSession = 0;
-	::ProcessIdToSessionId(::GetCurrentProcessId(), &ownSession);
+	sessionId = consoleSession;
+	description = QString("the logon screen of the console session %1").arg(consoleSession);
+	if (remoteSessions.count() > 1){
+		description += QString(", %1 users are connected remotely and none of them is chosen").arg(remoteSessions.count());
+	}
 
-	HANDLE userToken = nullptr;
+	return true;
+}
+
+
+/**
+	Start \p commandLine with the two pipe ends as its only inherited handles: as LocalSystem in
+	the session ChooseSession() takes when the agent is the service, otherwise as the agent
+	itself in its own session (an agent started by hand cannot start a process in another one).
+	\param sessionDescription Which session the helper is started in, for the log.
+*/
+bool LaunchHelperInSession(
+			const QString& program,
+			const QString& commandLine,
+			HANDLE childStdin,
+			HANDLE childStdout,
+			HANDLE& processHandle,
+			QString& sessionDescription,
+			QString& errorMessage)
+{
 	HANDLE primaryToken = nullptr;
 	if (IsLocalSystem()){
-		primaryToken = CreateSystemTokenForSession(consoleSession, errorMessage);
+		DWORD sessionId = 0;
+		if (!ChooseSession(sessionId, sessionDescription, errorMessage)){
+			return false;
+		}
+
+		primaryToken = CreateSystemTokenForSession(sessionId, errorMessage);
 		if (primaryToken == nullptr){
 			return false;
 		}
 	}
-	else if (::WTSQueryUserToken(consoleSession, &userToken)){
-		const BOOL duplicated = ::DuplicateTokenEx(userToken, MAXIMUM_ALLOWED, nullptr, SecurityIdentification, TokenPrimary, &primaryToken);
-		::CloseHandle(userToken);
-		if (!duplicated){
-			errorMessage = QString("Unable to prepare the user token: Win32 error %1").arg(::GetLastError());
-
-			return false;
-		}
-	}
 	else{
-		const DWORD error = ::GetLastError();
-		// An agent started by hand (not as a service) has no right to query user tokens; in the
-		// console session it can start the helper as itself.
-		if (ownSession != consoleSession){
-			if (error == ERROR_NO_TOKEN){
-				errorMessage = QStringLiteral("No user is logged on to the console");
-			}
-			else{
-				errorMessage = QString("Unable to get the token of the console user: Win32 error %1").arg(error);
-			}
+		DWORD ownSession = 0;
+		::ProcessIdToSessionId(::GetCurrentProcessId(), &ownSession);
+		// A service under another account: the session of the services has no screen
+		if (ownSession == 0){
+			errorMessage = QStringLiteral("The agent runs as a service, but not as LocalSystem: it cannot start the helper on the screen of a user");
 
 			return false;
 		}
+		sessionDescription = QString("the session %1 of the agent").arg(ownSession);
 	}
 
 	void* environment = nullptr;
@@ -703,7 +769,8 @@ QByteArray CRemoteDesktopSessionManagerComp::OpenSessionOnOwnThread(const OpenOp
 	::SetHandleInformation(stdoutRead, HANDLE_FLAG_INHERIT, 0);
 
 	HANDLE processHandle = nullptr;
-	const bool launched = LaunchInConsoleSession(program, commandLine, stdinRead, stdoutWrite, processHandle, errorMessage);
+	QString sessionDescription;
+	const bool launched = LaunchHelperInSession(program, commandLine, stdinRead, stdoutWrite, processHandle, sessionDescription, errorMessage);
 	// The child has its own copies now (or failed to start).
 	CloseHandleIfValid(stdinRead);
 	CloseHandleIfValid(stdoutWrite);
@@ -750,10 +817,11 @@ QByteArray CRemoteDesktopSessionManagerComp::OpenSessionOnOwnThread(const OpenOp
 
 	SendInfoMessage(
 				0,
-				QString("Remote desktop session '%1' started for '%2'%3%4")
+				QString("Remote desktop session '%1' started for '%2'%3%4 in %5")
 							.arg(QString(sessionId), operatorName,
 										options.viewOnly ? QStringLiteral(" (view only)") : QString(),
-										unattended ? QStringLiteral(" (unattended)") : QString()),
+										unattended ? QStringLiteral(" (unattended)") : QString(),
+										sessionDescription),
 				"CRemoteDesktopSessionManagerComp");
 
 	return sessionId;
