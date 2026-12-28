@@ -732,6 +732,20 @@ QJsonObject CAgentCollectionControllerComp::GetObjectListFromRequest(
 }
 
 
+// reimplemented (imtservergql::CPermissibleGqlRequestHandlerComp)
+
+bool CAgentCollectionControllerComp::CheckPermissions(const imtgql::CGqlRequest& gqlRequest, QString& errorMessage) const
+{
+	// The agents register with 'AgentAdd' over their connection to the server, which has no login:
+	// InsertObject lets the agent in only through the enrollment gate
+	if (gqlRequest.GetCommandId() == QByteArrayLiteral("AgentAdd")){
+		return true;
+	}
+
+	return BaseClass::CheckPermissions(gqlRequest, errorMessage);
+}
+
+
 GateDecision CAgentCollectionControllerComp::AdmitAgentFromRequest(
 			const imtgql::CGqlRequest& gqlRequest,
 			const QByteArray& agentId) const
