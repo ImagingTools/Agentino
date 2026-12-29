@@ -16,7 +16,7 @@
 Просмотрщик шлёт клавиши как `KeyboardEvent.code` (физическая клавиша), так что
 раскладка клавиатуры на удалённой машине на перевод не влияет.
 
-## Где мы сейчас
+## С чего начинали (до этапа 3.0)
 
 **Помощник `AgentinoDesktopHost`** — около 6000 строк, собирается только под Windows.
 
@@ -91,6 +91,41 @@ platform yet». Сборка помощника в CMake включается т
    условию.
 
 Оценка: 1–1,5 недели.
+
+### Состояние этапа 3.0 (29.12.2026)
+
+Сделано в ветке `feature/remote-desktop-linux-mac`:
+
+| Пункт | Что получилось | Отличие от плана |
+|---|---|---|
+| 1. Ядро и платформенный слой | `Platform.h`: `IScreenCapture`, `IVideoEncoder`, `IInputBackend`, `IClipboard`, `IMainLoop`, `IConsentUi`, функции `platform::`. Windows — в `Windows/`, ядро общее | Вместо `ISessionWatcher` — `platform::SessionUserName` и `IsUserScreen`. Кодер сам берёт кадр в нужном ему виде: текстуру или память |
+| 2. Программный путь | Захват GDI, перевод BGRX → I420 с уменьшением, OpenH264 (загружается во время работы). Ключи `--capture` и `--encoder`, `auto` выбирает сам | Перевод без libyuv — свой, на 120 строк, с тестами; вместо `--software` два ключа. Медленнее аппаратного пути: 20–35 мс на кадр 1080p |
+| 3. Таблица клавиш | `KeyCodes`: `code` → HID → скан-код / evdev / `kVK_*`. Тесты `Tests/DesktopHostTests` (`DESKTOPHOST_BUILD_TESTS`) | — |
+| 4. Агент | `CDesktopHostProcess`: Windows — прежний код; Linux — `QProcess` от имени пользователя активного сеанса `seat0` (через `loginctl`) | Вместо `sd_seat_get_active` — вызов `loginctl`: не нужна libsystemd |
+| 5. Локальное разрешение | `/etc/agentino/remote-desktop.conf` и plist macOS. Файл и папка — root, без записи для других | — |
+| 6. CMake | Помощник собирается на Windows и Linux. Для macOS — понятная ошибка | В основной сборке Agentino помощник пока только под Windows |
+
+Сверх плана сделано начало этапа 3а: `Linux/X11Capture` (XShm, RandR, XFixes) и
+`Linux/X11InputBackend` (XTest). Не хватает:
+- XDamage: изменения пока ищутся сравнением кадров;
+- буфера обмена;
+- окна подтверждения (ждёт решения 4). Без окна сеанс с подтверждением отклоняется.
+
+Проверено:
+- **Windows.** Видео в Chrome на трёх парах:
+  - DXGI + Media Foundation;
+  - GDI + OpenH264;
+  - DXGI + OpenH264 с уменьшением.
+
+  Переключение мониторов работает, тесты проходят, агент собирается.
+- **Linux-код помощника.** Только компиляция: clang 19 (clang-tidy из Visual Studio) с
+  заголовками Debian 13 (glibc 2.41, libstdc++ 14, X11). Ошибок и предупреждений нет.
+  Запуска на Linux не было.
+- **Linux-код агента.** Не компилировался: Qt для Linux здесь нет.
+
+Требование сборки: GCC 13 или новее, нужен `std::format`. Ubuntu 22.04 (GCC 11) собирает
+только новым компилятором со статической libstdc++; Ubuntu 24.04 и Debian 13 подходят
+сразу.
 
 ## Этап 3: Linux
 
