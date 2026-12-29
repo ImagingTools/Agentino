@@ -156,12 +156,23 @@ bool Options::Parse(const std::vector<std::string>& arguments, std::string& erro
 		error = "--min-bitrate must not exceed --max-bitrate";
 		return false;
 	}
-	if (capture != "auto" && capture != "dxgi" && capture != "gdi"){
-		error = "--capture must be auto, dxgi or gdi";
+#if defined(_WIN32)
+	const bool knownCapture = capture == "auto" || capture == "dxgi" || capture == "gdi";
+	const bool knownEncoder = encoder == "auto" || encoder == "mf" || encoder == "openh264";
+	const char* captures = "auto, dxgi or gdi";
+	const char* encoders = "auto, mf or openh264";
+#else
+	const bool knownCapture = capture == "auto" || capture == "x11";
+	const bool knownEncoder = encoder == "auto" || encoder == "openh264";
+	const char* captures = "auto or x11";
+	const char* encoders = "auto or openh264";
+#endif
+	if (!knownCapture){
+		error = std::string("--capture must be ") + captures;
 		return false;
 	}
-	if (encoder != "auto" && encoder != "mf" && encoder != "openh264"){
-		error = "--encoder must be auto, mf or openh264";
+	if (!knownEncoder){
+		error = std::string("--encoder must be ") + encoders;
 		return false;
 	}
 	if (confirmTimeoutSec < 5){
@@ -199,8 +210,13 @@ std::string Options::Usage()
 		"  --playout-delay-max MS playout-delay extension for the browser (0)\n"
 		"  --slices N             H.264 slices per frame, 0 = encoder default (auto: software 4)\n"
 		"  --software             use the Microsoft software H.264 encoder\n"
-		"  --capture KIND         auto, dxgi or gdi (Windows; auto: DXGI, GDI where it does not work)\n"
-		"  --encoder KIND         auto, mf (Media Foundation) or openh264\n"
+#if defined(_WIN32)
+		"  --capture KIND         auto, dxgi or gdi (auto: DXGI, GDI where it does not work)\n"
+		"  --encoder KIND         auto, mf (Media Foundation) or openh264 (auto: mf, then openh264)\n"
+#else
+		"  --capture KIND         auto or x11\n"
+		"  --encoder KIND         auto or openh264\n"
+#endif
 		"  --openh264 PATH        OpenH264 library (next to the program)\n"
 		"  --view-only            ignore input from the viewer\n"
 		"  --dry-input            log input and the viewer's clipboard instead of applying them\n"

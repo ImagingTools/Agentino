@@ -1,6 +1,7 @@
 # AgentinoDesktopHost: remote desktop helper started by the agent service in the user's session.
 # Plain C++ (no Qt, no ACF): a portable core with libdatachannel and a platform layer
-# (Windows: Desktop Duplication, Media Foundation H.264, SendInput).
+# (Windows: Desktop Duplication, Media Foundation H.264, SendInput; Linux: X11 capture and
+# XTEST input, OpenH264 loaded at run time).
 #
 # Builds inside the Agentino tree (Build/CMake/CMakeLists.txt) or standalone:
 #   cmake -S Impl/AgentinoDesktopHost/CMake -B <dir> -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -8,8 +9,11 @@ cmake_minimum_required(VERSION 3.21)
 
 project(AgentinoDesktopHost LANGUAGES C CXX)
 
-if(NOT WIN32)
-	message(FATAL_ERROR "AgentinoDesktopHost supports Windows only")
+if(APPLE)
+	message(FATAL_ERROR "AgentinoDesktopHost: the macOS platform layer is not written yet (stage 4)")
+endif()
+if(NOT WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 13)
+	message(FATAL_ERROR "AgentinoDesktopHost needs GCC 13 or newer (std::format)")
 endif()
 
 get_filename_component(DESKTOPHOST_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
@@ -19,8 +23,9 @@ endif()
 
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 
-# OpenSSL of the product (ImtCore/3rdParty), unless packages come from Conan.
-if(NOT USE_FIND_PACKAGE)
+# OpenSSL of the product (ImtCore/3rdParty) on Windows, unless packages come from Conan;
+# the one of the system elsewhere (found by libdatachannel).
+if(WIN32 AND NOT USE_FIND_PACKAGE)
 	if(NOT OPENSSLDIR)
 		file(TO_CMAKE_PATH "$ENV{OPENSSLDIR}" OPENSSLDIR)
 	endif()
@@ -131,11 +136,30 @@ set(DESKTOPHOST_WINDOWS_SOURCES
 	Windows/ClipboardBridge.cpp
 	Windows/Ui.h
 )
-list(APPEND DESKTOPHOST_SOURCES ${DESKTOPHOST_WINDOWS_SOURCES})
+# Platform layer of Linux (X11 for now) and the POSIX parts.
+set(DESKTOPHOST_LINUX_SOURCES
+	Posix/PosixMain.cpp
+	Posix/PosixMainLoop.h
+	Posix/PosixMainLoop.cpp
+	Linux/LinuxPlatform.cpp
+	Linux/X11Capture.h
+	Linux/X11Capture.cpp
+	Linux/X11InputBackend.h
+	Linux/X11InputBackend.cpp
+)
+if(WIN32)
+	list(APPEND DESKTOPHOST_SOURCES ${DESKTOPHOST_WINDOWS_SOURCES})
+else()
+	list(APPEND DESKTOPHOST_SOURCES ${DESKTOPHOST_LINUX_SOURCES})
+endif()
 list(TRANSFORM DESKTOPHOST_SOURCES PREPEND "${DESKTOPHOST_SOURCE_DIR}/")
 source_group(TREE "${DESKTOPHOST_SOURCE_DIR}" FILES ${DESKTOPHOST_SOURCES})
 
-add_executable(AgentinoDesktopHost WIN32 ${DESKTOPHOST_SOURCES})
+if(WIN32)
+	add_executable(AgentinoDesktopHost WIN32 ${DESKTOPHOST_SOURCES})
+else()
+	add_executable(AgentinoDesktopHost ${DESKTOPHOST_SOURCES})
+endif()
 
 set_target_properties(AgentinoDesktopHost PROPERTIES
 	CXX_STANDARD 20
@@ -151,18 +175,35 @@ endif()
 # Headers of OpenH264 (the library itself is loaded at run time).
 target_include_directories(AgentinoDesktopHost PRIVATE "${AGENTINODIR}/3rdParty/openh264/include")
 
-target_compile_definitions(AgentinoDesktopHost PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_compile_options(AgentinoDesktopHost PRIVATE /W4 /utf-8 /permissive-)
-
 target_link_libraries(AgentinoDesktopHost PRIVATE
 	LibDataChannel::LibDataChannelStatic
 	nlohmann_json::nlohmann_json
-	d3d11 dxgi
-	mfplat mfuuid wmcodecdspuuid
-	ws2_32 ole32 winmm comctl32 dwmapi
 )
 
-if(NOT USE_FIND_PACKAGE)
+if(WIN32)
+	target_compile_definitions(AgentinoDesktopHost PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+	target_compile_options(AgentinoDesktopHost PRIVATE /W4 /utf-8 /permissive-)
+	target_link_libraries(AgentinoDesktopHost PRIVATE
+		d3d11 dxgi
+		mfplat mfuuid wmcodecdspuuid
+		ws2_32 ole32 winmm comctl32 dwmapi
+	)
+else()
+	find_package(Threads REQUIRED)
+	find_package(X11 REQUIRED)
+	foreach(component Xext Xfixes Xrandr Xtst)
+		if(NOT TARGET X11::${component})
+			message(FATAL_ERROR "X11 ${component} development files not found")
+		endif()
+	endforeach()
+	target_compile_options(AgentinoDesktopHost PRIVATE -Wall -Wextra)
+	target_link_libraries(AgentinoDesktopHost PRIVATE
+		X11::X11 X11::Xext X11::Xfixes X11::Xrandr X11::Xtst
+		Threads::Threads ${CMAKE_DL_LIBS}
+	)
+endif()
+
+if(WIN32 AND NOT USE_FIND_PACKAGE)
 	# OpenSSL DLLs go next to the executable.
 	add_custom_command(TARGET AgentinoDesktopHost POST_BUILD
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -183,6 +224,8 @@ if(DESKTOPHOST_BUILD_TESTS)
 	set_target_properties(AgentinoDesktopHostTests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 	if(MSVC)
 		target_compile_options(AgentinoDesktopHostTests PRIVATE /W4 /utf-8 /permissive-)
+	else()
+		target_compile_options(AgentinoDesktopHostTests PRIVATE -Wall -Wextra)
 	endif()
 	enable_testing()
 	add_test(NAME AgentinoDesktopHostTests COMMAND AgentinoDesktopHostTests)
