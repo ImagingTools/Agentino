@@ -2,6 +2,7 @@
 
 #include "ClipboardBridge.h"
 #include "DxgiCapture.h"
+#include "GdiCapture.h"
 #include "InputDesktop.h"
 #include "MfVideoEncoder.h"
 #include "WinConsentUi.h"
@@ -10,6 +11,7 @@
 #include "WinText.h"
 
 #include "../Log.h"
+#include "../OpenH264Encoder.h"
 #include "../Options.h"
 #include "../Platform.h"
 
@@ -93,17 +95,29 @@ std::unique_ptr<IConsentUi> CreateConsentUi(IMainLoop& loop)
 	return std::make_unique<WinConsentUi>(*winLoop);
 }
 
-std::vector<std::unique_ptr<IScreenCapture>> CreateScreenCaptures(const Options& /*options*/)
+std::vector<std::unique_ptr<IScreenCapture>> CreateScreenCaptures(const Options& options)
 {
+	// Desktop Duplication first; GDI where it is not supported (no WDDM driver, some remote sessions).
 	std::vector<std::unique_ptr<IScreenCapture>> result;
-	result.push_back(std::make_unique<DxgiCapture>());
+	if (options.capture == "auto" || options.capture == "dxgi"){
+		result.push_back(std::make_unique<DxgiCapture>());
+	}
+	if (options.capture == "auto" || options.capture == "gdi"){
+		result.push_back(std::make_unique<GdiCapture>(options.fps));
+	}
 	return result;
 }
 
 std::vector<std::unique_ptr<IVideoEncoder>> CreateVideoEncoders(const Options& options)
 {
+	// Media Foundation takes the DXGI image only; OpenH264 takes any image in memory.
 	std::vector<std::unique_ptr<IVideoEncoder>> result;
-	result.push_back(std::make_unique<MfVideoEncoder>(options.forceSoftwareEncoder));
+	if (options.encoder == "auto" || options.encoder == "mf"){
+		result.push_back(std::make_unique<MfVideoEncoder>(options.forceSoftwareEncoder));
+	}
+	if (options.encoder == "auto" || options.encoder == "openh264"){
+		result.push_back(std::make_unique<OpenH264Encoder>(options.openH264Library));
+	}
 	return result;
 }
 

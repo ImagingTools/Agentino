@@ -78,6 +78,12 @@ set(DESKTOPHOST_SOURCES
 	Platform.h
 	KeyCodes.h
 	KeyCodes.cpp
+	ImageConvert.h
+	ImageConvert.cpp
+	SharedLibrary.h
+	SharedLibrary.cpp
+	OpenH264Encoder.h
+	OpenH264Encoder.cpp
 	CaptureEncodePipeline.h
 	CaptureEncodePipeline.cpp
 	FramePacer.h
@@ -105,6 +111,8 @@ set(DESKTOPHOST_WINDOWS_SOURCES
 	Windows/ComPtr.h
 	Windows/DxgiCapture.h
 	Windows/DxgiCapture.cpp
+	Windows/GdiCapture.h
+	Windows/GdiCapture.cpp
 	Windows/VideoConverter.h
 	Windows/VideoConverter.cpp
 	Windows/H264Encoder.h
@@ -140,6 +148,9 @@ if(DEFINED AUX_INCLUDE_DIR AND DEFINED TARGETNAME)
 		RUNTIME_OUTPUT_DIRECTORY "${AUX_INCLUDE_DIR}/../../../Bin/${CMAKE_BUILD_TYPE}_${TARGETNAME}")
 endif()
 
+# Headers of OpenH264 (the library itself is loaded at run time).
+target_include_directories(AgentinoDesktopHost PRIVATE "${AGENTINODIR}/3rdParty/openh264/include")
+
 target_compile_definitions(AgentinoDesktopHost PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_compile_options(AgentinoDesktopHost PRIVATE /W4 /utf-8 /permissive-)
 
@@ -159,4 +170,20 @@ if(NOT USE_FIND_PACKAGE)
 			"${DESKTOPHOST_OPENSSL_LIB_DIR}/libcrypto-3-x64.dll"
 			"$<TARGET_FILE_DIR:AgentinoDesktopHost>"
 	)
+endif()
+
+# Tests of the portable parts that need no screen (key table, image conversion).
+option(DESKTOPHOST_BUILD_TESTS "Build AgentinoDesktopHostTests" OFF)
+if(DESKTOPHOST_BUILD_TESTS)
+	add_executable(AgentinoDesktopHostTests
+		"${DESKTOPHOST_SOURCE_DIR}/Tests/DesktopHostTests.cpp"
+		"${DESKTOPHOST_SOURCE_DIR}/KeyCodes.cpp"
+		"${DESKTOPHOST_SOURCE_DIR}/ImageConvert.cpp"
+	)
+	set_target_properties(AgentinoDesktopHostTests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+	if(MSVC)
+		target_compile_options(AgentinoDesktopHostTests PRIVATE /W4 /utf-8 /permissive-)
+	endif()
+	enable_testing()
+	add_test(NAME AgentinoDesktopHostTests COMMAND AgentinoDesktopHostTests)
 endif()

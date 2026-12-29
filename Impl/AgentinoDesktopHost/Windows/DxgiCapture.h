@@ -58,6 +58,7 @@ private:
 	bool m_stagingMapped = false;
 	LUID m_adapterLuid{};
 	Rect m_desktopRect;
+	std::string m_openedDescription; ///< Logged by the last Open().
 	int m_width = 0;
 	int m_height = 0;
 	bool m_hasFrame = false;

@@ -161,13 +161,18 @@ DxgiCapture::OpenResult DxgiCapture::Open(int monitorIndex, std::string& error)
 	}
 
 	m_hasFrame = false;
-	Log("Capturing {} on {} ({}x{} at {},{})",
+	// Once per change: the pipeline opens the capture again while no encoder starts.
+	std::string description = std::format("Capturing {} on {} ({}x{} at {},{})",
 				Narrow(outputDescription.DeviceName),
 				Narrow(adapterDescription.Description),
 				m_width,
 				m_height,
 				m_desktopRect.left,
 				m_desktopRect.top);
+	if (description != m_openedDescription){
+		Log("{}", description);
+		m_openedDescription = std::move(description);
+	}
 	return OpenResult::Opened;
 }
 
