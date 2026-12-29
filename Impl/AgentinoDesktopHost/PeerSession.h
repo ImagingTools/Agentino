@@ -12,6 +12,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace desktophost
 {
@@ -68,6 +69,13 @@ private:
 	void CreatePeerConnection();
 	void SendSignaling(const nlohmann::json& message);
 	void NotifyClosed();
+	/// Keeps the kind of an ICE candidate for \ref LogNoConnection.
+	void NoteCandidate(bool remote, const rtc::Candidate& candidate);
+	/**
+		Logs once that the viewer never got connected, with the candidates of both sides and what
+		to check. Without it a blocked connection shows only as "connecting" in the log.
+	*/
+	void LogNoConnection(const char* reason);
 
 	const int m_id;
 	const Options& m_options;
@@ -85,6 +93,12 @@ private:
 	std::atomic<bool> m_waitingKeyFrame{true};
 	std::atomic<bool> m_closedNotified{false};
 	std::atomic<unsigned int> m_remb{0};
+
+	std::atomic<int64_t> m_startTicks{0};
+	std::atomic<bool> m_everConnected{false};
+	std::atomic<bool> m_noConnectionLogged{false};
+	std::vector<std::string> m_localCandidates;  ///< Kinds, under m_mutex.
+	std::vector<std::string> m_remoteCandidates; ///< Kinds, under m_mutex.
 };
 
 } // namespace desktophost

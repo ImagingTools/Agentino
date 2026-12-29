@@ -6,6 +6,7 @@
 #define MyAppURL "http://www.imagingtools.de"
 #define MyAppExeName "AgentinoAgent.exe"
 #define BasePath GetEnv('AGENTINO_AGENT_DIR')
+#define DesktopHostFirewallRule "Agentino Remote Desktop"
 
 [Setup]
 AppName={#MyAppName}
@@ -38,6 +39,9 @@ russian.RemoteDesktopGroup=Удалённый рабочий стол:
 english.RemoteDesktopUnattended=Allow unattended access: operators with the permission connect without the user's confirmation, also to the logon and lock screen
 german.RemoteDesktopUnattended=Unbeaufsichtigten Zugriff erlauben: Operatoren mit der Berechtigung verbinden sich ohne Bestätigung des Benutzers, auch mit dem Anmelde- und Sperrbildschirm
 russian.RemoteDesktopUnattended=Разрешить неконтролируемый доступ: операторы с правом подключаются без подтверждения пользователя, в том числе к экрану входа и блокировки
+english.FirewallStatus=Allowing the remote desktop in Windows Firewall...
+german.FirewallStatus=Remotedesktop in der Windows-Firewall zulassen...
+russian.FirewallStatus=Разрешение удалённого рабочего стола в брандмауэре Windows...
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -63,9 +67,16 @@ Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
+; Remote desktop: WebRTC of the helper receives UDP from the viewer (TURN goes out over UDP or TCP).
+; Without an inbound rule Windows drops the viewer's connectivity checks (always in the "Public"
+; network profile), and a viewer in the local network often cannot connect. The rule is removed
+; first so that a reinstall does not add a second one.
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#DesktopHostFirewallRule}"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#DesktopHostFirewallRule}"" dir=in action=allow program=""{app}\AgentinoDesktopHost.exe"" protocol=udp enable=yes profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Parameters: "-u"; Flags: runascurrentuser;
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Parameters: "-i"; Flags: runascurrentuser;
 
 [UninstallRun]
-Filename: "{app}\{#MyAppExeName}"; Parameters: "-u"
+Filename: "{app}\{#MyAppExeName}"; Parameters: "-u"; RunOnceId: "UninstallAgentService"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#DesktopHostFirewallRule}"""; Flags: runhidden; RunOnceId: "DeleteDesktopHostFirewallRule"
 

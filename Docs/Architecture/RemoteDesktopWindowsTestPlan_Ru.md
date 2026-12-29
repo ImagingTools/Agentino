@@ -32,7 +32,21 @@
   `RemoteDesktopSessionClosed`;
 - процессы — `AgentinoDesktopHost.exe` в диспетчере задач (вкладка «Подробности», столбцы
   «Пользователь» и «Сеанс»);
-- сеть — `chrome://webrtc-internals` на B: тип пары кандидатов (`host`, `srflx`, `relay`).
+- сеть — `chrome://webrtc-internals` на B: тип пары кандидатов (`host`, `srflx`, `relay`);
+- соединение в журнале агента: `candidate of the viewer` — адреса, присланные браузером (Chrome
+  прячет локальный адрес за именем `….local`); `route` — пара, по которой пошло соединение;
+  `no connection, … candidates of the viewer: …` — соединение так и не установилось, с подсказкой,
+  что проверить.
+
+**Стенд без установщика** (тестовые сервер и агент, запущенные вручную): правило брандмауэра для
+помощника ставит только установщик. Без него в профиле сети «Общедоступная» подключения с B
+проходят через раз. От администратора:
+
+```
+netsh advfirewall firewall add rule name="AgentinoDesktopHost (test)" dir=in action=allow program="<папка агента>\AgentinoDesktopHost.exe" protocol=udp enable=yes profile=any
+```
+
+После проверки — `netsh advfirewall firewall delete rule name="AgentinoDesktopHost (test)"`.
 
 ## Минимальный прогон (≈ 1 час)
 
@@ -45,11 +59,11 @@
 
 | № | Что сделать | Что должно получиться |
 |---|---|---|
-| 1.1 | Установить агента **без** задачи «Разрешить неконтролируемый доступ». | Служба агента запущена, агент виден на сервере. `AgentinoDesktopHost.exe` лежит рядом с `AgentinoAgent.exe`. `reg query HKLM\SOFTWARE\ImagingTools\Agentino\RemoteDesktop` — значения `AllowUnattended` нет. |
-| 1.2 | Установить поверх **с** задачей неконтролируемого доступа. | `AllowUnattended` = 1. `reg query HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System /v SoftwareSASGeneration` = 1, если раньше значения не было. |
+| 1.1 | Установить агента **без** задачи «Разрешить неконтролируемый доступ». | Служба агента запущена, агент виден на сервере. `AgentinoDesktopHost.exe` лежит рядом с `AgentinoAgent.exe`. `reg query HKLM\SOFTWARE\ImagingTools\Agentino\RemoteDesktop` — значения `AllowUnattended` нет. `netsh advfirewall firewall show rule name="Agentino Remote Desktop"` — одно входящее правило, UDP, для `AgentinoDesktopHost.exe` из папки агента, все профили. |
+| 1.2 | Установить поверх **с** задачей неконтролируемого доступа. | `AllowUnattended` = 1. `reg query HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System /v SoftwareSASGeneration` = 1, если раньше значения не было. Правило брандмауэра по-прежнему одно. |
 | 1.3 | До установки задать `SoftwareSASGeneration` = 3, установить с задачей. | Значение осталось 3. |
 | 1.4 | Установить поверх без задачи. | `AllowUnattended` удалено. `SoftwareSASGeneration` осталось (установщик его не удаляет — так и задумано). |
-| 1.5 | Удалить агента. | Ключ `...\Agentino\RemoteDesktop` удалён, служба удалена, процессов `AgentinoDesktopHost.exe` нет. |
+| 1.5 | Удалить агента. | Ключ `...\Agentino\RemoteDesktop` удалён, служба удалена, процессов `AgentinoDesktopHost.exe` нет, правила «Agentino Remote Desktop» нет. |
 | 1.6 | Посмотреть на реакцию SmartScreen и антивируса при установке и при первом сеансе. | Записать предупреждения и блокировки: файлы пока не подписаны. |
 
 ## 2. Права и отказы
