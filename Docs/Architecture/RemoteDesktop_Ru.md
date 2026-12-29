@@ -126,7 +126,7 @@ DTLS-отпечатки в SDP можно подменить посередин�
 
 ### 5. Просмотрщик
 
-- **Веб (первым).** Элемент JQML v5 `RemoteScreen` в ImtCore:
+- **Веб (первым).** Элемент `RemoteScreen` в `agentinoqml` (только для JQML v5):
   - `<video>`, `RTCPeerConnection`, перехват клавиатуры и мыши, перевод координат;
   - Pointer Lock и Keyboard Lock (Chromium) для системных сочетаний;
   - общий QML API, страница `RemoteDesktopView.qml` в `agentinoqml`.
@@ -208,6 +208,12 @@ Wi-Fi и 4G, экран входа (нужен помощник с правам�
 
 Ветки: Agentino `feature/remote-desktop`, ImtCore `feature/remote-screen` (элемент
 `RemoteScreen`). ImtCore нужно влить первым: без него веб-страница не собирается.
+
+После слияния ImtCore убрал из движка JQML v5 все типы ImtCore, и `RemoteScreen` перешёл в
+Agentino: `Include/agentinoqml/Qml/RemoteScreen.qml` (свойства, мышь через `MouseArea`, клавиши
+через `Keys`) и `RemoteScreenSession.js` (WebRTC, видео, задержки, обратная связь регулятора).
+Из внутренностей движка нужны только элемент страницы `Item.$dom` и `KeyEvent.$code`
+(`KeyboardEvent.code`). Тесты сеанса — `node --test Tests/RemoteScreen`.
 
 **Что сделано:**
 - **Помощник `AgentinoDesktopHost`** (`Impl/AgentinoDesktopHost`, C++ без Qt и ACF) —
@@ -378,7 +384,7 @@ Wi-Fi и 4G, экран входа (нужен помощник с правам�
   строке, чтобы учётные данные не видели другие процессы;
 - помощник отбрасывает адреса, которые не принимает libdatachannel, и TURN без учётных
   данных; остальные отдаёт libdatachannel и браузеру в `welcome` в виде `RTCIceServer`;
-- `RemoteScreen` (ImtCore, ветка `feature/remote-screen-stage2`) принимает строки и объекты
+- `RemoteScreen` (`RemoteScreenSession.js` в `agentinoqml`) принимает строки и объекты
   `RTCIceServer`. Если браузер отверг серверы, соединение остаётся в локальной сети.
 
 **coturn — пример настройки:**
@@ -448,7 +454,8 @@ HTTPS. Где размещать coturn, остаётся открытым во�
   в потоке libdatachannel);
 - буфер обмена от зрителя в режиме `--dry-input` (без записи в настоящий буфер): текст
   принят, LF → CR LF, слишком большой текст и текст в режиме «только просмотр» отклонены;
-- модульные тесты `RemoteScreen`: мониторы, буфер обмена в обе стороны, только просмотр.
+- модульные тесты `RemoteScreen` (`Tests/RemoteScreen`): мониторы, буфер обмена в обе стороны,
+  только просмотр.
 
 **Ещё не проверено:**
 - два и больше мониторов, в том числе разного размера и на разных видеокартах;
