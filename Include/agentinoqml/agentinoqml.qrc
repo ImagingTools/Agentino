@@ -40,6 +40,8 @@
 	<file alias="TerminalController.qml">Qml/TerminalController.qml</file>
 	<file alias="RemoteDesktopController.qml">Qml/RemoteDesktopController.qml</file>
 	<file alias="RemoteDesktopView.qml">Qml/RemoteDesktopView.qml</file>
+	<file alias="RemoteScreen.qml">Qml/RemoteScreen.qml</file>
+	<file alias="RemoteScreenSession.js">Qml/RemoteScreenSession.js</file>
 	<file alias="DataScope.qml">Qml/DataScope.qml</file>
 	<file alias="ServiceStatusModel.qml">Qml/ServiceStatusModel.qml</file>
 	<file alias="EnrollmentViewModel.qml">Qml/EnrollmentViewModel.qml</file>

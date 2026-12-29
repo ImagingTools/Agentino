@@ -126,7 +126,7 @@ DTLS-отпечатки в SDP можно подменить посередин�
 
 ### 5. Просмотрщик
 
-- **Веб (первым).** Элемент JQML v5 `RemoteScreen` в ImtCore:
+- **Веб (первым).** Элемент `RemoteScreen` в `agentinoqml` (только для JQML v5):
   - `<video>`, `RTCPeerConnection`, перехват клавиатуры и мыши, перевод координат;
   - Pointer Lock и Keyboard Lock (Chromium) для системных сочетаний;
   - общий QML API, страница `RemoteDesktopView.qml` в `agentinoqml`.
@@ -199,6 +199,12 @@ Wi-Fi и 4G, экран входа (нужен помощник с правам�
 
 Ветки: Agentino `feature/remote-desktop`, ImtCore `feature/remote-screen` (элемент
 `RemoteScreen`). ImtCore нужно влить первым: без него веб-страница не собирается.
+
+После слияния ImtCore убрал из движка JQML v5 все типы ImtCore, и `RemoteScreen` перешёл в
+Agentino: `Include/agentinoqml/Qml/RemoteScreen.qml` (свойства, мышь через `MouseArea`, клавиши
+через `Keys`) и `RemoteScreenSession.js` (WebRTC, видео, задержки, обратная связь регулятора).
+Из внутренностей движка нужны только элемент страницы `Item.$dom` и `KeyEvent.$code`
+(`KeyboardEvent.code`). Тесты сеанса — `node --test Tests/RemoteScreen`.
 
 **Что сделано:**
 - **Помощник `AgentinoDesktopHost`** (`Impl/AgentinoDesktopHost`, C++ без Qt и ACF) —

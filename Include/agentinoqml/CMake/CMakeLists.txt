@@ -28,6 +28,7 @@ if(WEB_COMPILE)
 	# were not compiled into the web interface (e.g. a new table column of UpdatePage.qml never showed up).
 	file(GLOB sdldependency CONFIGURE_DEPENDS
 		"${PROJECT_SOURCE_DIR}/../Qml/*.qml"
+		"${PROJECT_SOURCE_DIR}/../Qml/*.js"
 		"${PROJECT_SOURCE_DIR}/../../../Sdl/agentino/1.0/*.sdl"
 		"${PROJECT_SOURCE_DIR}/../../../Impl/AgentinoLoc/Translations/*.ts")
 
