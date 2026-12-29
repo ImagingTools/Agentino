@@ -77,7 +77,12 @@ public:
 		// Only a user at the computer can allow a session: nobody logged on, or the lock screen
 		// (also a secure prompt) where the question would not be seen, refuse at once.
 		std::string screenName;
-		if (m_options.requireConfirmation && platform::SessionUserName().empty()){
+		std::string missingPermissions;
+		if (!platform::CheckPermissions(!m_options.viewOnly && !m_options.dryInput, missingPermissions)){
+			Log("Permissions of the system missing: {}", missingPermissions);
+			Finish("rejected", "macos-permission");
+		}
+		else if (m_options.requireConfirmation && platform::SessionUserName().empty()){
 			Log("Nobody is logged on to the session: no one can confirm");
 			Finish("rejected", "no-user");
 		}

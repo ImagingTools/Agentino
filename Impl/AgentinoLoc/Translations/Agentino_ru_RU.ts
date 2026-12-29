@@ -1317,6 +1317,10 @@
         <translation>Не удаётся захватить экран компьютера.</translation>
     </message>
     <message>
+        <source>macOS does not allow Agentino to capture the screen or to control the computer: the user at the computer must allow Screen Recording and Accessibility for AgentinoDesktopHost in System Settings &gt; Privacy &amp; Security.</source>
+        <translation>macOS не разрешает Agentino захватывать экран или управлять компьютером: пользователь за компьютером должен разрешить AgentinoDesktopHost «Запись экрана» и «Универсальный доступ» в Системных настройках &gt; Конфиденциальность и безопасность.</translation>
+    </message>
+    <message>
         <source>The user of the computer denied the connection.</source>
         <translation>Пользователь компьютера отклонил подключение.</translation>
     </message>

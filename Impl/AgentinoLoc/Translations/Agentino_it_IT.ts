@@ -2679,6 +2679,10 @@
         <translation>Impossibile acquisire lo schermo del computer.</translation>
     </message>
     <message>
+        <source>macOS does not allow Agentino to capture the screen or to control the computer: the user at the computer must allow Screen Recording and Accessibility for AgentinoDesktopHost in System Settings &gt; Privacy &amp; Security.</source>
+        <translation>macOS non consente ad Agentino di acquisire lo schermo o di controllare il computer: l&apos;utente del computer deve consentire ad AgentinoDesktopHost «Registrazione schermo» e «Accessibilità» in Impostazioni di Sistema &gt; Privacy e sicurezza.</translation>
+    </message>
+    <message>
         <source>The user of the computer denied the connection.</source>
         <translation>L&apos;utente del computer ha rifiutato la connessione.</translation>
     </message>

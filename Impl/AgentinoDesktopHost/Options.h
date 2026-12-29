@@ -47,8 +47,8 @@ struct Options
 
 	int slices = -1;          ///< H.264 slices per frame; -1 = auto (software: 4), 0 = encoder default.
 	bool forceSoftwareEncoder = false; ///< Media Foundation: the Microsoft software encoder.
-	std::string capture = "auto";     ///< auto, dxgi or gdi (Windows).
-	std::string encoder = "auto";     ///< auto, mf (Windows) or openh264.
+	std::string capture = "auto";     ///< auto; dxgi or gdi (Windows), x11 (Linux), sck (macOS).
+	std::string encoder = "auto";     ///< auto, openh264; mf (Windows), videotoolbox (macOS).
 	std::string openH264Library;      ///< Path of the OpenH264 library; empty: next to the program.
 	bool viewOnly = false;
 	bool dryInput = false;    ///< Log input events instead of injecting them, and the clipboard text of the viewer.

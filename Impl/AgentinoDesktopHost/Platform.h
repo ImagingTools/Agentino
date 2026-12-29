@@ -271,6 +271,14 @@ std::string SessionUserName();
 bool IsUserScreen(std::string& screenName);
 /// Where and as whom the helper runs, for the log.
 std::string DescribeProcess();
+/**
+	Permissions of the system the session needs (macOS: Screen Recording, Accessibility for input).
+	What is missing is asked for where the system can ask the user (the dialog or the page of the
+	settings), the session does not wait for it.
+	\param input The session injects input.
+	\param missing Names of the missing permissions for the log.
+*/
+bool CheckPermissions(bool input, std::string& missing);
 
 } // namespace platform
 

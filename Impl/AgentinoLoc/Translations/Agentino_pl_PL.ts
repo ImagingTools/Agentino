@@ -2679,6 +2679,10 @@
         <translation>Nie można przechwycić ekranu komputera.</translation>
     </message>
     <message>
+        <source>macOS does not allow Agentino to capture the screen or to control the computer: the user at the computer must allow Screen Recording and Accessibility for AgentinoDesktopHost in System Settings &gt; Privacy &amp; Security.</source>
+        <translation>macOS nie pozwala Agentino przechwytywać ekranu ani sterować komputerem: użytkownik komputera musi zezwolić AgentinoDesktopHost na „Nagrywanie ekranu” i „Dostępność” w Ustawieniach systemowych &gt; Prywatność i ochrona.</translation>
+    </message>
+    <message>
         <source>The user of the computer denied the connection.</source>
         <translation>Użytkownik komputera odrzucił połączenie.</translation>
     </message>

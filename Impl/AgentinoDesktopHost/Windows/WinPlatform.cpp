@@ -126,6 +126,11 @@ std::unique_ptr<IInputBackend> CreateInputBackend()
 	return std::make_unique<WinInputBackend>();
 }
 
+bool CheckPermissions(bool /*input*/, std::string& /*missing*/)
+{
+	return true;
+}
+
 std::unique_ptr<IClipboard> CreateClipboard(IClipboard::TextHandler handler, bool dryRun)
 {
 	return std::make_unique<ClipboardBridge>(std::move(handler), dryRun);

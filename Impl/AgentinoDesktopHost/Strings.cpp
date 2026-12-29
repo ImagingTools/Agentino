@@ -5,6 +5,9 @@
 #else
 #include <cstdlib>
 #endif
+#if defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
+#endif
 
 namespace desktophost
 {
@@ -91,6 +94,23 @@ std::string UiLanguage()
 		return "en";
 	}
 #else
+#if defined(__APPLE__)
+	// The first preferred language of the user, e.g. "ru-RU"; launchd jobs often have no LANG.
+	if (CFArrayRef languages = CFLocaleCopyPreferredLanguages()){
+		std::string language;
+		if (CFArrayGetCount(languages) > 0){
+			const auto first = static_cast<CFStringRef>(CFArrayGetValueAtIndex(languages, 0));
+			char buffer[16] = {};
+			if (CFStringGetCString(first, buffer, sizeof(buffer), kCFStringEncodingUTF8)){
+				language.assign(buffer);
+			}
+		}
+		CFRelease(languages);
+		if (language.size() >= 2){
+			return language.substr(0, 2);
+		}
+	}
+#endif
 	for (const char* variable : {"LC_ALL", "LC_MESSAGES", "LANG"}){
 		const char* value = std::getenv(variable);
 		if (value != nullptr && value[0] != '\0'){

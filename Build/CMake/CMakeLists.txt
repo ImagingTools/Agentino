@@ -85,7 +85,7 @@ add_subdirectory("${IMPL_DIR}/AgentinoClient/CMake" "${AUX_INCLUDE_DIR}/Agentino
 add_subdirectory("${IMPL_DIR}/AgentinoAgent/CMake" "${AUX_INCLUDE_DIR}/AgentinoAgent")
 
 # Remote desktop helper the agent starts in the user session: plain C++ without Qt and ACF.
-# AUTO: on Windows as ON; on Linux built when what it needs is there, otherwise left out with a warning
+# AUTO: on Windows as ON; on Linux and macOS built when what it needs is there, otherwise left out with a warning
 # (remote desktop sessions of the agent then fail to start); ON: what is missing is an error; OFF: not built.
 set(AGENTINO_DESKTOPHOST "AUTO" CACHE STRING "Build the remote desktop helper AgentinoDesktopHost: AUTO, ON or OFF")
 set_property(CACHE AGENTINO_DESKTOPHOST PROPERTY STRINGS AUTO ON OFF)

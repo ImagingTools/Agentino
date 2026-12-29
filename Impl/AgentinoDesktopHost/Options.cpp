@@ -161,6 +161,11 @@ bool Options::Parse(const std::vector<std::string>& arguments, std::string& erro
 	const bool knownEncoder = encoder == "auto" || encoder == "mf" || encoder == "openh264";
 	const char* captures = "auto, dxgi or gdi";
 	const char* encoders = "auto, mf or openh264";
+#elif defined(__APPLE__)
+	const bool knownCapture = capture == "auto" || capture == "sck";
+	const bool knownEncoder = encoder == "auto" || encoder == "videotoolbox" || encoder == "openh264";
+	const char* captures = "auto or sck";
+	const char* encoders = "auto, videotoolbox or openh264";
 #else
 	const bool knownCapture = capture == "auto" || capture == "x11";
 	const bool knownEncoder = encoder == "auto" || encoder == "openh264";
@@ -213,6 +218,9 @@ std::string Options::Usage()
 #if defined(_WIN32)
 		"  --capture KIND         auto, dxgi or gdi (auto: DXGI, GDI where it does not work)\n"
 		"  --encoder KIND         auto, mf (Media Foundation) or openh264 (auto: mf, then openh264)\n"
+#elif defined(__APPLE__)
+		"  --capture KIND         auto or sck (ScreenCaptureKit)\n"
+		"  --encoder KIND         auto, videotoolbox or openh264 (auto: videotoolbox, then openh264)\n"
 #else
 		"  --capture KIND         auto or x11\n"
 		"  --encoder KIND         auto or openh264\n"

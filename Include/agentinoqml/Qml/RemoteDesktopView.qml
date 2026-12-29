@@ -66,6 +66,9 @@ Item {
 				if (controller.reason === "no-desktop"){
 					return qsTr("The screen of the computer cannot be captured.");
 				}
+				if (controller.reason === "macos-permission"){
+					return qsTr("macOS does not allow Agentino to capture the screen or to control the computer: the user at the computer must allow Screen Recording and Accessibility for AgentinoDesktopHost in System Settings > Privacy & Security.");
+				}
 				if (controller.reason === "no-user"){
 					return qsTr("Nobody is logged on to the computer to allow the connection.");
 				}

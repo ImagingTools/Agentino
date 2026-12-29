@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+	Launch agent of AgentinoDesktopHost in /Library/LaunchAgents: launchd keeps one helper waiting
+	in every session of a user (Aqua). It connects to the socket of the agent
+	(a LaunchDaemon running as root) and takes a remote desktop session when the agent starts one
+	on this screen; after the session the process exits and launchd starts a new waiting one.
+	See Posix/LaunchAgentClient.h. CMake puts the path of the helper in (AGENTINO_DESKTOPHOST_INSTALLED_PATH).
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>de.imagingtools.agentino.desktophost</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>@AGENTINO_DESKTOPHOST_INSTALLED_PATH@</string>
+		<string>--agent-socket</string>
+		<string>/var/run/de.imagingtools.agentino/desktophost.sock</string>
+		<string>--session-type</string>
+		<string>aqua</string>
+	</array>
+	<key>LimitLoadToSessionType</key>
+	<string>Aqua</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>2</integer>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+</dict>
+</plist>

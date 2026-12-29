@@ -22,7 +22,10 @@ namespace agentinodata
 	  started by hand starts it as itself in its own session;
 	- Linux: the agent running as root starts it as the user of the active session of \c seat0
 	  (logind), with the display variables of that session; otherwise as itself;
-	- macOS: as the agent itself for now (the launch agent of stage 4 is not there yet).
+	- macOS: the agent running as root (LaunchDaemon) cannot start a process in the session of a
+	  user; launchd keeps a helper waiting in every session (launch agent), it connects to a Unix
+	  socket of the agent, and the one on the screen of the computer takes the session (its
+	  connection is then its input and output). An agent started by hand starts it as itself.
 
 	\note Used on the thread that created it only; the signals come on that thread.
 

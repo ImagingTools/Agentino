@@ -1,16 +1,26 @@
 # AgentinoDesktopHost: remote desktop helper started by the agent service in the user's session.
 # Plain C++ (no Qt, no ACF): a portable core with libdatachannel and a platform layer
 # (Windows: Desktop Duplication, Media Foundation H.264, SendInput; Linux: X11 capture and
-# XTEST input, OpenH264 loaded at run time).
+# XTEST input, OpenH264 loaded at run time; macOS: ScreenCaptureKit, VideoToolbox, Quartz events,
+# AppKit, started by launchd as a launch agent).
 #
 # Builds inside the Agentino tree (Build/CMake/CMakeLists.txt) or standalone:
 #   cmake -S Impl/AgentinoDesktopHost/CMake -B <dir> -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake_minimum_required(VERSION 3.21)
 
+# macOS 13.3: ScreenCaptureKit (12.3) and std::format of floating point numbers in libc++ (13.3).
+# Set before project(); a tree that includes the helper sets its own.
+if(CMAKE_HOST_APPLE AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
+	set(CMAKE_OSX_DEPLOYMENT_TARGET "13.3" CACHE STRING "Minimum macOS version")
+endif()
+
 project(AgentinoDesktopHost LANGUAGES C CXX)
 
 if(APPLE)
-	message(FATAL_ERROR "AgentinoDesktopHost: the macOS platform layer is not written yet (stage 4)")
+	enable_language(OBJCXX)
+	if(CMAKE_OSX_DEPLOYMENT_TARGET AND CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS 13.3)
+		message(FATAL_ERROR "AgentinoDesktopHost needs macOS 13.3 or newer (CMAKE_OSX_DEPLOYMENT_TARGET is ${CMAKE_OSX_DEPLOYMENT_TARGET})")
+	endif()
 endif()
 if(NOT WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 13)
 	message(FATAL_ERROR "AgentinoDesktopHost needs GCC 13 or newer (std::format)")
@@ -53,6 +63,20 @@ if(WIN32 AND NOT USE_FIND_PACKAGE)
 		set(LIB_EAY_${config} "${DESKTOPHOST_OPENSSL_LIB_DIR}/libcrypto.lib" CACHE FILEPATH "" FORCE)
 		set(SSL_EAY_${config} "${DESKTOPHOST_OPENSSL_LIB_DIR}/libssl.lib" CACHE FILEPATH "" FORCE)
 	endforeach()
+endif()
+
+# macOS has no OpenSSL for building: the one of Homebrew (openssl@3), linked statically, so that the
+# helper does not need Homebrew where it runs. The headers in ImtCore/3rdParty are configured for Windows.
+if(APPLE AND NOT USE_FIND_PACKAGE)
+	if(NOT OPENSSL_ROOT_DIR)
+		foreach(prefix /opt/homebrew/opt/openssl@3 /usr/local/opt/openssl@3)
+			if(EXISTS "${prefix}/include/openssl/ssl.h")
+				set(OPENSSL_ROOT_DIR "${prefix}" CACHE PATH "OpenSSL of the helper")
+				break()
+			endif()
+		endforeach()
+	endif()
+	set(OPENSSL_USE_STATIC_LIBS TRUE)
 endif()
 
 # libdatachannel and its dependencies (git submodule 3rdParty/libdatachannel), linked statically.
@@ -139,6 +163,8 @@ set(DESKTOPHOST_WINDOWS_SOURCES
 # Platform layer of Linux (X11 for now) and the POSIX parts.
 set(DESKTOPHOST_LINUX_SOURCES
 	Posix/PosixMain.cpp
+	Posix/LaunchAgentClient.h
+	Posix/LaunchAgentClient.cpp
 	Posix/PosixMainLoop.h
 	Posix/PosixMainLoop.cpp
 	Linux/LinuxPlatform.cpp
@@ -149,8 +175,29 @@ set(DESKTOPHOST_LINUX_SOURCES
 	Linux/X11Clipboard.h
 	Linux/X11Clipboard.cpp
 )
+# Platform layer of macOS (Objective-C++ where the API is Objective-C only) and the POSIX parts.
+set(DESKTOPHOST_MAC_SOURCES
+	Posix/PosixMain.cpp
+	Posix/LaunchAgentClient.h
+	Posix/LaunchAgentClient.cpp
+	Mac/MacPlatform.mm
+	Mac/MacMainLoop.h
+	Mac/MacMainLoop.mm
+	Mac/ScreenCaptureKitCapture.h
+	Mac/ScreenCaptureKitCapture.mm
+	Mac/VideoToolboxEncoder.h
+	Mac/VideoToolboxEncoder.cpp
+	Mac/CgInputBackend.h
+	Mac/CgInputBackend.cpp
+	Mac/MacClipboard.h
+	Mac/MacClipboard.mm
+	Mac/MacConsentUi.h
+	Mac/MacConsentUi.mm
+)
 if(WIN32)
 	list(APPEND DESKTOPHOST_SOURCES ${DESKTOPHOST_WINDOWS_SOURCES})
+elseif(APPLE)
+	list(APPEND DESKTOPHOST_SOURCES ${DESKTOPHOST_MAC_SOURCES})
 else()
 	list(APPEND DESKTOPHOST_SOURCES ${DESKTOPHOST_LINUX_SOURCES})
 endif()
@@ -190,6 +237,31 @@ if(WIN32)
 		mfplat mfuuid wmcodecdspuuid
 		ws2_32 ole32 winmm comctl32 dwmapi
 	)
+elseif(APPLE)
+	find_package(Threads REQUIRED)
+	target_compile_options(AgentinoDesktopHost PRIVATE -Wall -Wextra)
+	# The objects of AppKit and ScreenCaptureKit are counted by the compiler.
+	set(DESKTOPHOST_OBJCXX_SOURCES ${DESKTOPHOST_SOURCES})
+	list(FILTER DESKTOPHOST_OBJCXX_SOURCES INCLUDE REGEX "\\.mm$")
+	set_source_files_properties(${DESKTOPHOST_OBJCXX_SOURCES} PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+	target_link_libraries(AgentinoDesktopHost PRIVATE
+		"-framework AppKit"
+		"-framework ApplicationServices"
+		"-framework CoreFoundation"
+		"-framework CoreGraphics"
+		"-framework CoreMedia"
+		"-framework CoreVideo"
+		"-framework VideoToolbox"
+		"-framework ScreenCaptureKit"
+		Threads::Threads
+	)
+
+	# The jobs of launchd that start the helper in the sessions (see Posix/LaunchAgentClient.h): the
+	# path is where the package puts the helper, next to the agent.
+	set(AGENTINO_DESKTOPHOST_INSTALLED_PATH "/Library/Agentino/AgentinoDesktopHost" CACHE STRING "Path of AgentinoDesktopHost on the Macs")
+	foreach(job de.imagingtools.agentino.desktophost de.imagingtools.agentino.desktophost.loginwindow)
+		configure_file("${DESKTOPHOST_SOURCE_DIR}/Mac/${job}.plist.in" "${CMAKE_CURRENT_BINARY_DIR}/LaunchAgents/${job}.plist" @ONLY)
+	endforeach()
 else()
 	find_package(Threads REQUIRED)
 	find_package(X11 REQUIRED)

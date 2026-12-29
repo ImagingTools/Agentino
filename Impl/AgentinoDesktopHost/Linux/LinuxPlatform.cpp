@@ -162,6 +162,11 @@ std::unique_ptr<IInputBackend> CreateInputBackend()
 	return backend;
 }
 
+bool CheckPermissions(bool /*input*/, std::string& /*missing*/)
+{
+	return true;
+}
+
 std::unique_ptr<IClipboard> CreateClipboard(IClipboard::TextHandler handler, bool dryRun)
 {
 	// In a Wayland session too: the compositor keeps the clipboard of Xwayland in step.

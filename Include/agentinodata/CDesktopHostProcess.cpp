@@ -28,10 +28,25 @@
 #	include <QtCore/QFile>
 #	include <QtCore/QProcess>
 #	include <QtCore/QProcessEnvironment>
+#	include <QtCore/QDeadlineTimer>
+#	include <QtCore/QJsonArray>
+#	include <QtCore/QJsonDocument>
+#	include <QtCore/QJsonObject>
+#	include <QtCore/QPointer>
+#	include <QtNetwork/QLocalServer>
+#	include <QtNetwork/QLocalSocket>
+#	include <cerrno>
+#	include <cstring>
 #	include <grp.h>
 #	include <pwd.h>
+#	include <signal.h>
+#	include <sys/socket.h>
 #	include <sys/stat.h>
+#	include <sys/un.h>
 #	include <unistd.h>
+#	if defined(Q_OS_MACOS)
+#		include <libproc.h>
+#	endif
 #endif
 
 
@@ -744,11 +759,7 @@ public:
 			sessionDescription = QStringLiteral("the session of the agent");
 		}
 #else
-		if (::geteuid() == 0){
-			errorMessage = QStringLiteral("The agent runs as root: the helper is started by the launch agent of the user session, which is not there yet");
-
-			return false;
-		}
+		// The agent running as root on macOS uses CLaunchAgentDesktopHostProcess instead.
 		sessionDescription = QStringLiteral("the session of the agent");
 #endif
 
@@ -814,6 +825,443 @@ private:
 	bool m_stopping = false;
 };
 
+
+/**
+	Socket the waiting helpers (launch agents, macOS) connect to; the same path is in their
+	launchd jobs (the plist files in Impl/AgentinoDesktopHost/Mac).
+*/
+const char* const LaunchAgentSocketPath = "/var/run/de.imagingtools.agentino/desktophost.sock";
+
+
+/**
+	User and process on the other end of a connected Unix socket.
+*/
+bool PeerProcess(qintptr descriptor, uid_t& uid, pid_t& pid)
+{
+	const int socketDescriptor = int(descriptor);
+#if defined(Q_OS_MACOS)
+	gid_t gid = 0;
+	if (::getpeereid(socketDescriptor, &uid, &gid) != 0){
+		return false;
+	}
+	pid_t peerPid = 0;
+	socklen_t size = sizeof(peerPid);
+	if (::getsockopt(socketDescriptor, SOL_LOCAL, LOCAL_PEERPID, &peerPid, &size) != 0){
+		return false;
+	}
+	pid = peerPid;
+
+	return true;
+#elif defined(Q_OS_LINUX)
+	struct ucred credentials{};
+	socklen_t size = sizeof(credentials);
+	if (::getsockopt(socketDescriptor, SOL_SOCKET, SO_PEERCRED, &credentials, &size) != 0){
+		return false;
+	}
+	uid = credentials.uid;
+	pid = credentials.pid;
+
+	return true;
+#else
+	Q_UNUSED(socketDescriptor);
+	Q_UNUSED(uid);
+	Q_UNUSED(pid);
+
+	return false;
+#endif
+}
+
+
+/**
+	Canonical path of the program a process runs, empty if unknown.
+*/
+QString ProcessExecutable(pid_t pid)
+{
+#if defined(Q_OS_MACOS)
+	char path[PROC_PIDPATHINFO_MAXSIZE] = {};
+	if (::proc_pidpath(pid, path, sizeof(path)) <= 0){
+		return QString();
+	}
+
+	return QFileInfo(QFile::decodeName(path)).canonicalFilePath();
+#elif defined(Q_OS_LINUX)
+	return QFileInfo(QFile(QString("/proc/%1/exe").arg(pid)).symLinkTarget()).canonicalFilePath();
+#else
+	Q_UNUSED(pid);
+
+	return QString();
+#endif
+}
+
+
+/**
+	The user at the screen of the computer: the owner of /dev/console, root at the login window.
+*/
+uid_t ConsoleUid()
+{
+	struct stat info{};
+
+	return ::stat("/dev/console", &info) == 0 ? info.st_uid : 0;
+}
+
+
+QString UserName(uid_t uid)
+{
+	const passwd* user = ::getpwuid(uid);
+
+	return user != nullptr ? QString::fromLocal8Bit(user->pw_name) : QString::number(uid);
+}
+
+
+/**
+	The folder of the socket belongs to root and only root writes to it: nobody else can put a
+	socket of their own in its place.
+*/
+bool PrepareSocketFolder(const QString& folder, QString& errorMessage)
+{
+	const QByteArray path = QFile::encodeName(folder);
+	if (::mkdir(path.constData(), 0755) != 0 && errno != EEXIST){
+		errorMessage = QString("Unable to create '%1': %2").arg(folder, QString::fromLocal8Bit(::strerror(errno)));
+
+		return false;
+	}
+
+	struct stat info{};
+	if (::lstat(path.constData(), &info) != 0 || !S_ISDIR(info.st_mode) || info.st_uid != 0 || (info.st_mode & (S_IWGRP | S_IWOTH)) != 0){
+		errorMessage = QString("'%1' must be a folder of root that only root writes to").arg(folder);
+
+		return false;
+	}
+
+	return true;
+}
+
+
+/**
+	The helpers waiting in the graphical sessions (macOS: launchd starts one per session of a user
+	and one at the login window, see Posix/LaunchAgentClient.h of AgentinoDesktopHost). A helper is
+	kept only if the process on the other end runs the helper program of this agent; it says
+	which session it is in, and a session of the remote desktop takes the one on the screen.
+
+	One per agent, created on the first session, on the thread of the sessions.
+*/
+class CLaunchAgentHub: public QObject
+{
+public:
+	static CLaunchAgentHub* Instance(const QString& program, QString& errorMessage)
+	{
+		static CLaunchAgentHub* instancePtr = nullptr;
+		if (instancePtr == nullptr){
+			CLaunchAgentHub* hubPtr = new CLaunchAgentHub(program);
+			if (!hubPtr->Listen(errorMessage)){
+				delete hubPtr;
+
+				return nullptr;
+			}
+			instancePtr = hubPtr;
+		}
+
+		return instancePtr;
+	}
+
+	/**
+		The helper waiting on the screen of the computer: the desktop of the user at the console,
+		or the login window. Waits up to \p waitMs for it (e.g. right after the start of the agent).
+		\return The connection, the caller becomes its parent; null if no helper waits there.
+	*/
+	QLocalSocket* TakeHelper(int waitMs, pid_t& pid, QString& description, QString& errorMessage)
+	{
+		const uid_t consoleUid = ConsoleUid();
+		const QByteArray wantedSession = consoleUid == 0 ? QByteArrayLiteral("loginwindow") : QByteArrayLiteral("aqua");
+		description = consoleUid == 0 ? QStringLiteral("the login window") : QString("the desktop of '%1'").arg(UserName(consoleUid));
+
+		QDeadlineTimer deadline(waitMs);
+		for (;;){
+			for (qsizetype i = 0; i < m_helpers.size(); ++i){
+				const Helper& helper = m_helpers[i];
+				if (!helper.socketPtr.isNull() && helper.session == wantedSession && (consoleUid == 0 || helper.uid == consoleUid)){
+					QLocalSocket* socketPtr = helper.socketPtr.data();
+					pid = helper.pid;
+					m_helpers.removeAt(i);
+					socketPtr->disconnect(this);
+					description += QString(" (launch agent, process %1)").arg(pid);
+
+					return socketPtr;
+				}
+			}
+
+			const qint64 remaining = deadline.remainingTime();
+			if (remaining <= 0){
+				break;
+			}
+			const int stepMs = int(qMin<qint64>(remaining, 200));
+
+			// A connected helper that has not said where it is yet, otherwise a new one.
+			QLocalSocket* greetingPtr = nullptr;
+			for (const Helper& helper: std::as_const(m_helpers)){
+				if (helper.session.isEmpty() && !helper.socketPtr.isNull()){
+					greetingPtr = helper.socketPtr.data();
+					break;
+				}
+			}
+			if (greetingPtr != nullptr){
+				// Its hello is handled by OnReadyRead; the list may change meanwhile.
+				greetingPtr->waitForReadyRead(stepMs);
+			}
+			else{
+				m_server.waitForNewConnection(stepMs);
+			}
+		}
+
+		errorMessage = QString("no helper waits on %1: is the launch agent de.imagingtools.agentino.desktophost installed in /Library/LaunchAgents and loaded there?").arg(description);
+		if (!m_lastRefusal.isEmpty()){
+			errorMessage += QStringLiteral(" Last refused connection: ") + m_lastRefusal;
+		}
+
+		return nullptr;
+	}
+
+private:
+	struct Helper
+	{
+		QPointer<QLocalSocket> socketPtr;
+		QByteArray buffer;
+		uid_t uid = 0;
+		pid_t pid = 0;
+		QByteArray session;	///< "aqua" or "loginwindow" once the helper said it.
+	};
+
+	explicit CLaunchAgentHub(const QString& program)
+		:m_program(QFileInfo(program).canonicalFilePath())
+	{
+	}
+
+	bool Listen(QString& errorMessage)
+	{
+		const QString path = QString::fromLatin1(LaunchAgentSocketPath);
+		if (!PrepareSocketFolder(QFileInfo(path).absolutePath(), errorMessage)){
+			return false;
+		}
+
+		// The helpers run as the users of the sessions; who is on the other end is checked.
+		QLocalServer::removeServer(path);
+		m_server.setSocketOptions(QLocalServer::WorldAccessOption);
+		if (!m_server.listen(path)){
+			errorMessage = QString("Unable to listen on '%1': %2").arg(path, m_server.errorString());
+
+			return false;
+		}
+		connect(&m_server, &QLocalServer::newConnection, this, [this](){
+			OnNewConnection();
+		});
+
+		return true;
+	}
+
+	void OnNewConnection()
+	{
+		while (QLocalSocket* socketPtr = m_server.nextPendingConnection()){
+			uid_t uid = 0;
+			pid_t pid = 0;
+			const QString executable = PeerProcess(socketPtr->socketDescriptor(), uid, pid) ? ProcessExecutable(pid) : QString();
+			if (m_program.isEmpty() || executable != m_program){
+				m_lastRefusal = QString("process %1 runs '%2', not '%3'").arg(pid).arg(executable, m_program);
+				socketPtr->abort();
+				socketPtr->deleteLater();
+
+				continue;
+			}
+
+			Helper helper;
+			helper.socketPtr = socketPtr;
+			helper.uid = uid;
+			helper.pid = pid;
+			m_helpers.append(helper);
+
+			connect(socketPtr, &QLocalSocket::readyRead, this, [this, socketPtr](){
+				OnReadyRead(socketPtr);
+			});
+			connect(socketPtr, &QLocalSocket::disconnected, this, [this, socketPtr](){
+				Remove(socketPtr);
+			});
+		}
+	}
+
+	void OnReadyRead(QLocalSocket* socketPtr)
+	{
+		for (Helper& helper: m_helpers){
+			if (helper.socketPtr != socketPtr){
+				continue;
+			}
+
+			helper.buffer += socketPtr->readAll();
+			if (!helper.session.isEmpty()){
+				// Nothing else comes before the start of a session.
+				helper.buffer.clear();
+
+				return;
+			}
+			const qsizetype end = helper.buffer.indexOf('\n');
+			if (end < 0){
+				if (helper.buffer.size() > 64 * 1024){
+					m_lastRefusal = QString("process %1 sent no hello").arg(helper.pid);
+					Remove(socketPtr);
+				}
+
+				return;
+			}
+
+			const QJsonObject hello = QJsonDocument::fromJson(helper.buffer.left(end)).object();
+			helper.buffer.clear();
+			const QByteArray session = hello.value(QStringLiteral("session")).toString().toLatin1();
+			const bool valid = hello.value(QStringLiteral("t")).toString() == QStringLiteral("hello")
+						&& hello.value(QStringLiteral("version")).toInt() == 1
+						&& hello.value(QStringLiteral("pid")).toVariant().toLongLong() == qlonglong(helper.pid)
+						&& hello.value(QStringLiteral("uid")).toVariant().toLongLong() == qlonglong(helper.uid)
+						&& (session == "aqua" || session == "loginwindow");
+			if (!valid){
+				m_lastRefusal = QString("process %1 sent a hello that does not fit: %2").arg(helper.pid).arg(QString::fromUtf8(QJsonDocument(hello).toJson(QJsonDocument::Compact)));
+				Remove(socketPtr);
+
+				return;
+			}
+			helper.session = session;
+
+			return;
+		}
+	}
+
+	void Remove(QLocalSocket* socketPtr)
+	{
+		for (qsizetype i = 0; i < m_helpers.size(); ++i){
+			if (m_helpers[i].socketPtr == socketPtr){
+				m_helpers.removeAt(i);
+				break;
+			}
+		}
+		socketPtr->disconnect(this);
+		socketPtr->abort();
+		socketPtr->deleteLater();
+	}
+
+	QString m_program;
+	QLocalServer m_server;
+	QList<Helper> m_helpers;
+	QString m_lastRefusal;
+};
+
+
+/**
+	The helper on macOS when the agent runs as root (LaunchDaemon): a helper waiting in the session
+	on the screen takes the session; its connection is its standard input and output.
+*/
+class CLaunchAgentDesktopHostProcess: public CDesktopHostProcess
+{
+public:
+	~CLaunchAgentDesktopHostProcess() override
+	{
+		Stop(3000);
+	}
+
+	// reimplemented (CDesktopHostProcess)
+	bool Start(const QString& program, const QStringList& arguments, QString& sessionDescription, QString& errorMessage) override
+	{
+		CLaunchAgentHub* hubPtr = CLaunchAgentHub::Instance(program, errorMessage);
+		if (hubPtr == nullptr){
+			return false;
+		}
+
+		QLocalSocket* socketPtr = hubPtr->TakeHelper(5000, m_pid, sessionDescription, errorMessage);
+		if (socketPtr == nullptr){
+			return false;
+		}
+		socketPtr->setParent(this);
+		m_socketPtr = socketPtr;
+		connect(socketPtr, &QLocalSocket::readyRead, this, [this](){
+			if (!m_socketPtr.isNull()){
+				Q_EMIT OutputRead(m_socketPtr->readAll());
+			}
+		});
+		connect(socketPtr, &QLocalSocket::disconnected, this, [this](){
+			if (!m_stopping){
+				Q_EMIT Exited();
+			}
+		});
+
+		QJsonArray argumentList;
+		for (const QString& argument: arguments){
+			argumentList.append(argument);
+		}
+		const QJsonObject start{{QStringLiteral("t"), QStringLiteral("start")}, {QStringLiteral("args"), argumentList}};
+
+		return Write(QJsonDocument(start).toJson(QJsonDocument::Compact) + '\n', errorMessage);
+	}
+
+	bool Write(const QByteArray& data, QString& errorMessage) override
+	{
+		if (!IsRunning()){
+			errorMessage = QStringLiteral("the helper does not run");
+
+			return false;
+		}
+		if (m_socketPtr->write(data) != data.size()){
+			errorMessage = m_socketPtr->errorString();
+
+			return false;
+		}
+		m_socketPtr->flush();
+
+		return true;
+	}
+
+	bool IsRunning() const override
+	{
+		return !m_socketPtr.isNull() && m_socketPtr->state() != QLocalSocket::UnconnectedState;
+	}
+
+	int ExitCode() const override
+	{
+		return m_killed ? -1 : 0;
+	}
+
+	void Terminate() override
+	{
+		if (IsRunning()){
+			Kill();
+			m_socketPtr->abort();
+		}
+	}
+
+	void Stop(int waitMs) override
+	{
+		if (!IsRunning()){
+			return;
+		}
+		m_stopping = true;
+		m_socketPtr->flush();
+		// End of input makes the helper exit; its last lines still come.
+		::shutdown(int(m_socketPtr->socketDescriptor()), SHUT_WR);
+		if (!m_socketPtr->waitForDisconnected(waitMs)){
+			Kill();
+			m_socketPtr->abort();
+		}
+	}
+
+private:
+	void Kill()
+	{
+		if (m_pid > 0){
+			::kill(m_pid, SIGKILL);
+			m_killed = true;
+		}
+	}
+
+	QPointer<QLocalSocket> m_socketPtr;
+	pid_t m_pid = 0;
+	bool m_stopping = false;
+	bool m_killed = false;
+};
+
 #endif // Q_OS_WIN
 
 
@@ -826,6 +1274,14 @@ CDesktopHostProcess* CDesktopHostProcess::Create()
 {
 #if defined(Q_OS_WIN)
 	return new CWinDesktopHostProcess;
+#elif defined(Q_OS_MACOS)
+	// A LaunchDaemon cannot start a process in the graphical session of a user: launchd keeps the
+	// helper waiting there.
+	if (::geteuid() == 0){
+		return new CLaunchAgentDesktopHostProcess;
+	}
+
+	return new CPosixDesktopHostProcess;
 #else
 	return new CPosixDesktopHostProcess;
 #endif
