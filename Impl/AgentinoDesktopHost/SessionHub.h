@@ -1,7 +1,6 @@
 #pragma once
 
 #include "CaptureEncodePipeline.h"
-#include "ClipboardBridge.h"
 #include "InputInjector.h"
 #include "Options.h"
 #include "PeerSession.h"
@@ -98,7 +97,7 @@ private:
 		double queueMs = 0;
 		double kbps = 0;
 		double lossRatio = 0; ///< Lost + NACKed packets / packets, last second.
-		int64_t qpc = 0;
+		int64_t ticks = 0;
 	};
 
 	const Options& m_options;
@@ -106,7 +105,7 @@ private:
 	CaptureEncodePipeline* m_pipeline = nullptr;
 	PeerSession::SignalSender m_signalSender;
 	ConnectionListener m_connectionListener;
-	std::unique_ptr<ClipboardBridge> m_clipboard; // null while view-only or without --clipboard
+	std::unique_ptr<IClipboard> m_clipboard; // null while view-only or without --clipboard
 	std::atomic<bool> m_clipboardStarted{false};
 
 	std::mutex m_mutex;
@@ -127,11 +126,11 @@ private:
 
 	std::mutex m_bitrateMutex; // serializes EvaluateBitrate (pipeline and data channel threads)
 	unsigned int m_lastLowestRemb = 0;
-	int64_t m_lastDecreaseQpc = 0;
+	int64_t m_lastDecreaseTicks = 0;
 	int m_increaseLogCounter = 0;
 	std::atomic<int> m_statsCounter{0};
 	std::atomic<int> m_keyFrameRequests{0};
-	std::atomic<int64_t> m_lastKeyFrameQpc{0};
+	std::atomic<int64_t> m_lastKeyFrameTicks{0};
 };
 
 } // namespace desktophost

@@ -18,7 +18,7 @@ class SessionBanner
 public:
 	using DisconnectHandler = std::function<void()>;
 
-	SessionBanner(std::wstring operatorName, DisconnectHandler handler);
+	SessionBanner(std::string operatorName, DisconnectHandler handler);
 	~SessionBanner();
 
 	SessionBanner(const SessionBanner&) = delete;
@@ -33,7 +33,7 @@ private:
 	void Layout();
 	std::wstring Text() const;
 
-	const std::wstring m_operatorName;
+	const std::string m_operatorName; ///< UTF-8
 	DisconnectHandler m_handler;
 	bool m_connected = false;
 

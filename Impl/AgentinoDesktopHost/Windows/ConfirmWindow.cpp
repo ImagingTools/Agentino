@@ -1,7 +1,9 @@
 #include "ConfirmWindow.h"
 
-#include "Strings.h"
 #include "Ui.h"
+#include "WinText.h"
+
+#include "../Strings.h"
 
 namespace desktophost
 {
@@ -23,7 +25,7 @@ constexpr int Gap = 10;
 
 } // namespace
 
-ConfirmWindow::ConfirmWindow(std::wstring operatorName, bool viewOnly, int timeoutSec, ResultHandler handler)
+ConfirmWindow::ConfirmWindow(std::string operatorName, bool viewOnly, int timeoutSec, ResultHandler handler)
 	:m_operatorName(std::move(operatorName)),
 	m_viewOnly(viewOnly),
 	m_timeoutSec(timeoutSec),
@@ -69,7 +71,7 @@ bool ConfirmWindow::Show()
 
 	const DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
 	const DWORD exStyle = WS_EX_TOPMOST | WS_EX_APPWINDOW | WS_EX_DLGMODALFRAME;
-	m_window = CreateWindowExW(exStyle, ClassName, Strings::Get().confirmTitle.c_str(), style,
+	m_window = CreateWindowExW(exStyle, ClassName, Widen(Strings::Get().confirmTitle).c_str(), style,
 				0, 0, 100, 100, nullptr, nullptr, instance, this);
 	if (m_window == nullptr){
 		return false;
@@ -106,11 +108,11 @@ void ConfirmWindow::CreateControls()
 	const HINSTANCE instance = GetModuleHandleW(nullptr);
 	auto scale = [dpi](int value) { return ui::Scale(value, dpi); };
 
-	const std::wstring operatorName = m_operatorName.empty() ? strings.unknownOperator : m_operatorName;
+	const std::string operatorName = m_operatorName.empty() ? strings.unknownOperator : m_operatorName;
 	const int width = scale(ClientWidth);
 	const int textWidth = width - 2 * scale(Margin);
-	const std::wstring text = ui::WrapText(m_font, Format(m_viewOnly ? strings.confirmView : strings.confirmControl, L"{operator}", operatorName), textWidth);
-	const std::wstring headingText = ui::WrapText(m_headingFont, strings.confirmHeading, textWidth);
+	const std::wstring text = ui::WrapText(m_font, Widen(Format(m_viewOnly ? strings.confirmView : strings.confirmControl, "{operator}", operatorName)), textWidth);
+	const std::wstring headingText = ui::WrapText(m_headingFont, Widen(strings.confirmHeading), textWidth);
 	const int headingHeight = ui::MeasureTextHeight(m_headingFont, headingText.c_str(), textWidth);
 	const int textHeight = ui::MeasureTextHeight(m_font, text.c_str(), textWidth);
 
@@ -130,7 +132,7 @@ void ConfirmWindow::CreateControls()
 	const int denyX = width - scale(Margin) - buttonWidth;
 	const int allowX = denyX - scale(Gap) - buttonWidth;
 
-	HWND allow = CreateWindowExW(0, L"BUTTON", strings.allow.c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+	HWND allow = CreateWindowExW(0, L"BUTTON", Widen(strings.allow).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
 				allowX, y, buttonWidth, buttonHeight, m_window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(AllowId)), instance, nullptr);
 	SendMessageW(allow, WM_SETFONT, reinterpret_cast<WPARAM>(m_font), FALSE);
 
@@ -155,7 +157,7 @@ void ConfirmWindow::CreateControls()
 
 void ConfirmWindow::UpdateCountdown()
 {
-	const std::wstring text = Format(Strings::Get().deny, L"{seconds}", std::to_wstring(m_secondsLeft));
+	const std::wstring text = Widen(Format(Strings::Get().deny, "{seconds}", std::to_string(m_secondsLeft)));
 	SetWindowTextW(m_denyButton, text.c_str());
 }
 

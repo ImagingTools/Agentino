@@ -1,5 +1,6 @@
 # AgentinoDesktopHost: remote desktop helper started by the agent service in the user's session.
-# Plain C++ (no Qt, no ACF): Desktop Duplication, Media Foundation H.264, libdatachannel.
+# Plain C++ (no Qt, no ACF): a portable core with libdatachannel and a platform layer
+# (Windows: Desktop Duplication, Media Foundation H.264, SendInput).
 #
 # Builds inside the Agentino tree (Build/CMake/CMakeLists.txt) or standalone:
 #   cmake -S Impl/AgentinoDesktopHost/CMake -B <dir> -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -65,20 +66,18 @@ if(NOT TARGET nlohmann_json::nlohmann_json)
 	add_subdirectory("${DESKTOPHOST_LIBDATACHANNEL_DIR}/deps/json" "${CMAKE_CURRENT_BINARY_DIR}/json" EXCLUDE_FROM_ALL)
 endif()
 
+# Portable core: the same on every platform (see Platform.h).
 set(DESKTOPHOST_SOURCES
-	main.cpp
+	Application.h
+	Application.cpp
 	Options.h
 	Options.cpp
 	Log.h
 	Clock.h
 	Clock.cpp
-	ComPtr.h
-	DesktopCapture.h
-	DesktopCapture.cpp
-	VideoConverter.h
-	VideoConverter.cpp
-	H264Encoder.h
-	H264Encoder.cpp
+	Platform.h
+	KeyCodes.h
+	KeyCodes.cpp
 	CaptureEncodePipeline.h
 	CaptureEncodePipeline.cpp
 	FramePacer.h
@@ -87,23 +86,46 @@ set(DESKTOPHOST_SOURCES
 	PeerSession.cpp
 	SessionHub.h
 	SessionHub.cpp
-	InputDesktop.h
-	InputDesktop.cpp
 	InputInjector.h
 	InputInjector.cpp
 	StdioChannel.h
 	StdioChannel.cpp
 	Strings.h
 	Strings.cpp
-	ConfirmWindow.h
-	ConfirmWindow.cpp
-	SessionBanner.h
-	SessionBanner.cpp
-	ClipboardBridge.h
-	ClipboardBridge.cpp
-	Ui.h
 )
+# Platform layer of Windows.
+set(DESKTOPHOST_WINDOWS_SOURCES
+	Windows/WinMain.cpp
+	Windows/WinPlatform.cpp
+	Windows/WinMainLoop.h
+	Windows/WinMainLoop.cpp
+	Windows/WinConsentUi.h
+	Windows/WinConsentUi.cpp
+	Windows/WinText.h
+	Windows/ComPtr.h
+	Windows/DxgiCapture.h
+	Windows/DxgiCapture.cpp
+	Windows/VideoConverter.h
+	Windows/VideoConverter.cpp
+	Windows/H264Encoder.h
+	Windows/H264Encoder.cpp
+	Windows/MfVideoEncoder.h
+	Windows/MfVideoEncoder.cpp
+	Windows/InputDesktop.h
+	Windows/InputDesktop.cpp
+	Windows/WinInputBackend.h
+	Windows/WinInputBackend.cpp
+	Windows/ConfirmWindow.h
+	Windows/ConfirmWindow.cpp
+	Windows/SessionBanner.h
+	Windows/SessionBanner.cpp
+	Windows/ClipboardBridge.h
+	Windows/ClipboardBridge.cpp
+	Windows/Ui.h
+)
+list(APPEND DESKTOPHOST_SOURCES ${DESKTOPHOST_WINDOWS_SOURCES})
 list(TRANSFORM DESKTOPHOST_SOURCES PREPEND "${DESKTOPHOST_SOURCE_DIR}/")
+source_group(TREE "${DESKTOPHOST_SOURCE_DIR}" FILES ${DESKTOPHOST_SOURCES})
 
 add_executable(AgentinoDesktopHost WIN32 ${DESKTOPHOST_SOURCES})
 

@@ -1,7 +1,9 @@
 #include "SessionBanner.h"
 
-#include "Strings.h"
 #include "Ui.h"
+#include "WinText.h"
+
+#include "../Strings.h"
 
 #include <algorithm>
 
@@ -29,7 +31,7 @@ constexpr int ButtonHeight = 28;
 
 } // namespace
 
-SessionBanner::SessionBanner(std::wstring operatorName, DisconnectHandler handler)
+SessionBanner::SessionBanner(std::string operatorName, DisconnectHandler handler)
 	:m_operatorName(std::move(operatorName)),
 	m_handler(std::move(handler))
 {
@@ -72,7 +74,7 @@ bool SessionBanner::Show()
 	if (m_window == nullptr){
 		return false;
 	}
-	m_button = CreateWindowExW(0, L"BUTTON", Strings::Get().disconnect.c_str(), WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+	m_button = CreateWindowExW(0, L"BUTTON", Widen(Strings::Get().disconnect).c_str(), WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
 				0, 0, 10, 10, m_window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(DisconnectId)), instance, nullptr);
 	SendMessageW(m_button, WM_SETFONT, reinterpret_cast<WPARAM>(m_font), FALSE);
 
@@ -98,8 +100,8 @@ void SessionBanner::SetConnected(bool connected)
 std::wstring SessionBanner::Text() const
 {
 	const Strings& strings = Strings::Get();
-	const std::wstring operatorName = m_operatorName.empty() ? strings.unknownOperator : m_operatorName;
-	return Format(m_connected ? strings.bannerText : strings.bannerWaiting, L"{operator}", operatorName);
+	const std::string operatorName = m_operatorName.empty() ? strings.unknownOperator : m_operatorName;
+	return Widen(Format(m_connected ? strings.bannerText : strings.bannerWaiting, "{operator}", operatorName));
 }
 
 void SessionBanner::Layout()

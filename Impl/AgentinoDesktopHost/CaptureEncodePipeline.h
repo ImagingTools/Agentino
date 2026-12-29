@@ -1,11 +1,10 @@
 #pragma once
 
-#include "DesktopCapture.h"
-#include "H264Encoder.h"
 #include "Options.h"
-#include "VideoConverter.h"
+#include "Platform.h"
 
 #include <atomic>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -19,7 +18,8 @@ struct VideoFormat
 	int height = 0;
 	int captureWidth = 0;   ///< Desktop size.
 	int captureHeight = 0;
-	RECT desktopRect{};     ///< Captured output in virtual desktop coordinates.
+	Rect desktopRect;       ///< Captured output in virtual desktop coordinates.
+	std::string capture;
 	std::string encoder;
 	bool hardware = false;
 	int monitor = 0;        ///< Index of the captured output in \ref monitors.
@@ -37,6 +37,14 @@ struct PipelineStats
 	uint32_t targetBitrate = 0;
 };
 
+/**
+	Capture -> encoder on a thread of its own.
+
+	Captures and encoders come from the platform in the order to try them (see
+	platform::CreateScreenCaptures). Every start takes the first capture that opens: one that
+	does not work on this computer at all is skipped, one that fails for now (another desktop
+	is shown) is tried again. Then the first encoder that takes the images of that capture.
+*/
 class CaptureEncodePipeline
 {
 public:
@@ -44,8 +52,9 @@ public:
 	{
 	public:
 		virtual ~Listener() = default;
+
 		virtual void OnVideoFormat(const VideoFormat& format) = 0;
-		/// Called from the encoder thread (MF work queue) or the capture thread.
+		/// Called from the encoder thread or the capture thread.
 		virtual void OnEncodedFrame(EncodedFrame&& frame) = 0;
 		virtual void OnCursor(const CursorUpdate& cursor) = 0;
 		virtual void OnPipelineStats(const PipelineStats& stats) = 0;
@@ -62,14 +71,21 @@ public:
 	/// Captures another output from now on; a negative index means the primary monitor.
 	void SetMonitor(int monitorIndex);
 
+	/// Requested index, or the primary output when it is negative or no longer exists.
+	static int ResolveMonitor(int requested, const std::vector<OutputDescription>& outputs);
+
 private:
 	void Run();
 	bool Initialize();
+	/// Opens the first capture that works; null if none does now.
+	IScreenCapture* OpenCapture(int& monitor, std::vector<OutputDescription>& outputs);
+	/// The first encoder that takes the images of \p capture; null if none does.
+	IVideoEncoder* StartEncoder(IScreenCapture& capture, const IVideoEncoder::Config& config);
 	void Teardown();
-	/// Requested index, or the primary output when it is negative or no longer exists.
-	static int ResolveMonitor(int requested, const std::vector<OutputDescription>& outputs);
 	void OnEncoded(EncodedFrame&& frame);
 	void PublishStats(double elapsedMs);
+	/// Logs \p error once until it changes.
+	void LogInitError(const std::string& error);
 
 	const Options& m_options;
 	Listener& m_listener;
@@ -82,10 +98,10 @@ private:
 	std::atomic<bool> m_monitorChanged{false};
 	uint32_t m_appliedBitrate = 0;
 
-	DesktopCapture m_capture;
-	VideoConverter m_converter;
-	H264Encoder m_encoder;
-	bool m_initialized = false;
+	std::vector<std::unique_ptr<IScreenCapture>> m_captures;
+	std::vector<std::unique_ptr<IVideoEncoder>> m_encoders;
+	IScreenCapture* m_capture = nullptr; // open, from m_captures
+	IVideoEncoder* m_encoder = nullptr;  // started, from m_encoders
 	std::string m_lastInitError;
 
 	// Statistics, reset every second.

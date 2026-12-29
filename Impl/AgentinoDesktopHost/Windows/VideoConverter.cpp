@@ -1,6 +1,6 @@
 #include "VideoConverter.h"
 
-#include "Log.h"
+#include "../Log.h"
 
 #include <format>
 

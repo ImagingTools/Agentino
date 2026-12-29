@@ -1,6 +1,7 @@
 #include "InputDesktop.h"
+#include "WinText.h"
 
-#include "Log.h"
+#include "../Log.h"
 
 #include <windows.h>
 #include <wtsapi32.h>

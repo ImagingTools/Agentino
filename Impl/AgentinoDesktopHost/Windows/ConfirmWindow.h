@@ -24,7 +24,7 @@ public:
 	};
 	using ResultHandler = std::function<void(Result result)>;
 
-	ConfirmWindow(std::wstring operatorName, bool viewOnly, int timeoutSec, ResultHandler handler);
+	ConfirmWindow(std::string operatorName, bool viewOnly, int timeoutSec, ResultHandler handler);
 	~ConfirmWindow();
 
 	ConfirmWindow(const ConfirmWindow&) = delete;
@@ -41,7 +41,7 @@ private:
 	void UpdateCountdown();
 	void Finish(Result result);
 
-	const std::wstring m_operatorName;
+	const std::string m_operatorName; ///< UTF-8
 	const bool m_viewOnly;
 	const int m_timeoutSec;
 	ResultHandler m_handler;

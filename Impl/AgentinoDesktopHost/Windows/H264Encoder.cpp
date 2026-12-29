@@ -1,8 +1,10 @@
 #include "H264Encoder.h"
 
-#include "Clock.h"
 #include "ComPtr.h"
-#include "Log.h"
+#include "WinText.h"
+
+#include "../Clock.h"
+#include "../Log.h"
 
 #include <mfapi.h>
 #include <mferror.h>
@@ -122,8 +124,8 @@ struct H264Encoder::State
 
 	struct Pending
 	{
-		int64_t captureQpc = 0;
-		int64_t submitQpc = 0;
+		int64_t captureTicks = 0;
+		int64_t submitTicks = 0;
 	};
 	std::mutex pendingMutex;
 	std::map<LONGLONG, Pending> pending;
@@ -470,8 +472,8 @@ void H264Encoder::State::Deliver(IMFSample* sample)
 			it = pending.begin();
 		}
 		if (it != pending.end()){
-			frame.captureQpc = it->second.captureQpc;
-			frame.encodeMs = clock::QpcToMs(clock::QpcNow() - it->second.submitQpc);
+			frame.captureTicks = it->second.captureTicks;
+			frame.encodeMs = clock::TicksToMs(clock::TicksNow() - it->second.submitTicks);
 			pending.erase(pending.begin(), std::next(it));
 		}
 	}
@@ -713,7 +715,7 @@ void H264Encoder::Shutdown()
 	}
 }
 
-bool H264Encoder::Encode(ID3D11Texture2D* nv12, int64_t captureQpc, bool forceKeyFrame)
+bool H264Encoder::Encode(ID3D11Texture2D* nv12, int64_t captureTicks, bool forceKeyFrame)
 {
 	std::shared_ptr<State> state = m_state;
 	if (!state){
@@ -752,14 +754,14 @@ bool H264Encoder::Encode(ID3D11Texture2D* nv12, int64_t captureQpc, bool forceKe
 		return false;
 	}
 
-	LONGLONG sampleTime = static_cast<LONGLONG>(clock::QpcToMs(captureQpc) * 10000.0);
+	LONGLONG sampleTime = static_cast<LONGLONG>(clock::TicksToMs(captureTicks) * 10000.0);
 	{
 		std::lock_guard lock(state->pendingMutex);
 		if (sampleTime <= state->lastSampleTime){
 			sampleTime = state->lastSampleTime + 1;
 		}
 		state->lastSampleTime = sampleTime;
-		state->pending[sampleTime] = {captureQpc, clock::QpcNow()};
+		state->pending[sampleTime] = {captureTicks, clock::TicksNow()};
 		while (state->pending.size() > 64){
 			state->pending.erase(state->pending.begin());
 		}

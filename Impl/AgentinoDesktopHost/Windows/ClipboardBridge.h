@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../Platform.h"
+
 #include <windows.h>
 
 #include <atomic>
@@ -19,27 +21,23 @@ namespace desktophost
 	the window station, not to a desktop, so the window stays on the desktop the helper started
 	on and sees the copies made on the logon screen as well.
 
-	Only Unicode text goes, at most \ref MaxTextBytes in UTF-8: a larger text would not fit into
+	Only Unicode text goes, at most \ref MaxClipboardTextBytes in UTF-8: a larger text would not fit into
 	one message of the data channel. A text put on the clipboard for the viewer does not come
 	back to it as a change.
 */
-class ClipboardBridge
+class ClipboardBridge: public IClipboard
 {
 public:
-	/// Text copied on the remote computer, UTF-8; called on the thread of the bridge.
-	using TextHandler = std::function<void(const std::string& text)>;
-
-	static constexpr size_t MaxTextBytes = 128 * 1024;
-
 	/// \param dryRun Logs the text of the viewer instead of putting it on the clipboard.
 	ClipboardBridge(TextHandler handler, bool dryRun);
 	~ClipboardBridge();
 
-	void Start();
-	void Stop();
+	// reimplemented (IClipboard)
+	void Start() override;
+	void Stop() override;
 
 	/// Puts the text (UTF-8) on the clipboard; from any thread.
-	void SetText(const std::string& text);
+	void SetText(const std::string& text) override;
 
 private:
 	void Run();

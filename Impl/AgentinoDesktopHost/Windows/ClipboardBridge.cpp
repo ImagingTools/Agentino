@@ -1,6 +1,7 @@
 #include "ClipboardBridge.h"
 
-#include "Log.h"
+#include "WinText.h"
+#include "../Log.h"
 
 #include <chrono>
 
@@ -164,9 +165,9 @@ void ClipboardBridge::OnClipboardUpdate()
 		return;
 	}
 	std::string utf8 = Narrow(text);
-	if (utf8.size() > MaxTextBytes){
+	if (utf8.size() > MaxClipboardTextBytes){
 		if (!m_tooLargeLogged){
-			Log("Clipboard: a text of {} bytes is too large for the viewer (at most {})", utf8.size(), MaxTextBytes);
+			Log("Clipboard: a text of {} bytes is too large for the viewer (at most {})", utf8.size(), MaxClipboardTextBytes);
 			m_tooLargeLogged = true;
 		}
 		return;

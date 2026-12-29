@@ -1,8 +1,8 @@
 #pragma once
 
 #include "FramePacer.h"
-#include "H264Encoder.h"
 #include "Options.h"
+#include "Platform.h"
 
 #include <nlohmann/json.hpp>
 #include <rtc/rtc.hpp>

@@ -1,6 +1,9 @@
-#include "DesktopCapture.h"
+#include "DxgiCapture.h"
 
-#include "Log.h"
+#include "InputDesktop.h"
+#include "WinText.h"
+
+#include "../Log.h"
 
 #include <format>
 
@@ -41,9 +44,19 @@ std::vector<OutputLocation> EnumerateOutputLocations()
 	return result;
 }
 
+Rect ToRect(const RECT& rect)
+{
+	return Rect{rect.left, rect.top, rect.right, rect.bottom};
+}
+
 } // namespace
 
-std::vector<OutputDescription> DesktopCapture::EnumerateOutputs()
+std::string DxgiCapture::Name() const
+{
+	return "DXGI Desktop Duplication";
+}
+
+std::vector<OutputDescription> DxgiCapture::EnumerateOutputs()
 {
 	std::vector<OutputDescription> result;
 	for (const OutputLocation& location : EnumerateOutputLocations()){
@@ -52,19 +65,24 @@ std::vector<OutputDescription> DesktopCapture::EnumerateOutputs()
 		DXGI_OUTPUT_DESC outputDescription;
 		location.output->GetDesc(&outputDescription);
 		const RECT& rect = outputDescription.DesktopCoordinates;
-		result.push_back({adapterDescription.Description, outputDescription.DeviceName, rect, rect.left == 0 && rect.top == 0});
+		result.push_back({Narrow(adapterDescription.Description), Narrow(outputDescription.DeviceName), ToRect(rect), rect.left == 0 && rect.top == 0});
 	}
 	return result;
 }
 
-bool DesktopCapture::Open(int monitorIndex, std::string& error)
+DxgiCapture::OpenResult DxgiCapture::Open(int monitorIndex, std::string& error)
 {
 	Close();
+
+	// Duplication of the logon, lock or UAC screen needs this thread on that desktop. Access is
+	// lost on every desktop switch, so each new start follows the input desktop again.
+	inputdesktop::AttachThread();
 
 	std::vector<OutputLocation> outputs = EnumerateOutputLocations();
 	if (monitorIndex < 0 || monitorIndex >= static_cast<int>(outputs.size())){
 		error = std::format("Monitor {} not found ({} outputs)", monitorIndex, outputs.size());
-		return false;
+		// No output at all: a session without a display driver that duplication works with
+		return outputs.empty() ? OpenResult::Unsupported : OpenResult::Failed;
 	}
 	OutputLocation& location = outputs[static_cast<size_t>(monitorIndex)];
 
@@ -74,7 +92,7 @@ bool DesktopCapture::Open(int monitorIndex, std::string& error)
 
 	DXGI_OUTPUT_DESC outputDescription;
 	location.output->GetDesc(&outputDescription);
-	m_desktopRect = outputDescription.DesktopCoordinates;
+	m_desktopRect = ToRect(outputDescription.DesktopCoordinates);
 
 	const D3D_FEATURE_LEVEL featureLevels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1};
 	HRESULT hr = D3D11CreateDevice(
@@ -90,7 +108,7 @@ bool DesktopCapture::Open(int monitorIndex, std::string& error)
 				&m_context);
 	if (FAILED(hr)){
 		error = std::format("D3D11CreateDevice failed: {}", HrToString(hr));
-		return false;
+		return OpenResult::Unsupported;
 	}
 
 	// The hardware encoder uses the device from its own threads.
@@ -114,7 +132,8 @@ bool DesktopCapture::Open(int monitorIndex, std::string& error)
 	if (FAILED(hr)){
 		error = std::format("DuplicateOutput failed: {}", HrToString(hr));
 		Close();
-		return false;
+		// E_ACCESSDENIED and the like pass (another desktop, a full-screen game); these do not
+		return (hr == DXGI_ERROR_UNSUPPORTED || hr == E_NOINTERFACE) ? OpenResult::Unsupported : OpenResult::Failed;
 	}
 
 	DXGI_OUTDUPL_DESC duplicationDescription;
@@ -138,7 +157,7 @@ bool DesktopCapture::Open(int monitorIndex, std::string& error)
 	if (FAILED(hr)){
 		error = std::format("CreateTexture2D failed: {}", HrToString(hr));
 		Close();
-		return false;
+		return OpenResult::Failed;
 	}
 
 	m_hasFrame = false;
@@ -149,11 +168,13 @@ bool DesktopCapture::Open(int monitorIndex, std::string& error)
 				m_height,
 				m_desktopRect.left,
 				m_desktopRect.top);
-	return true;
+	return OpenResult::Opened;
 }
 
-void DesktopCapture::Close()
+void DxgiCapture::Close()
 {
+	Unmap();
+	m_stagingFrame.Reset();
 	m_duplication.Reset();
 	m_latestFrame.Reset();
 	m_context.Reset();
@@ -161,7 +182,7 @@ void DesktopCapture::Close()
 	m_hasFrame = false;
 }
 
-DesktopCapture::Result DesktopCapture::Acquire(unsigned timeoutMs, int64_t& presentQpc, CursorUpdate& cursor)
+DxgiCapture::Result DxgiCapture::Acquire(unsigned timeoutMs, int64_t& presentTicks, CursorUpdate& cursor)
 {
 	if (!m_duplication){
 		return Result::Error;
@@ -188,7 +209,7 @@ DesktopCapture::Result DesktopCapture::Acquire(unsigned timeoutMs, int64_t& pres
 		if (SUCCEEDED(resource.As(&texture))){
 			m_context->CopyResource(m_latestFrame.Get(), texture.Get());
 			m_hasFrame = true;
-			presentQpc = frameInfo.LastPresentTime.QuadPart;
+			presentTicks = frameInfo.LastPresentTime.QuadPart;
 			result = Result::NewFrame;
 		}
 	}
@@ -207,7 +228,47 @@ DesktopCapture::Result DesktopCapture::Acquire(unsigned timeoutMs, int64_t& pres
 	return result;
 }
 
-bool DesktopCapture::ReadCursorShape(const DXGI_OUTDUPL_FRAME_INFO& frameInfo, CursorUpdate& cursor)
+CpuFrame DxgiCapture::LatestCpuFrame()
+{
+	Unmap();
+	if (!m_hasFrame || !m_latestFrame){
+		return {};
+	}
+
+	if (!m_stagingFrame){
+		D3D11_TEXTURE2D_DESC description{};
+		m_latestFrame->GetDesc(&description);
+		description.Usage = D3D11_USAGE_STAGING;
+		description.BindFlags = 0;
+		description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+		description.MiscFlags = 0;
+		const HRESULT hr = m_device->CreateTexture2D(&description, nullptr, &m_stagingFrame);
+		if (FAILED(hr)){
+			Log("Staging texture: {}", HrToString(hr));
+			return {};
+		}
+	}
+
+	m_context->CopyResource(m_stagingFrame.Get(), m_latestFrame.Get());
+	D3D11_MAPPED_SUBRESOURCE mapped{};
+	const HRESULT hr = m_context->Map(m_stagingFrame.Get(), 0, D3D11_MAP_READ, 0, &mapped);
+	if (FAILED(hr)){
+		Log("Map of the staging texture: {}", HrToString(hr));
+		return {};
+	}
+	m_stagingMapped = true;
+	return CpuFrame{static_cast<const uint8_t*>(mapped.pData), m_width, m_height, static_cast<int>(mapped.RowPitch)};
+}
+
+void DxgiCapture::Unmap()
+{
+	if (m_stagingMapped){
+		m_context->Unmap(m_stagingFrame.Get(), 0);
+		m_stagingMapped = false;
+	}
+}
+
+bool DxgiCapture::ReadCursorShape(const DXGI_OUTDUPL_FRAME_INFO& frameInfo, CursorUpdate& cursor)
 {
 	m_shapeBuffer.resize(frameInfo.PointerShapeBufferSize);
 	UINT required = 0;

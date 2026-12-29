@@ -50,7 +50,7 @@ void FramePacer::SetBitrate(double bitsPerSecond)
 
 void FramePacer::outgoing(rtc::message_vector& messages, const rtc::message_callback& send)
 {
-	const int64_t now = clock::QpcNow();
+	const int64_t now = clock::TicksNow();
 	{
 		std::lock_guard lock(m_mutex);
 		m_send = send;
@@ -59,7 +59,7 @@ void FramePacer::outgoing(rtc::message_vector& messages, const rtc::message_call
 				continue;
 			}
 			Item item;
-			item.enqueueQpc = now;
+			item.enqueueTicks = now;
 			if (IsRtpPacket(*message)){
 				const auto byteAt = [&message](size_t i) { return std::to_integer<uint8_t>((*message)[i]); };
 				item.frameEnd = (byteAt(1) & 0x80) != 0; // marker bit: last packet of a frame
@@ -76,7 +76,7 @@ void FramePacer::outgoing(rtc::message_vector& messages, const rtc::message_call
 void FramePacer::Run()
 {
 	double budget = 0;
-	int64_t lastQpc = clock::QpcNow();
+	int64_t lastTicks = clock::TicksNow();
 
 	std::unique_lock lock(m_mutex);
 	while (!m_stop){
@@ -86,14 +86,14 @@ void FramePacer::Run()
 				break;
 			}
 			// After idle: start with one step of budget, as a fresh frame should.
-			lastQpc = clock::QpcNow();
+			lastTicks = clock::TicksNow();
 			budget = m_bytesPerSecond.load() / 1000.0;
 		}
 
 		const double bytesPerSecond = m_bytesPerSecond.load();
-		const int64_t now = clock::QpcNow();
-		budget = std::min(budget + bytesPerSecond * clock::QpcToMs(now - lastQpc) / 1000.0, bytesPerSecond * MaxBurstMs / 1000.0);
-		lastQpc = now;
+		const int64_t now = clock::TicksNow();
+		budget = std::min(budget + bytesPerSecond * clock::TicksToMs(now - lastTicks) / 1000.0, bytesPerSecond * MaxBurstMs / 1000.0);
+		lastTicks = now;
 
 		while (!m_queue.empty() && budget > 0){
 			Item item = std::move(m_queue.front());
@@ -114,7 +114,7 @@ void FramePacer::Run()
 				}
 			}
 			if (sent && item.frameEnd && m_onFrameSent){
-				m_onFrameSent(item.rtpTimestamp, clock::QpcToMs(clock::QpcNow() - item.enqueueQpc));
+				m_onFrameSent(item.rtpTimestamp, clock::TicksToMs(clock::TicksNow() - item.enqueueTicks));
 			}
 			lock.lock();
 			if (!sent){

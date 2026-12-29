@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../Platform.h"
+
 #include <d3d11.h>
 
 #include <cstddef>
@@ -11,14 +13,6 @@
 
 namespace desktophost
 {
-
-struct EncodedFrame
-{
-	std::vector<std::byte> data; ///< H.264 Annex-B access unit.
-	bool keyFrame = false;
-	int64_t captureQpc = 0;
-	double encodeMs = 0;         ///< ProcessInput -> encoded output.
-};
 
 /**
 	H.264 encoder on Media Foundation.
@@ -54,7 +48,7 @@ public:
 	void Shutdown();
 
 	/// Submits one NV12 frame; returns false if the encoder didn't accept it in time.
-	bool Encode(ID3D11Texture2D* nv12, int64_t captureQpc, bool forceKeyFrame);
+	bool Encode(ID3D11Texture2D* nv12, int64_t captureTicks, bool forceKeyFrame);
 
 	/// Applied before the next submitted frame.
 	void SetBitrate(uint32_t bitrate);

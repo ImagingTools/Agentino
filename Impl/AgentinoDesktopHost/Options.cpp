@@ -117,6 +117,18 @@ bool Options::Parse(const std::vector<std::string>& arguments, std::string& erro
 		else if (arg == "--software"){
 			forceSoftwareEncoder = true;
 		}
+		else if (arg == "--capture"){
+			if (!nextValue(value)) return false;
+			capture = std::string(value);
+		}
+		else if (arg == "--encoder"){
+			if (!nextValue(value)) return false;
+			encoder = std::string(value);
+		}
+		else if (arg == "--openh264"){
+			if (!nextValue(value)) return false;
+			openH264Library = std::string(value);
+		}
 		else if (arg == "--view-only"){
 			viewOnly = true;
 		}
@@ -142,6 +154,14 @@ bool Options::Parse(const std::vector<std::string>& arguments, std::string& erro
 	}
 	if (minBitrate > maxBitrate){
 		error = "--min-bitrate must not exceed --max-bitrate";
+		return false;
+	}
+	if (capture != "auto" && capture != "dxgi" && capture != "gdi"){
+		error = "--capture must be auto, dxgi or gdi";
+		return false;
+	}
+	if (encoder != "auto" && encoder != "mf" && encoder != "openh264"){
+		error = "--encoder must be auto, mf or openh264";
 		return false;
 	}
 	if (confirmTimeoutSec < 5){
@@ -179,6 +199,9 @@ std::string Options::Usage()
 		"  --playout-delay-max MS playout-delay extension for the browser (0)\n"
 		"  --slices N             H.264 slices per frame, 0 = encoder default (auto: software 4)\n"
 		"  --software             use the Microsoft software H.264 encoder\n"
+		"  --capture KIND         auto, dxgi or gdi (Windows; auto: DXGI, GDI where it does not work)\n"
+		"  --encoder KIND         auto, mf (Media Foundation) or openh264\n"
+		"  --openh264 PATH        OpenH264 library (next to the program)\n"
 		"  --view-only            ignore input from the viewer\n"
 		"  --dry-input            log input and the viewer's clipboard instead of applying them\n"
 		"  --no-clipboard         no clipboard text between the computers\n"

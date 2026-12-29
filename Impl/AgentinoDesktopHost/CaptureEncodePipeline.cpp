@@ -1,10 +1,7 @@
 #include "CaptureEncodePipeline.h"
 
 #include "Clock.h"
-#include "InputDesktop.h"
 #include "Log.h"
-
-#include <objbase.h>
 
 #include <algorithm>
 #include <chrono>
@@ -16,7 +13,9 @@ CaptureEncodePipeline::CaptureEncodePipeline(const Options& options, Listener& l
 	:m_options(options),
 	m_listener(listener),
 	m_targetBitrate(options.startBitrate),
-	m_monitor(options.monitor)
+	m_monitor(options.monitor),
+	m_captures(platform::CreateScreenCaptures(options)),
+	m_encoders(platform::CreateVideoEncoders(options))
 {
 }
 
@@ -72,32 +71,82 @@ int CaptureEncodePipeline::ResolveMonitor(int requested, const std::vector<Outpu
 	return 0;
 }
 
-bool CaptureEncodePipeline::Initialize()
+void CaptureEncodePipeline::LogInitError(const std::string& error)
 {
-	// Duplication of the logon, lock or UAC screen needs this thread on that desktop. Access is
-	// lost on every desktop switch, so each new start follows the input desktop again.
-	inputdesktop::AttachThread();
+	if (error != m_lastInitError){
+		Log("{} (retrying)", error);
+		m_lastInitError = error;
+	}
+}
 
-	// Outputs come and go (a monitor unplugged, a remote session without the second screen):
-	// whatever was asked for, capture something that exists.
-	const std::vector<OutputDescription> outputs = DesktopCapture::EnumerateOutputs();
-	const int requested = m_monitor;
-	const int monitor = ResolveMonitor(requested, outputs);
-	if (requested >= 0 && monitor != requested && m_lastInitError.empty()){
-		Log("Monitor {} not found ({} outputs), capturing monitor {}", requested, outputs.size(), monitor);
+IScreenCapture* CaptureEncodePipeline::OpenCapture(int& monitor, std::vector<OutputDescription>& outputs)
+{
+	if (m_captures.empty()){
+		LogInitError("No screen capture on this platform");
+		return nullptr;
 	}
 
-	std::string error;
-	if (!m_capture.Open(monitor, error)){
-		if (error != m_lastInitError){
-			Log("Capture unavailable: {} (retrying)", error);
-			m_lastInitError = error;
+	std::string unsupported;
+	for (const std::unique_ptr<IScreenCapture>& capture : m_captures){
+		// Outputs come and go (a monitor unplugged, a remote session without the second screen):
+		// whatever was asked for, capture something that exists.
+		outputs = capture->EnumerateOutputs();
+		const int requested = m_monitor;
+		monitor = ResolveMonitor(requested, outputs);
+		if (requested >= 0 && monitor != requested && m_lastInitError.empty() && !outputs.empty()){
+			Log("Monitor {} not found ({} outputs), capturing monitor {}", requested, outputs.size(), monitor);
 		}
+
+		std::string error;
+		switch (capture->Open(monitor, error)){
+		case IScreenCapture::OpenResult::Opened:
+			if (!unsupported.empty() && unsupported != m_lastInitError){
+				Log("{}", unsupported);
+			}
+			return capture.get();
+		case IScreenCapture::OpenResult::Failed:
+			// Try the same capture again later: one further down the list would not do better.
+			LogInitError(std::format("Capture unavailable: {}: {}", capture->Name(), error));
+			return nullptr;
+		case IScreenCapture::OpenResult::Unsupported:
+			unsupported += std::format("{}{} does not work here: {}", unsupported.empty() ? "" : "; ", capture->Name(), error);
+			break;
+		}
+	}
+
+	LogInitError(std::format("No screen capture works: {}", unsupported));
+	return nullptr;
+}
+
+IVideoEncoder* CaptureEncodePipeline::StartEncoder(IScreenCapture& capture, const IVideoEncoder::Config& config)
+{
+	std::string errors;
+	for (const std::unique_ptr<IVideoEncoder>& encoder : m_encoders){
+		std::string error;
+		if (encoder->Init(capture, config, [this](EncodedFrame&& frame) { OnEncoded(std::move(frame)); }, error)){
+			if (!errors.empty()){
+				Log("Encoders left out: {}", errors);
+			}
+			return encoder.get();
+		}
+		errors += (errors.empty() ? "" : "; ") + error;
+	}
+
+	LogInitError(std::format("No encoder for {}: {}", capture.Name(), errors.empty() ? "none on this platform" : errors));
+	return nullptr;
+}
+
+bool CaptureEncodePipeline::Initialize()
+{
+	int monitor = 0;
+	std::vector<OutputDescription> outputs;
+	IScreenCapture* capture = OpenCapture(monitor, outputs);
+	if (capture == nullptr){
 		return false;
 	}
 
-	int width = m_capture.Width();
-	int height = m_capture.Height();
+	int width = capture->Width();
+	int height = capture->Height();
 	if (m_options.maxWidth > 0 && width > m_options.maxWidth){
 		height = static_cast<int>(static_cast<int64_t>(height) * m_options.maxWidth / width);
 		width = m_options.maxWidth;
@@ -105,41 +154,32 @@ bool CaptureEncodePipeline::Initialize()
 	width &= ~1;
 	height &= ~1;
 
-	if (!m_converter.Init(m_capture.Device(), m_capture.Context(), m_capture.Width(), m_capture.Height(), width, height, error)){
-		Log("Converter: {}", error);
-		m_capture.Close();
+	IVideoEncoder::Config config;
+	config.width = width;
+	config.height = height;
+	config.fps = m_options.fps;
+	config.bitrate = m_targetBitrate;
+	config.slices = m_options.slices;
+	IVideoEncoder* encoder = StartEncoder(*capture, config);
+	if (encoder == nullptr){
+		capture->Close();
 		return false;
 	}
 
-	const uint32_t bitrate = m_targetBitrate;
-	if (!m_encoder.Init(
-				m_capture.Device(),
-				m_capture.Context(),
-				m_capture.AdapterLuid(),
-				width,
-				height,
-				m_options.fps,
-				bitrate,
-				m_options.slices,
-				m_options.forceSoftwareEncoder,
-				[this](EncodedFrame&& frame) { OnEncoded(std::move(frame)); },
-				error)){
-		Log("Encoder: {}", error);
-		m_converter.Reset();
-		m_capture.Close();
-		return false;
-	}
-	m_appliedBitrate = bitrate;
+	m_capture = capture;
+	m_encoder = encoder;
+	m_appliedBitrate = config.bitrate;
 	m_lastInitError.clear();
 
 	VideoFormat format;
 	format.width = width;
 	format.height = height;
-	format.captureWidth = m_capture.Width();
-	format.captureHeight = m_capture.Height();
-	format.desktopRect = m_capture.DesktopRect();
-	format.encoder = m_encoder.Name();
-	format.hardware = m_encoder.IsHardware();
+	format.captureWidth = capture->Width();
+	format.captureHeight = capture->Height();
+	format.desktopRect = capture->DesktopRect();
+	format.capture = capture->Name();
+	format.encoder = encoder->Name();
+	format.hardware = encoder->IsHardware();
 	format.monitor = monitor;
 	format.monitors = outputs;
 	m_listener.OnVideoFormat(format);
@@ -150,32 +190,34 @@ bool CaptureEncodePipeline::Initialize()
 
 void CaptureEncodePipeline::Teardown()
 {
-	m_encoder.Shutdown();
-	m_converter.Reset();
-	m_capture.Close();
-	m_initialized = false;
+	if (m_encoder != nullptr){
+		m_encoder->Shutdown();
+		m_encoder = nullptr;
+	}
+	if (m_capture != nullptr){
+		m_capture->Close();
+		m_capture = nullptr;
+	}
 }
 
 void CaptureEncodePipeline::Run()
 {
-	CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+	platform::InitWorkerThread();
 
 	const double frameIntervalMs = 1000.0 / m_options.fps;
 	double nextEncodeMs = 0;
-	double statsStartMs = clock::QpcToMs(clock::QpcNow());
+	double statsStartMs = clock::TicksToMs(clock::TicksNow());
 	bool dirty = false;
 	bool pendingKeyFrame = true;
-	int64_t latestCaptureQpc = 0;
+	int64_t latestCaptureTicks = 0;
 
 	while (m_running){
-		if (m_monitorChanged.exchange(false) && m_initialized){
+		if (m_monitorChanged.exchange(false) && m_capture != nullptr){
 			Log("Switching to monitor {}", static_cast<int>(m_monitor));
 			Teardown();
 		}
-		if (!m_initialized){
-			m_initialized = Initialize();
-			if (!m_initialized){
+		if (m_capture == nullptr){
+			if (!Initialize()){
 				std::this_thread::sleep_for(std::chrono::milliseconds(500));
 				continue;
 			}
@@ -183,47 +225,46 @@ void CaptureEncodePipeline::Run()
 			pendingKeyFrame = true;
 		}
 
-		double nowMs = clock::QpcToMs(clock::QpcNow());
+		double nowMs = clock::TicksToMs(clock::TicksNow());
 		const unsigned timeoutMs = dirty ? static_cast<unsigned>(std::clamp(nextEncodeMs - nowMs, 0.0, frameIntervalMs)) : 100;
 
 		CursorUpdate cursor;
-		int64_t presentQpc = 0;
-		const DesktopCapture::Result result = m_capture.Acquire(timeoutMs, presentQpc, cursor);
+		int64_t presentTicks = 0;
+		const IScreenCapture::Result result = m_capture->Acquire(timeoutMs, presentTicks, cursor);
 
 		if (cursor.positionChanged || cursor.shapeChanged){
 			m_listener.OnCursor(cursor);
 		}
 
-		if (result == DesktopCapture::Result::AccessLost || result == DesktopCapture::Result::Error){
-			Log("Desktop duplication lost (mode change or desktop switch), restarting the pipeline");
+		if (result == IScreenCapture::Result::AccessLost || result == IScreenCapture::Result::Error){
+			Log("Capture lost (mode change or desktop switch), restarting the pipeline");
 			Teardown();
 			continue;
 		}
-		if (result == DesktopCapture::Result::NewFrame){
+		if (result == IScreenCapture::Result::NewFrame){
 			dirty = true;
-			latestCaptureQpc = presentQpc != 0 ? presentQpc : clock::QpcNow();
+			latestCaptureTicks = presentTicks != 0 ? presentTicks : clock::TicksNow();
 			++m_capturedFrames;
 		}
 
 		if (m_keyFrameRequested.exchange(false)){
 			pendingKeyFrame = true;
-			if (!dirty && m_capture.HasFrame()){
+			if (!dirty && m_capture->HasFrame()){
 				// Static screen: encode the last image again as a key frame.
 				dirty = true;
-				latestCaptureQpc = clock::QpcNow();
+				latestCaptureTicks = clock::TicksNow();
 			}
 		}
 
 		const uint32_t targetBitrate = m_targetBitrate;
 		if (targetBitrate != m_appliedBitrate){
-			m_encoder.SetBitrate(targetBitrate);
+			m_encoder->SetBitrate(targetBitrate);
 			m_appliedBitrate = targetBitrate;
 		}
 
-		nowMs = clock::QpcToMs(clock::QpcNow());
+		nowMs = clock::TicksToMs(clock::TicksNow());
 		if (dirty && nowMs >= nextEncodeMs){
-			ID3D11Texture2D* nv12 = m_converter.Convert(m_capture.LatestFrame());
-			if (nv12 != nullptr && m_encoder.Encode(nv12, latestCaptureQpc, pendingKeyFrame)){
+			if (m_encoder->Encode(*m_capture, latestCaptureTicks, pendingKeyFrame)){
 				pendingKeyFrame = false;
 			}
 			dirty = false;
@@ -238,7 +279,7 @@ void CaptureEncodePipeline::Run()
 	}
 
 	Teardown();
-	CoUninitialize();
+	platform::ExitWorkerThread();
 }
 
 void CaptureEncodePipeline::OnEncoded(EncodedFrame&& frame)
