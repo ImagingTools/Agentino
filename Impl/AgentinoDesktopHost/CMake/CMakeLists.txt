@@ -119,6 +119,8 @@ set(DESKTOPHOST_SOURCES
 	CaptureEncodePipeline.cpp
 	FramePacer.h
 	FramePacer.cpp
+	BitrateControl.h
+	BitrateControl.cpp
 	PeerSession.h
 	PeerSession.cpp
 	SessionHub.h
@@ -301,6 +303,7 @@ option(DESKTOPHOST_BUILD_TESTS "Build AgentinoDesktopHostTests" OFF)
 if(DESKTOPHOST_BUILD_TESTS)
 	add_executable(AgentinoDesktopHostTests
 		"${DESKTOPHOST_SOURCE_DIR}/Tests/DesktopHostTests.cpp"
+		"${DESKTOPHOST_SOURCE_DIR}/BitrateControl.cpp"
 		"${DESKTOPHOST_SOURCE_DIR}/KeyCodes.cpp"
 		"${DESKTOPHOST_SOURCE_DIR}/ImageConvert.cpp"
 		"${DESKTOPHOST_SOURCE_DIR}/H264Bitstream.cpp"

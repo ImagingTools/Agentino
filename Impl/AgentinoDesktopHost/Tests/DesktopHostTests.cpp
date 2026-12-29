@@ -1,7 +1,9 @@
 // Tests of the portable parts of AgentinoDesktopHost that need no screen: the key table, the
 // conversion of screen images for the software encoders, the H.264 bitstream of VideoToolbox, the
-// protocol of the launch agent and the input state of macOS. Exit code 0 when all checks pass.
+// protocol of the launch agent, the input state of macOS and the steps of the bitrate control.
+// Exit code 0 when all checks pass.
 
+#include "../BitrateControl.h"
 #include "../H264Bitstream.h"
 #include "../ImageConvert.h"
 #include "../KeyCodes.h"
@@ -417,6 +419,40 @@ void TestModifiers()
 	CHECK(state.Key(mac("CapsLock"), true) && state.Mask() == 0);
 }
 
+// The case seen on a laptop with a hardware encoder: a still screen, then a pipeline restart with
+// two large key frames gave one queue spike of 97 ms while the viewer received 76 kbps. The target
+// fell from 16.7 Mbit/s to the minimum and took 80 s to come back.
+void TestBitrateControl()
+{
+	constexpr uint32_t minBitrate = 500'000;
+	constexpr uint32_t maxBitrate = 20'000'000;
+
+	// Application limited (sending 69 kbps of 16.7 Mbit/s): at most -30% per step.
+	CHECK(DecreasedBitrate(16'751'000, 76, 69, 0.0, minBitrate, maxBitrate) == 11'725'700);
+	// Filling the target: 0.85 x what arrived, as in GCC.
+	CHECK(DecreasedBitrate(10'000'000, 4'000, 9'500, 0.0, minBitrate, maxBitrate) == 3'400'000);
+	// Loss counts against what arrived.
+	CHECK(DecreasedBitrate(10'000'000, 4'000, 9'500, 0.2, minBitrate, maxBitrate) == 2'720'000);
+	// No report of the received rate: -30%.
+	CHECK(DecreasedBitrate(10'000'000, 0, 9'500, 0.0, minBitrate, maxBitrate) == 7'000'000);
+	// Never below the minimum, never up.
+	CHECK(DecreasedBitrate(600'000, 10, 10, 0.0, minBitrate, maxBitrate) == minBitrate);
+	CHECK(DecreasedBitrate(500'000, 2'000, 500, 0.0, minBitrate, maxBitrate) == 500'000);
+
+	// Back from the minimum to half of the rate before the decrease within 15 steps (seconds).
+	uint32_t bitrate = minBitrate;
+	int steps = 0;
+	while (bitrate < 16'751'000 / 2 && steps < 100){
+		bitrate = IncreasedBitrate(bitrate, 16'751'000, maxBitrate);
+		++steps;
+	}
+	CHECK(steps <= 15);
+	// Above that, and without a decrease before: +5% per step.
+	CHECK(IncreasedBitrate(9'000'000, 16'751'000, maxBitrate) == 9'451'000);
+	CHECK(IncreasedBitrate(1'000'000, 0, maxBitrate) == 1'051'000);
+	CHECK(IncreasedBitrate(19'900'000, 0, maxBitrate) == maxBitrate);
+}
+
 } // namespace
 
 int main()
@@ -431,6 +467,7 @@ int main()
 	TestClickCounter();
 	TestWheel();
 	TestModifiers();
+	TestBitrateControl();
 
 	if (g_failures != 0){
 		std::printf("%d check(s) failed\n", g_failures);

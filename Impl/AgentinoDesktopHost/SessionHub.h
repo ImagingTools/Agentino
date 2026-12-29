@@ -80,9 +80,11 @@ private:
 
 		Primary signal: viewer feedback ("fb" every 250 ms: growth of the send->receive delay over
 		its 10 s minimum, the received rate and the share of lost + NACKed packets). Queue over
-		40 ms or loss over 10% -> target = 0.85 x received rate x (1 - loss), at most every 500 ms;
-		queue under 15 ms and loss under 2% -> +5% per second (\p tick) up to the maximum, 2 s
-		after the last decrease; in between: hold (loss thresholds as in GCC). Loss is needed
+		40 ms or loss over 10% -> target = 0.85 x received rate x (1 - loss), at most every 500 ms,
+		but at most -30% per step while the encoder sends far less than the target (static screen,
+		see \ref DecreasedBitrate); queue under 15 ms and loss under 2% -> +5% per second (\p tick)
+		up to the maximum, +25% below half of the rate before the decreases (\ref IncreasedBitrate),
+		2 s after the last decrease; in between: hold (loss thresholds as in GCC). Loss is needed
 		because a link congested from the start has no uncongested delay to compare with.
 
 		Fallback without feedback: REMB. It is not the link capacity: without congestion Chrome
@@ -127,6 +129,7 @@ private:
 	std::mutex m_bitrateMutex; // serializes EvaluateBitrate (pipeline and data channel threads)
 	unsigned int m_lastLowestRemb = 0;
 	int64_t m_lastDecreaseTicks = 0;
+	uint32_t m_recoveryBitrate = 0; // target before the last series of decreases
 	int m_increaseLogCounter = 0;
 	std::atomic<int> m_statsCounter{0};
 	std::atomic<int> m_keyFrameRequests{0};

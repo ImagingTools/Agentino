@@ -1,5 +1,7 @@
 #include "SessionHub.h"
 
+#include "BitrateControl.h"
+
 #include "Clock.h"
 #include "Log.h"
 
@@ -539,8 +541,16 @@ void SessionHub::EvaluateBitrate(bool tick)
 
 	auto probeUp = [&](const std::string& detail) {
 		if (tick && current < m_options.maxBitrate && sinceDecreaseMs > 2000){
-			ApplyBitrate(static_cast<uint32_t>(std::min<double>(current * 1.05 + 1000, m_options.maxBitrate)), "probe up", detail);
+			ApplyBitrate(IncreasedBitrate(current, m_recoveryBitrate, m_options.maxBitrate), "probe up", detail);
 		}
+	};
+	auto decrease = [&](uint32_t target, std::string_view reason, const std::string& detail) {
+		// The rate before a series of decreases is what the probing returns to quickly.
+		if (sinceDecreaseMs > 5000){
+			m_recoveryBitrate = current;
+		}
+		ApplyBitrate(target, reason, detail);
+		m_lastDecreaseTicks = now;
 	};
 
 	if (haveFeedback){
@@ -553,12 +563,9 @@ void SessionHub::EvaluateBitrate(bool tick)
 		// Loss thresholds as in GCC: random loss (Wi-Fi) below 10% must not pin the bitrate down.
 		if (worstQueueMs > 40.0 || worstLoss > 0.10){
 			if (sinceDecreaseMs > 500){
-				const double delivered = worstKbps * 1000.0 * (1.0 - std::min(worstLoss, 0.5));
-				const double proposal = delivered > 0 ? delivered * 0.85 : current * 0.7;
-				const auto target = static_cast<uint32_t>(std::clamp(proposal, static_cast<double>(m_options.minBitrate), static_cast<double>(m_options.maxBitrate)));
+				const uint32_t target = DecreasedBitrate(current, worstKbps, m_sendBps.load() / 1000, worstLoss, m_options.minBitrate, m_options.maxBitrate);
 				if (target < current){
-					ApplyBitrate(target, worstLoss > 0.10 ? "loss" : "queueing delay", detail);
-					m_lastDecreaseTicks = now;
+					decrease(target, worstLoss > 0.10 ? "loss" : "queueing delay", detail);
 				}
 			}
 		}
@@ -592,8 +599,7 @@ void SessionHub::EvaluateBitrate(bool tick)
 					static_cast<double>(m_options.minBitrate),
 					static_cast<double>(m_options.maxBitrate)));
 		if (target < current){
-			ApplyBitrate(target, "REMB falling", detail);
-			m_lastDecreaseTicks = now;
+			decrease(target, "REMB falling", detail);
 		}
 	}
 	else{
