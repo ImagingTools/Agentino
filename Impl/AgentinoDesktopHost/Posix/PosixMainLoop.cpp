@@ -135,7 +135,7 @@ void PosixMainLoop::StopTimer()
 
 void PosixMainLoop::Run()
 {
-	m_quit = false;
+	// A Quit() before Run() (a refusal at the start) ends the loop at once, as on Windows.
 	while (!m_quit){
 		int timeoutMs = -1;
 		if (m_tick){
