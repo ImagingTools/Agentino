@@ -118,14 +118,6 @@ DocumentViewBase {
 	// answers with setAvailableConnections().
 	signal requestAvailableConnections(var connectionUsageIds)
 
-	// Picking a producer for one Output Connection applies immediately via its own
-	// mutation (SetOutputConnection) - it is deliberately NOT part of serviceData /
-	// doUpdateModel(), so choosing a connection never requires saving the whole service
-	// record. dependantConnectionId === "" clears the selection. The L3 adapter answers
-	// with outputConnectionApplied() once the agent confirms (or rejects) the change.
-	signal setOutputConnection(string connectionId, string dependantConnectionId)
-	signal outputConnectionApplied(string connectionId, bool successful, var connectionParam)
-
 	// usage id -> list of candidate endpoints for that output slot.
 	property var availableConnectionsByUsage: ({})
 	property bool availableConnectionsLoading: false
@@ -1285,61 +1277,19 @@ DocumentViewBase {
 										&& model.item.m_dependantConnectionId !== undefined
 										&& model.item.m_dependantConnectionId !== null)
 										? "" + model.item.m_dependantConnectionId : ""
-							onCurrentDependantConnectionIdChanged: outputDelegate.syncAvailableConnectionsCheck()
+							onCurrentDependantConnectionIdChanged: {
+								if (!outputDelegate.selectionIsBeingStored){
+									outputDelegate.syncAvailableConnectionsCheck()
+								}
+							}
 
-							// Picking a connection applies immediately (SetOutputConnection), independent
-							// of doUpdateModel()/the rest of the service record.
-							property bool applying: false
-							property string applyError: ""
-							// The id this row asked to apply — echoed back onto model.item once the
-							// agent confirms, since the response itself only carries connectionParam.
-							property string pendingDependantConnectionId: ""
+							// The table already shows the pick of the user while it is written to the model
+							property bool selectionIsBeingStored: false
 
 							// When ListView creates/recreates the row (model reassigned after undo/redo),
 							// sync Available Connections from the current model without deferred calls.
 							Component.onCompleted: {
 								outputDelegate.updateGui()
-							}
-
-							Connections {
-								target: serviceEditorContainer
-								function onOutputConnectionApplied(connectionId, successful, connectionParam){
-									if (!model.item || ("" + model.item.m_id) !== connectionId){
-										return
-									}
-
-									outputDelegate.applying = false
-
-									// This mutates serviceData to reflect a server-confirmed fact, not a
-									// pending user edit — SetOutputConnection already applied it remotely,
-									// so it must not re-arm Save/Undo (which would offer to "save" something
-									// already saved, and let Undo revert local display out of sync with the
-									// agent). Same guard onPluginLoaded uses for the same reason.
-									let documentManager = serviceEditorContainer.documentManager
-									if (documentManager){
-										documentManager.setBlockUndoManager(serviceEditorContainer.documentId, true)
-									}
-
-									if (successful){
-										outputDelegate.applyError = ""
-										model.item.m_dependantConnectionId = outputDelegate.pendingDependantConnectionId
-										if (model.item.m_connectionParam && connectionParam){
-											model.item.m_connectionParam.m_host = connectionParam.m_host
-											model.item.m_connectionParam.m_httpPort = connectionParam.m_httpPort
-											model.item.m_connectionParam.m_wsPort = connectionParam.m_wsPort
-										}
-									}
-									else{
-										outputDelegate.applyError = qsTr("Failed to apply connection")
-									}
-
-									// Reflects the (possibly unchanged, on failure) confirmed state.
-									outputDelegate.syncAvailableConnectionsCheck()
-
-									if (documentManager){
-										documentManager.setBlockUndoManager(serviceEditorContainer.documentId, false)
-									}
-								}
 							}
 
 							TextInputElementView {
@@ -1364,6 +1314,7 @@ DocumentViewBase {
 								id: outTable
 								// Test instrumentation: TableElementView has no objectName of its own. Inert.
 								objectName: "OutputConnectionsTable"
+								enabled: !serviceEditorContainer.readOnly
 								controlWidth: serviceEditorContainer.getEditorControlWidth(outTable)
 								name: qsTr("Available Connections")
 								// Tell an empty list apart from a failed match: a service type nobody
@@ -1392,28 +1343,14 @@ DocumentViewBase {
 								Connections {
 									target: outTable.table
 									function onCheckedItemsChanged(){
-										// While restoring checks from model (or from a just-confirmed
-										// response), do not re-fire from the table's own check/uncheck.
-										if (serviceEditorContainer.isBlockingUpdateModel()){
-											return
-										}
-										if (!model.item){
+										// While restoring checks from model, do not write them back from the
+										// table's own check/uncheck.
+										if (serviceEditorContainer.isBlockingUpdateModel() || serviceEditorContainer.readOnly){
 											return
 										}
 
 										let indexes = outTable.table.getCheckedItems()
-										let dependantConnectionId = ""
-										if (indexes.length > 0){
-											let connectionInfo = outputDelegate.getCandidate(indexes[0])
-											if (connectionInfo && connectionInfo.m_id !== undefined && connectionInfo.m_id !== null){
-												dependantConnectionId = "" + connectionInfo.m_id
-											}
-										}
-
-										outputDelegate.pendingDependantConnectionId = dependantConnectionId
-										outputDelegate.applying = true
-										outputDelegate.applyError = ""
-										serviceEditorContainer.setOutputConnection("" + model.item.m_id, dependantConnectionId)
+										outputDelegate.storeSelectedConnection(indexes.length > 0 ? outputDelegate.getCandidate(indexes[0]) : null)
 									}
 								}
 
@@ -1463,13 +1400,40 @@ DocumentViewBase {
 								return candidate ? candidate.m_connectionParam : null
 							}
 
+							// Writes the picked producer and its address to the service, null clears the link.
+							// It is an ordinary edit of the document: applied by Save, taken back by Undo.
+							function storeSelectedConnection(candidate){
+								let outputConnection = model.item
+								if (!outputConnection){
+									return
+								}
+
+								let selectedId = candidate && candidate.m_id ? "" + candidate.m_id : ""
+								if (selectedId === outputDelegate.currentDependantConnectionId){
+									return
+								}
+
+								outputDelegate.selectionIsBeingStored = true
+
+								let selectedParam = selectedId !== "" ? candidate.m_connectionParam : null
+								if (selectedParam && !outputConnection.m_connectionParam){
+									outputConnection.m_connectionParam = selectedParam.copyMe()
+									outputConnection.m_connectionParam.owner = outputConnection
+								}
+								else if (outputConnection.m_connectionParam){
+									let connectionParam = outputConnection.m_connectionParam
+									connectionParam.m_host = selectedParam ? selectedParam.m_host : "localhost"
+									connectionParam.m_httpPort = selectedParam ? selectedParam.m_httpPort : -1
+									connectionParam.m_httpPath = selectedParam ? selectedParam.m_httpPath : ""
+									connectionParam.m_wsPort = selectedParam ? selectedParam.m_wsPort : -1
+									connectionParam.m_isSecure = selectedParam ? selectedParam.m_isSecure : false
+								}
+								outputConnection.m_dependantConnectionId = selectedId
+
+								outputDelegate.selectionIsBeingStored = false
+							}
+
 							function getAvailableConnectionsDescription(){
-								if (outputDelegate.applying){
-									return qsTr("Applying...")
-								}
-								if (outputDelegate.applyError !== ""){
-									return outputDelegate.applyError
-								}
 								if (serviceEditorContainer.availableConnectionsLoading){
 									return qsTr("Looking for services providing this connection...")
 								}
@@ -1549,9 +1513,8 @@ DocumentViewBase {
 								syncAvailableConnectionsCheck()
 							}
 
-							// The producer pick applies immediately via SetOutputConnection (see
-							// onCheckedItemsChanged above) - nothing to contribute to the bundled
-							// doUpdateModel()/UpdateService save.
+							// The pick is written to the model at once (see storeSelectedConnection()),
+							// nothing is left to collect here.
 							function updateModel(){
 							}
 						}
