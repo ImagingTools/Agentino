@@ -150,7 +150,8 @@ DTLS-отпечатки в SDP можно подменить посередин�
 Итого: 4–6 месяцев при одном разработчике плюс Claude, с тестированием на реальных
 машинах.
 
-Подробный план этапов 3 (Linux) и 4 (macOS) — `RemoteDesktopLinuxMac_Ru.md`.
+Подробный план этапов 3 (Linux) и 4 (macOS) — `RemoteDesktopLinuxMac_Ru.md`. План ручной
+проверки этапов 1 и 2 на Windows — `RemoteDesktopWindowsTestPlan_Ru.md`.
 
 ### Итоги этапа 0
 
@@ -256,7 +257,7 @@ Wi-Fi и 4G, экран входа (нужен помощник с правам�
 - сервер с TLS, установщик агента, настольный клиент;
 - проверка шла только в локальной сети.
 
-### Этап 2а: Windows без подтверждения (в работе)
+### Этап 2а: Windows без подтверждения (сделано, ветка `feature/remote-desktop-unattended`)
 
 Ветка Agentino `feature/remote-desktop-unattended` от `feature/remote-desktop`.
 
