@@ -152,7 +152,7 @@ Item {
 			var query = Gql.GqlRequest("subscription", gqlCommandId);
 			var inputParams = Gql.GqlObject("input");
 			inputParams.InsertField("sessionId", controller.sessionId);
-			// Read at each registration: the agent sends the events from here on as it registers.
+			// Read at each registration: the agent pushes from here on, with its next event.
 			inputParams.InsertField("fromSequence", controller.nextSequence);
 			query.AddParam(inputParams);
 
@@ -188,6 +188,7 @@ Item {
 
 		agentId: root.agentId;
 		eventsSubscription: eventsSubscription;
+		peerConnected: screen.connected;
 
 		// The helper keeps a hello that comes before the user allowed the connection.
 		onSessionOpened: {
