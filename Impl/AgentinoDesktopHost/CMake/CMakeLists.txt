@@ -146,6 +146,8 @@ set(DESKTOPHOST_LINUX_SOURCES
 	Linux/X11Capture.cpp
 	Linux/X11InputBackend.h
 	Linux/X11InputBackend.cpp
+	Linux/X11Clipboard.h
+	Linux/X11Clipboard.cpp
 )
 if(WIN32)
 	list(APPEND DESKTOPHOST_SOURCES ${DESKTOPHOST_WINDOWS_SOURCES})
@@ -191,14 +193,14 @@ if(WIN32)
 else()
 	find_package(Threads REQUIRED)
 	find_package(X11 REQUIRED)
-	foreach(component Xext Xfixes Xrandr Xtst)
+	foreach(component Xext Xfixes Xrandr Xtst Xdamage)
 		if(NOT TARGET X11::${component})
 			message(FATAL_ERROR "X11 ${component} development files not found")
 		endif()
 	endforeach()
 	target_compile_options(AgentinoDesktopHost PRIVATE -Wall -Wextra)
 	target_link_libraries(AgentinoDesktopHost PRIVATE
-		X11::X11 X11::Xext X11::Xfixes X11::Xrandr X11::Xtst
+		X11::X11 X11::Xext X11::Xfixes X11::Xrandr X11::Xtst X11::Xdamage
 		Threads::Threads ${CMAKE_DL_LIBS}
 	)
 endif()

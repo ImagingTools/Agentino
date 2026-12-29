@@ -1,8 +1,9 @@
 // Platform layer of Linux (see Platform.h). Stage 3a: X11 sessions. Not there yet: the Wayland
-// capture (portal + PipeWire), the clipboard, and the confirmation window and session banner
-// (the helper refuses sessions that need a confirmation until they are).
+// capture (portal + PipeWire), and the confirmation window and session banner (the helper
+// refuses sessions that need a confirmation until they are).
 
 #include "X11Capture.h"
+#include "X11Clipboard.h"
 #include "X11InputBackend.h"
 
 #include "../Log.h"
@@ -114,10 +115,13 @@ std::unique_ptr<IInputBackend> CreateInputBackend()
 	return backend;
 }
 
-std::unique_ptr<IClipboard> CreateClipboard(IClipboard::TextHandler /*handler*/, bool /*dryRun*/)
+std::unique_ptr<IClipboard> CreateClipboard(IClipboard::TextHandler handler, bool dryRun)
 {
-	// Not yet: X11 selections (CLIPBOARD) need a window of their own and an event loop.
-	return nullptr;
+	// In a Wayland session too: the compositor keeps the clipboard of Xwayland in step.
+	if (x11::DisplayName().empty()){
+		return nullptr;
+	}
+	return std::make_unique<X11Clipboard>(std::move(handler), dryRun);
 }
 
 std::string SessionUserName()

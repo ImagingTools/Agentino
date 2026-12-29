@@ -6,6 +6,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/XShm.h>
+#include <X11/extensions/Xdamage.h>
 #include <X11/extensions/Xfixes.h>
 #include <X11/extensions/Xrandr.h>
 
@@ -71,6 +72,14 @@ bool IsWaylandSession()
 
 } // namespace x11
 
+namespace
+{
+
+/// How often the whole image is compared although XDamage reported nothing.
+constexpr double FullCheckIntervalMs = 2000.0;
+
+} // namespace
+
 struct X11Capture::SharedMemory
 {
 	XShmSegmentInfo info{};
@@ -109,6 +118,14 @@ bool X11Capture::Connect(std::string& error)
 		XFixesQueryVersion(m_display, &major, &minor);
 	}
 	m_hasShm = XShmQueryExtension(m_display) != False;
+	int damageEventBase = 0;
+	int damageErrorBase = 0;
+	m_hasDamage = m_hasXFixes && XDamageQueryExtension(m_display, &damageEventBase, &damageErrorBase) != False;
+	if (m_hasDamage){
+		int major = 1;
+		int minor = 1;
+		XDamageQueryVersion(m_display, &major, &minor);
+	}
 	return true;
 }
 
@@ -197,11 +214,15 @@ IScreenCapture::OpenResult X11Capture::Open(int monitorIndex, std::string& error
 	const bool shared = m_hasShm && CreateImage();
 	m_frame.assign(static_cast<size_t>(Width()) * Height() * 4, 0);
 	m_nextGrabTicks = clock::TicksNow();
+	m_nextFullCheckTicks = m_nextGrabTicks;
+	if (m_hasDamage && !m_damageUnreliable){
+		CreateDamage();
+	}
 
 	// Once per change: the pipeline opens the capture again while no encoder starts.
-	std::string description = std::format("Capturing {} of X display '{}' ({}x{} at {},{}, {})",
+	std::string description = std::format("Capturing {} of X display '{}' ({}x{} at {},{}, {}{})",
 				output.deviceName, x11::DisplayName(), Width(), Height(), m_desktopRect.left, m_desktopRect.top,
-				shared ? "shared memory" : "XGetImage");
+				shared ? "shared memory" : "XGetImage", m_damage != 0 ? ", XDamage" : "");
 	if (description != m_openedDescription){
 		Log("{}", description);
 		m_openedDescription = std::move(description);
@@ -260,8 +281,71 @@ void X11Capture::DestroyImage()
 	m_shm.reset();
 }
 
+void X11Capture::CreateDamage()
+{
+	x11::t_lastError = 0;
+	m_damage = XDamageCreate(m_display, m_root, XDamageReportNonEmpty);
+	m_damageRegion = XFixesCreateRegion(m_display, nullptr, 0);
+	XSync(m_display, False);
+	if (x11::t_lastError != 0){
+		DestroyDamage();
+	}
+}
+
+void X11Capture::DestroyDamage()
+{
+	if (m_damage != 0){
+		XDamageDestroy(m_display, m_damage);
+		m_damage = 0;
+	}
+	if (m_damageRegion != 0){
+		XFixesDestroyRegion(m_display, m_damageRegion);
+		m_damageRegion = 0;
+	}
+	// Notifications still queued say nothing any more.
+	while (m_display != nullptr && XPending(m_display) > 0){
+		XEvent event;
+		XNextEvent(m_display, &event);
+	}
+}
+
+void X11Capture::CollectDamage(std::vector<Rect>& damaged)
+{
+	// The notifications only say that something changed; the region says where.
+	while (XPending(m_display) > 0){
+		XEvent event;
+		XNextEvent(m_display, &event);
+	}
+	XDamageSubtract(m_display, m_damage, None, m_damageRegion);
+
+	int count = 0;
+	XRectangle* rectangles = XFixesFetchRegion(m_display, m_damageRegion, &count);
+	Rect bounds{Width(), Height(), 0, 0};
+	for (int i = 0; rectangles != nullptr && i < count; ++i){
+		const XRectangle& rectangle = rectangles[i];
+		Rect part{
+			std::max(0, rectangle.x - m_desktopRect.left),
+			std::max(0, rectangle.y - m_desktopRect.top),
+			std::min(Width(), rectangle.x + rectangle.width - m_desktopRect.left),
+			std::min(Height(), rectangle.y + rectangle.height - m_desktopRect.top)};
+		if (part.Width() <= 0 || part.Height() <= 0){
+			continue; // another monitor
+		}
+		damaged.push_back(part);
+		bounds = {std::min(bounds.left, part.left), std::min(bounds.top, part.top), std::max(bounds.right, part.right), std::max(bounds.bottom, part.bottom)};
+	}
+	if (rectangles != nullptr){
+		XFree(rectangles);
+	}
+	// Many small pieces (text scrolling, animations): one rectangle around them is cheaper.
+	if (damaged.size() > 64){
+		damaged.assign(1, bounds);
+	}
+}
+
 void X11Capture::Close()
 {
+	DestroyDamage();
 	DestroyImage();
 	m_hasFrame = false;
 	m_cursorSerial = 0;
@@ -291,7 +375,38 @@ IScreenCapture::Result X11Capture::Acquire(unsigned timeoutMs, int64_t& presentT
 	m_nextGrabTicks = std::max(m_nextGrabTicks + m_intervalTicks, now);
 
 	bool changed = false;
-	if (!Grab(changed)){
+	bool grabbed = false;
+	if (m_damage != 0){
+		std::vector<Rect> damaged;
+		CollectDamage(damaged);
+		const bool hadFrame = m_hasFrame;
+		const bool fullCheck = !hadFrame || now >= m_nextFullCheckTicks;
+		if (fullCheck){
+			m_nextFullCheckTicks = now + static_cast<int64_t>(FullCheckIntervalMs / clock::TicksToMs(1));
+			grabbed = Grab(nullptr, changed);
+			if (grabbed && changed && damaged.empty() && hadFrame){
+				// A change without damage (or one still on its way); several in a row: damage is not to be trusted here.
+				if (++m_damageMisses >= 3){
+					Log("XDamage misses changes of the screen: comparing every image instead");
+					m_damageUnreliable = true;
+					DestroyDamage();
+				}
+			}
+			else if (!damaged.empty()){
+				m_damageMisses = 0;
+			}
+		}
+		else if (damaged.empty()){
+			return Result::NoNewFrame;
+		}
+		else{
+			grabbed = Grab(&damaged, changed);
+		}
+	}
+	else{
+		grabbed = Grab(nullptr, changed);
+	}
+	if (!grabbed){
 		// Mostly a new screen layout (RandR): the monitor is outside the screen now.
 		return Result::AccessLost;
 	}
@@ -302,7 +417,7 @@ IScreenCapture::Result X11Capture::Acquire(unsigned timeoutMs, int64_t& presentT
 	return Result::NewFrame;
 }
 
-bool X11Capture::Grab(bool& changed)
+bool X11Capture::Grab(const std::vector<Rect>* damaged, bool& changed)
 {
 	XImage* image = m_image;
 	if (image != nullptr){
@@ -323,14 +438,22 @@ bool X11Capture::Grab(bool& changed)
 		}
 	}
 
-	const size_t rowBytes = static_cast<size_t>(Width()) * 4;
-	changed = !m_hasFrame;
-	for (int y = 0; y < Height(); ++y){
-		const char* source = image->data + static_cast<size_t>(y) * image->bytes_per_line;
-		uint8_t* target = m_frame.data() + static_cast<size_t>(y) * rowBytes;
-		if (changed || std::memcmp(target, source, rowBytes) != 0){
-			std::memcpy(target, source, rowBytes);
-			changed = true;
+	const size_t frameRowBytes = static_cast<size_t>(Width()) * 4;
+	const bool everything = !m_hasFrame;
+	changed = everything;
+	const Rect whole{0, 0, Width(), Height()};
+	const std::vector<Rect> wholeList{whole};
+	const std::vector<Rect>& parts = damaged != nullptr && !everything ? *damaged : wholeList;
+	for (const Rect& part : parts){
+		const size_t offset = static_cast<size_t>(part.left) * 4;
+		const size_t bytes = static_cast<size_t>(part.Width()) * 4;
+		for (int y = part.top; y < part.bottom; ++y){
+			const char* source = image->data + static_cast<size_t>(y) * image->bytes_per_line + offset;
+			uint8_t* target = m_frame.data() + static_cast<size_t>(y) * frameRowBytes + offset;
+			if (everything || std::memcmp(target, source, bytes) != 0){
+				std::memcpy(target, source, bytes);
+				changed = true;
+			}
 		}
 	}
 	m_hasFrame = true;

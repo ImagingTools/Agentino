@@ -30,8 +30,11 @@ bool IsWaylandSession();
 
 /**
 	Capture of an X11 screen: XShmGetImage (shared memory; XGetImage over the connection where
-	that is not available), monitors from RandR, the cursor from XFixes. Polls the screen at the
-	frame rate and reports a new image only when it changed.
+	that is not available), monitors from RandR, the cursor from XFixes. At the frame rate it
+	takes the damage the X server reports (XDamage) and reads the screen only when the monitor
+	was damaged; only the damaged rectangles are compared and copied. Every two seconds the
+	whole image is compared as well: where the damage misses changes several times (some
+	compositors, OpenGL), the capture falls back to comparing every image.
 
 	Unsupported in a Wayland session (the portal capture is needed there) and on displays that
 	are not 24/32-bit true color.
@@ -60,7 +63,12 @@ private:
 	std::vector<OutputDescription> QueryOutputs();
 	bool CreateImage();
 	void DestroyImage();
-	bool Grab(bool& changed);
+	/// \param damaged Rectangles of the monitor to compare; null: the whole image.
+	bool Grab(const std::vector<Rect>* damaged, bool& changed);
+	void CreateDamage();
+	void DestroyDamage();
+	/// Takes the damage reported since the last call: the rectangles that meet the monitor, in its coordinates.
+	void CollectDamage(std::vector<Rect>& damaged);
 	void ReadCursor(CursorUpdate& cursor);
 
 	const int64_t m_intervalTicks;
@@ -69,6 +77,8 @@ private:
 	unsigned long m_root = 0;
 	bool m_hasXFixes = false;
 	bool m_hasShm = false;
+	bool m_hasDamage = false;
+	bool m_damageUnreliable = false; ///< Missed changes: every image is compared instead.
 
 	Rect m_desktopRect;
 	std::string m_openedDescription;
@@ -79,6 +89,11 @@ private:
 	std::vector<uint8_t> m_frame; ///< The latest image that was reported, BGRX.
 	bool m_hasFrame = false;
 	int64_t m_nextGrabTicks = 0;
+
+	unsigned long m_damage = 0;        ///< Damage object of the root window, 0 without XDamage.
+	unsigned long m_damageRegion = 0;  ///< XFixes region the damage is moved into.
+	int64_t m_nextFullCheckTicks = 0;
+	int m_damageMisses = 0;
 
 	unsigned long m_cursorSerial = 0;
 	bool m_cursorVisible = false;
