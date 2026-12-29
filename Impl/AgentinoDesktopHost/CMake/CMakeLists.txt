@@ -109,6 +109,8 @@ set(DESKTOPHOST_SOURCES
 	KeyCodes.cpp
 	ImageConvert.h
 	ImageConvert.cpp
+	H264Bitstream.h
+	H264Bitstream.cpp
 	SharedLibrary.h
 	SharedLibrary.cpp
 	OpenH264Encoder.h
@@ -165,6 +167,8 @@ set(DESKTOPHOST_LINUX_SOURCES
 	Posix/PosixMain.cpp
 	Posix/LaunchAgentClient.h
 	Posix/LaunchAgentClient.cpp
+	Posix/LaunchAgentProtocol.h
+	Posix/LaunchAgentProtocol.cpp
 	Posix/PosixMainLoop.h
 	Posix/PosixMainLoop.cpp
 	Linux/LinuxPlatform.cpp
@@ -180,6 +184,8 @@ set(DESKTOPHOST_MAC_SOURCES
 	Posix/PosixMain.cpp
 	Posix/LaunchAgentClient.h
 	Posix/LaunchAgentClient.cpp
+	Posix/LaunchAgentProtocol.h
+	Posix/LaunchAgentProtocol.cpp
 	Mac/MacPlatform.mm
 	Mac/MacMainLoop.h
 	Mac/MacMainLoop.mm
@@ -189,6 +195,8 @@ set(DESKTOPHOST_MAC_SOURCES
 	Mac/VideoToolboxEncoder.cpp
 	Mac/CgInputBackend.h
 	Mac/CgInputBackend.cpp
+	Mac/InputState.h
+	Mac/InputState.cpp
 	Mac/MacClipboard.h
 	Mac/MacClipboard.mm
 	Mac/MacConsentUi.h
@@ -287,14 +295,19 @@ if(WIN32 AND NOT USE_FIND_PACKAGE)
 	)
 endif()
 
-# Tests of the portable parts that need no screen (key table, image conversion).
+# Tests of the portable parts that need no screen: key table, image conversion, H.264 bitstream,
+# the protocol of the launch agent and the input state of macOS (plain C++, tested everywhere).
 option(DESKTOPHOST_BUILD_TESTS "Build AgentinoDesktopHostTests" OFF)
 if(DESKTOPHOST_BUILD_TESTS)
 	add_executable(AgentinoDesktopHostTests
 		"${DESKTOPHOST_SOURCE_DIR}/Tests/DesktopHostTests.cpp"
 		"${DESKTOPHOST_SOURCE_DIR}/KeyCodes.cpp"
 		"${DESKTOPHOST_SOURCE_DIR}/ImageConvert.cpp"
+		"${DESKTOPHOST_SOURCE_DIR}/H264Bitstream.cpp"
+		"${DESKTOPHOST_SOURCE_DIR}/Posix/LaunchAgentProtocol.cpp"
+		"${DESKTOPHOST_SOURCE_DIR}/Mac/InputState.cpp"
 	)
+	target_link_libraries(AgentinoDesktopHostTests PRIVATE nlohmann_json::nlohmann_json)
 	set_target_properties(AgentinoDesktopHostTests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 	if(MSVC)
 		target_compile_options(AgentinoDesktopHostTests PRIVATE /W4 /utf-8 /permissive-)

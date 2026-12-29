@@ -1,11 +1,11 @@
 #include "VideoToolboxEncoder.h"
 
 #include "../Clock.h"
+#include "../H264Bitstream.h"
 #include "../Log.h"
 #include "ScreenCaptureKitCapture.h"
 
 #include <cstring>
-#include <iterator>
 #include <vector>
 
 namespace desktophost
@@ -14,16 +14,8 @@ namespace desktophost
 namespace
 {
 
-constexpr std::byte StartCode[] = {std::byte{0}, std::byte{0}, std::byte{0}, std::byte{1}};
 /// Submitted frames remembered for the encoding time; the rest is dropped (lost callbacks).
 constexpr size_t MaxSubmitted = 64;
-
-void AppendNal(std::vector<std::byte>& data, const uint8_t* nal, size_t size)
-{
-	data.insert(data.end(), std::begin(StartCode), std::end(StartCode));
-	const auto* bytes = reinterpret_cast<const std::byte*>(nal);
-	data.insert(data.end(), bytes, bytes + size);
-}
 
 } // namespace
 
@@ -287,14 +279,14 @@ void VideoToolboxEncoder::Deliver(CMSampleBufferRef sample, int64_t captureTicks
 			const uint8_t* parameterSet = nullptr;
 			size_t size = 0;
 			if (CMVideoFormatDescriptionGetH264ParameterSetAtIndex(format, index, &parameterSet, &size, nullptr, nullptr) == noErr){
-				AppendNal(encoded.data, parameterSet, size);
+				AppendAnnexBNal(encoded.data, parameterSet, size);
 			}
 		}
 	}
 
 	// The sample has NAL units with a big-endian length before each (AVCC): start codes instead.
 	CMBlockBufferRef block = CMSampleBufferGetDataBuffer(sample);
-	if (block == nullptr || nalLengthSize < 1 || nalLengthSize > 4){
+	if (block == nullptr){
 		return;
 	}
 	const size_t total = CMBlockBufferGetDataLength(block);
@@ -302,19 +294,8 @@ void VideoToolboxEncoder::Deliver(CMSampleBufferRef sample, int64_t captureTicks
 	if (CMBlockBufferCopyDataBytes(block, 0, total, avcc.data()) != kCMBlockBufferNoErr){
 		return;
 	}
-	const auto lengthSize = size_t(nalLengthSize);
-	size_t offset = 0;
-	while (offset + lengthSize <= total){
-		size_t length = 0;
-		for (size_t i = 0; i < lengthSize; ++i){
-			length = (length << 8) | avcc[offset + i];
-		}
-		offset += lengthSize;
-		if (length > total - offset){
-			break;
-		}
-		AppendNal(encoded.data, avcc.data() + offset, length);
-		offset += length;
+	if (!AppendAvccAsAnnexB(encoded.data, avcc.data(), total, nalLengthSize) && !m_errorLogged.exchange(true)){
+		Log("VideoToolbox: a frame with broken NAL units ({} bytes, length size {})", total, nalLengthSize);
 	}
 
 	{

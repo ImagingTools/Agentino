@@ -1,10 +1,19 @@
-// Tests of the portable parts of AgentinoDesktopHost that need no screen: the key table and the
-// conversion of screen images for the software encoders. Exit code 0 when all checks pass.
+// Tests of the portable parts of AgentinoDesktopHost that need no screen: the key table, the
+// conversion of screen images for the software encoders, the H.264 bitstream of VideoToolbox, the
+// protocol of the launch agent and the input state of macOS. Exit code 0 when all checks pass.
 
+#include "../H264Bitstream.h"
 #include "../ImageConvert.h"
 #include "../KeyCodes.h"
+#include "../Mac/InputState.h"
+#include "../Posix/LaunchAgentProtocol.h"
 
+#include <nlohmann/json.hpp>
+
+#include <cstddef>
 #include <cstdio>
+#include <initializer_list>
+#include <utility>
 #include <cstdlib>
 #include <set>
 #include <string>
@@ -109,7 +118,7 @@ void TestKeyTableConsistency()
 
 std::vector<uint8_t> SolidImage(int width, int height, uint8_t b, uint8_t g, uint8_t r)
 {
-	std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4);
+	std::vector<uint8_t> pixels(static_cast<size_t>(width) * static_cast<size_t>(height) * 4);
 	for (size_t i = 0; i < pixels.size(); i += 4){
 		pixels[i] = b;
 		pixels[i + 1] = g;
@@ -193,6 +202,221 @@ void TestScaling()
 	CHECK(image.Y()[0] == 16 && image.Y()[1] == 16 && image.Y()[2] == 16 && image.Y()[3] == 16);
 }
 
+std::vector<std::byte> Bytes(std::initializer_list<int> values)
+{
+	std::vector<std::byte> result;
+	for (int value : values){
+		result.push_back(static_cast<std::byte>(value));
+	}
+	return result;
+}
+
+bool ToAnnexB(std::initializer_list<int> avcc, int lengthSize, std::vector<std::byte>& out)
+{
+	std::vector<uint8_t> data;
+	for (int value : avcc){
+		data.push_back(static_cast<uint8_t>(value));
+	}
+	out.clear();
+	return AppendAvccAsAnnexB(out, data.data(), data.size(), lengthSize);
+}
+
+void TestAnnexB()
+{
+	std::vector<std::byte> out;
+
+	// Two units with lengths of 4 bytes (as VideoToolbox gives them)
+	CHECK(ToAnnexB({0, 0, 0, 2, 0x67, 0x42, 0, 0, 0, 3, 0x65, 1, 2}, 4, out));
+	CHECK(out == Bytes({0, 0, 0, 1, 0x67, 0x42, 0, 0, 0, 1, 0x65, 1, 2}));
+
+	// Lengths of 2 and 1 bytes
+	CHECK(ToAnnexB({0, 1, 0x09, 0, 2, 0x41, 0x9a}, 2, out));
+	CHECK(out == Bytes({0, 0, 0, 1, 0x09, 0, 0, 0, 1, 0x41, 0x9a}));
+	CHECK(ToAnnexB({1, 0x09}, 1, out));
+	CHECK(out == Bytes({0, 0, 0, 1, 0x09}));
+
+	// Nothing, and an empty unit left out
+	CHECK(ToAnnexB({}, 4, out) && out.empty());
+	CHECK(ToAnnexB({0, 0, 0, 0, 0, 0, 0, 1, 0x09}, 4, out));
+	CHECK(out == Bytes({0, 0, 0, 1, 0x09}));
+
+	// Broken samples: the complete units before the break stay
+	CHECK(!ToAnnexB({0, 0, 0, 2, 0x67, 0x42, 0, 0}, 4, out));
+	CHECK(out == Bytes({0, 0, 0, 1, 0x67, 0x42}));
+	CHECK(!ToAnnexB({0, 0, 0, 5, 1, 2}, 4, out) && out.empty());
+	CHECK(!ToAnnexB({1, 0x09}, 0, out) && !ToAnnexB({1, 0x09}, 5, out));
+
+	// A large unit (length 65536 in 3 bytes)
+	std::vector<uint8_t> large = {1, 0, 0};
+	large.resize(3 + 65536, 0xAB);
+	out.clear();
+	CHECK(AppendAvccAsAnnexB(out, large.data(), large.size(), 3));
+	CHECK(out.size() == 4 + 65536 && out[3] == std::byte{1} && out.back() == std::byte{0xAB});
+
+	// Parameter sets go before the frame
+	out = Bytes({0, 0, 0, 1, 0x67});
+	const uint8_t pps[] = {0x68, 0xCE};
+	AppendAnnexBNal(out, pps, sizeof(pps));
+	CHECK(out == Bytes({0, 0, 0, 1, 0x67, 0, 0, 0, 1, 0x68, 0xCE}));
+}
+
+void TestLaunchAgentArguments()
+{
+	using namespace launchagent;
+	Arguments arguments;
+	std::string error;
+
+	// Not a launch agent: the helper of the agent on the other platforms
+	CHECK(!ParseArguments({}, arguments, error));
+	CHECK(!ParseArguments({"--operator", "Operator", "--view-only"}, arguments, error));
+
+	CHECK(ParseArguments({"--agent-socket", "/var/run/de.imagingtools.agentino/desktophost.sock"}, arguments, error) && error.empty());
+	CHECK(arguments.socketPath == "/var/run/de.imagingtools.agentino/desktophost.sock" && arguments.sessionType == "aqua");
+
+	CHECK(ParseArguments({"--agent-socket", "/tmp/a.sock", "--session-type", "loginwindow"}, arguments, error) && error.empty());
+	CHECK(arguments.socketPath == "/tmp/a.sock" && arguments.sessionType == "loginwindow");
+
+	// Wrong arguments: an error, the arguments as they were
+	const auto wrong = [&](std::vector<std::string> commandLine) {
+		Arguments kept = arguments;
+		std::string message;
+		const bool isLaunchAgent = ParseArguments(commandLine, kept, message);
+		return isLaunchAgent && !message.empty() && kept.socketPath == arguments.socketPath && kept.sessionType == arguments.sessionType;
+	};
+	CHECK(wrong({"--agent-socket"}));
+	CHECK(wrong({"--agent-socket", "relative.sock"}));
+	CHECK(wrong({"--agent-socket", ""}));
+	CHECK(wrong({"--agent-socket", "/tmp/a.sock", "--session-type", "gui"}));
+	CHECK(wrong({"--agent-socket", "/tmp/a.sock", "--session-type"}));
+	CHECK(wrong({"--agent-socket", "/tmp/a.sock", "--operator", "x"}));
+}
+
+void TestLaunchAgentMessages()
+{
+	using namespace launchagent;
+	Arguments arguments;
+	arguments.socketPath = "/tmp/a.sock";
+	arguments.sessionType = "loginwindow";
+
+	// The hello has what the agent checks (CLaunchAgentHub of agentinodata), on one line
+	const std::string hello = HelloLine(arguments, 4242, 0);
+	CHECK(hello.find('\n') == std::string::npos);
+	const nlohmann::json helloJson = nlohmann::json::parse(hello, nullptr, false);
+	CHECK(helloJson.is_object());
+	if (helloJson.is_object()){
+		CHECK(helloJson.value("t", "") == "hello");
+		CHECK(helloJson.value("version", 0) == 1);
+		CHECK(helloJson.value("pid", 0LL) == 4242);
+		CHECK(helloJson.value("uid", -1LL) == 0);
+		CHECK(helloJson.value("session", "") == "loginwindow");
+	}
+
+	std::vector<std::string> sessionArguments = {"before"};
+	std::string error;
+	CHECK(ParseAgentLine("", sessionArguments, error) == AgentLine::Other);
+	CHECK(ParseAgentLine(R"({"t":"ping"})", sessionArguments, error) == AgentLine::Other);
+	// A field of another type is no reason to fail
+	CHECK(ParseAgentLine(R"({"t":5})", sessionArguments, error) == AgentLine::Other);
+	CHECK(ParseAgentLine(R"({"args":[]})", sessionArguments, error) == AgentLine::Other);
+	CHECK(sessionArguments == std::vector<std::string>{"before"});
+
+	CHECK(ParseAgentLine("not json", sessionArguments, error) == AgentLine::Malformed && !error.empty());
+	CHECK(ParseAgentLine("[1,2]", sessionArguments, error) == AgentLine::Malformed);
+	CHECK(ParseAgentLine(R"({"t":"start"})", sessionArguments, error) == AgentLine::Malformed);
+	CHECK(ParseAgentLine(R"({"t":"start","args":"--view-only"})", sessionArguments, error) == AgentLine::Malformed);
+	CHECK(ParseAgentLine(R"({"t":"start","args":["--fps",30]})", sessionArguments, error) == AgentLine::Malformed);
+	CHECK(sessionArguments == std::vector<std::string>{"before"});
+
+	// The start as the agent writes it (QJsonDocument, compact), with UTF-8
+	const nlohmann::json start = {{"t", "start"}, {"args", {"--operator", "Иван Петров", "--view-only", "--confirm-timeout", "30"}}};
+	CHECK(ParseAgentLine(start.dump(), sessionArguments, error) == AgentLine::Start);
+	CHECK(sessionArguments == (std::vector<std::string>{"--operator", "Иван Петров", "--view-only", "--confirm-timeout", "30"}));
+	CHECK(ParseAgentLine(R"({"t":"start","args":[]})", sessionArguments, error) == AgentLine::Start && sessionArguments.empty());
+}
+
+void TestClickCounter()
+{
+	ClickCounter clicks(0.5);
+	CHECK(clicks.Press(0, 10, 10, 1.0) == 1);
+	CHECK(clicks.Press(0, 10, 10, 1.3) == 2);
+	CHECK(clicks.Press(0, 11, 12, 1.6) == 3);   // 2.2 points away: the same place
+	CHECK(clicks.Press(0, 11, 12, 2.5) == 1);   // too late
+	CHECK(clicks.Press(2, 11, 12, 2.6) == 1);   // another button
+	CHECK(clicks.Press(2, 30, 30, 2.7) == 1);   // another place
+	CHECK(clicks.Press(2, 30, 30, 2.8) == 2);
+	CHECK(clicks.Press(2, 30, 30, 2.7) == 1);   // the clock went back
+
+	ClickCounter first(0.5);
+	CHECK(first.Press(0, 0, 0, 0.0) == 1);       // the first press at the origin at time 0
+}
+
+void TestWheel()
+{
+	WheelAccumulator wheel;
+	CHECK(wheel.Add(0, 120) == std::make_pair(0, 1));
+	CHECK(wheel.Add(0, 60) == std::make_pair(0, 0));
+	CHECK(wheel.Add(0, 60) == std::make_pair(0, 1));
+	CHECK(wheel.Add(0, -360) == std::make_pair(0, -3));
+	// Part of a notch and back: nothing
+	CHECK(wheel.Add(0, 50) == std::make_pair(0, 0));
+	CHECK(wheel.Add(0, -50) == std::make_pair(0, 0));
+	CHECK(wheel.Add(240, -240) == std::make_pair(2, -2));
+	// Small steps of a touchpad add up
+	std::pair<int, int> total{0, 0};
+	for (int i = 0; i < 12; ++i){
+		const auto lines = wheel.Add(-10, 30);
+		total.first += lines.first;
+		total.second += lines.second;
+	}
+	CHECK(total == std::make_pair(-1, 3));
+}
+
+void TestModifiers()
+{
+	// The key codes of the modifiers agree with the key table
+	const auto mac = [](const char* code) {
+		const KeyInfo* key = FindKeyByCode(code);
+		return key != nullptr ? key->macKeyCode : -1;
+	};
+	CHECK(ModifierState::KeyMask(mac("ShiftLeft")) == ModifierState::Shift);
+	CHECK(ModifierState::KeyMask(mac("ShiftRight")) == ModifierState::Shift);
+	CHECK(ModifierState::KeyMask(mac("ControlLeft")) == ModifierState::Control);
+	CHECK(ModifierState::KeyMask(mac("ControlRight")) == ModifierState::Control);
+	CHECK(ModifierState::KeyMask(mac("AltLeft")) == ModifierState::Option);
+	CHECK(ModifierState::KeyMask(mac("AltRight")) == ModifierState::Option);
+	CHECK(ModifierState::KeyMask(mac("MetaLeft")) == ModifierState::Command);
+	CHECK(ModifierState::KeyMask(mac("MetaRight")) == ModifierState::Command);
+	CHECK(ModifierState::IsCapsLock(mac("CapsLock")));
+	CHECK(ModifierState::KeyMask(mac("KeyA")) == 0 && !ModifierState::IsCapsLock(mac("KeyA")));
+	CHECK(ModifierState::KeyMask(mac("CapsLock")) == 0);
+
+	ModifierState state;
+	CHECK(!state.Key(mac("KeyA"), true) && state.Mask() == 0);
+
+	// Both Shift keys: releasing one keeps Shift
+	CHECK(state.Key(mac("ShiftLeft"), true) && state.Mask() == ModifierState::Shift);
+	CHECK(state.Key(mac("ShiftRight"), true) && state.Mask() == ModifierState::Shift);
+	CHECK(state.Key(mac("ShiftLeft"), false) && state.Mask() == ModifierState::Shift);
+	CHECK(state.Key(mac("ShiftRight"), false) && state.Mask() == 0);
+
+	CHECK(state.Key(mac("MetaLeft"), true) && state.Key(mac("AltRight"), true));
+	CHECK(state.Mask() == (ModifierState::Command | ModifierState::Option));
+	state.Key(mac("MetaLeft"), false);
+	state.Key(mac("AltRight"), false);
+	CHECK(state.Mask() == 0);
+
+	// A release without a press changes nothing
+	CHECK(state.Key(mac("ControlLeft"), false) && state.Mask() == 0);
+
+	// Caps Lock toggles on its press only, the other modifiers stay apart
+	CHECK(state.Key(mac("CapsLock"), true) && state.Mask() == ModifierState::CapsLock);
+	CHECK(state.Key(mac("CapsLock"), false) && state.Mask() == ModifierState::CapsLock);
+	state.Key(mac("ShiftLeft"), true);
+	CHECK(state.Mask() == (ModifierState::CapsLock | ModifierState::Shift));
+	state.Key(mac("ShiftLeft"), false);
+	CHECK(state.Key(mac("CapsLock"), true) && state.Mask() == 0);
+}
+
 } // namespace
 
 int main()
@@ -201,6 +425,12 @@ int main()
 	TestKeyTableConsistency();
 	TestColorConversion();
 	TestScaling();
+	TestAnnexB();
+	TestLaunchAgentArguments();
+	TestLaunchAgentMessages();
+	TestClickCounter();
+	TestWheel();
+	TestModifiers();
 
 	if (g_failures != 0){
 		std::printf("%d check(s) failed\n", g_failures);

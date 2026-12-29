@@ -4,29 +4,13 @@
 
 #include <CoreFoundation/CoreFoundation.h>
 
-#include <cmath>
+#include <chrono>
 
 namespace desktophost
 {
 
 namespace
 {
-
-// Virtual key codes of the modifiers (kVK_* of Carbon's Events.h)
-constexpr int KeyCommand = 0x37;
-constexpr int KeyShift = 0x38;
-constexpr int KeyCapsLock = 0x39;
-constexpr int KeyOption = 0x3A;
-constexpr int KeyControl = 0x3B;
-constexpr int KeyRightCommand = 0x36;
-constexpr int KeyRightShift = 0x3C;
-constexpr int KeyRightOption = 0x3D;
-constexpr int KeyRightControl = 0x3E;
-constexpr int KeyFunction = 0x3F;
-
-/// Clicks further apart than this (points) are not one double click.
-constexpr double ClickSlop = 4.0;
-constexpr int WheelNotch = 120;
 
 /// The double click time of the user (System Settings), 0.5 s if not set.
 double DoubleClickSeconds()
@@ -40,6 +24,11 @@ double DoubleClickSeconds()
 		CFRelease(value);
 	}
 	return seconds > 0.05 && seconds < 5.0 ? seconds : 0.5;
+}
+
+double NowSeconds()
+{
+	return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 struct ButtonEvents
@@ -69,7 +58,7 @@ ButtonEvents EventsOfButton(int button)
 
 CgInputBackend::CgInputBackend()
 	:m_source(CGEventSourceCreate(kCGEventSourceStateHIDSystemState)),
-	m_doubleClickSeconds(DoubleClickSeconds())
+	m_clicks(DoubleClickSeconds())
 {
 	if (CGEventRef current = CGEventCreate(nullptr)){
 		m_position = CGEventGetLocation(current);
@@ -82,6 +71,31 @@ CgInputBackend::~CgInputBackend()
 	if (m_source != nullptr){
 		CFRelease(m_source);
 	}
+}
+
+CGEventFlags CgInputBackend::Flags() const
+{
+	const uint32_t mask = m_modifiers.Mask();
+	CGEventFlags flags = 0;
+	if ((mask & ModifierState::Shift) != 0){
+		flags |= kCGEventFlagMaskShift;
+	}
+	if ((mask & ModifierState::Control) != 0){
+		flags |= kCGEventFlagMaskControl;
+	}
+	if ((mask & ModifierState::Option) != 0){
+		flags |= kCGEventFlagMaskAlternate;
+	}
+	if ((mask & ModifierState::Command) != 0){
+		flags |= kCGEventFlagMaskCommand;
+	}
+	if ((mask & ModifierState::Function) != 0){
+		flags |= kCGEventFlagMaskSecondaryFn;
+	}
+	if ((mask & ModifierState::CapsLock) != 0){
+		flags |= kCGEventFlagMaskAlphaShift;
+	}
+	return flags;
 }
 
 void CgInputBackend::Post(CGEventRef event)
@@ -113,7 +127,7 @@ void CgInputBackend::MoveTo(double x, double y)
 		if (type == kCGEventOtherMouseDragged){
 			CGEventSetIntegerValueField(event, kCGMouseEventButtonNumber, int64_t(button));
 		}
-		CGEventSetFlags(event, m_flags);
+		CGEventSetFlags(event, Flags());
 	}
 	Post(event);
 }
@@ -124,15 +138,8 @@ void CgInputBackend::Button(int button, bool down)
 		return;
 	}
 	m_pressed[size_t(button)] = down;
-
 	if (down){
-		const auto now = std::chrono::steady_clock::now();
-		const double sinceLast = std::chrono::duration<double>(now - m_lastClickTime).count();
-		const bool samePlace = std::hypot(m_position.x - m_lastClickPosition.x, m_position.y - m_lastClickPosition.y) <= ClickSlop;
-		m_clickCount = button == m_lastButton && samePlace && sinceLast <= m_doubleClickSeconds ? m_clickCount + 1 : 1;
-		m_lastButton = button;
-		m_lastClickPosition = m_position;
-		m_lastClickTime = now;
+		m_clickCount = m_clicks.Press(button, m_position.x, m_position.y, NowSeconds());
 	}
 
 	const ButtonEvents events = EventsOfButton(button);
@@ -141,21 +148,16 @@ void CgInputBackend::Button(int button, bool down)
 		if (events.down == kCGEventOtherMouseDown){
 			CGEventSetIntegerValueField(event, kCGMouseEventButtonNumber, int64_t(events.button));
 		}
+		// The release has the count of its press.
 		CGEventSetIntegerValueField(event, kCGMouseEventClickState, m_clickCount);
-		CGEventSetFlags(event, m_flags);
+		CGEventSetFlags(event, Flags());
 	}
 	Post(event);
 }
 
 void CgInputBackend::Wheel(int deltaX, int deltaY)
 {
-	// Whole lines; what is left of a notch waits for the next steps (touchpads of the viewer).
-	m_wheelRemainderX += deltaX;
-	m_wheelRemainderY += deltaY;
-	const int linesX = m_wheelRemainderX / WheelNotch;
-	const int linesY = m_wheelRemainderY / WheelNotch;
-	m_wheelRemainderX -= linesX * WheelNotch;
-	m_wheelRemainderY -= linesY * WheelNotch;
+	const auto [linesX, linesY] = m_wheel.Add(deltaX, deltaY);
 	if (linesX == 0 && linesY == 0){
 		return;
 	}
@@ -163,31 +165,9 @@ void CgInputBackend::Wheel(int deltaX, int deltaY)
 	// Positive: up for the first wheel, left for the second one.
 	CGEventRef event = CGEventCreateScrollWheelEvent2(m_source, kCGScrollEventUnitLine, 2, linesY, -linesX, 0);
 	if (event != nullptr){
-		CGEventSetFlags(event, m_flags);
+		CGEventSetFlags(event, Flags());
 	}
 	Post(event);
-}
-
-CGEventFlags CgInputBackend::ModifierFlag(int macKeyCode) const
-{
-	switch (macKeyCode){
-	case KeyShift:
-	case KeyRightShift:
-		return kCGEventFlagMaskShift;
-	case KeyControl:
-	case KeyRightControl:
-		return kCGEventFlagMaskControl;
-	case KeyOption:
-	case KeyRightOption:
-		return kCGEventFlagMaskAlternate;
-	case KeyCommand:
-	case KeyRightCommand:
-		return kCGEventFlagMaskCommand;
-	case KeyFunction:
-		return kCGEventFlagMaskSecondaryFn;
-	default:
-		return 0;
-	}
 }
 
 void CgInputBackend::Key(uint16_t usage, bool down)
@@ -196,34 +176,18 @@ void CgInputBackend::Key(uint16_t usage, bool down)
 	if (key == nullptr || key->macKeyCode < 0){
 		return;
 	}
-	const int code = key->macKeyCode;
-	const auto virtualKey = static_cast<CGKeyCode>(code);
+	const auto virtualKey = static_cast<CGKeyCode>(key->macKeyCode);
 
-	const CGEventFlags modifier = ModifierFlag(code);
-	if (modifier != 0 || code == KeyCapsLock){
-		if (code == KeyCapsLock){
-			if (!down){
-				return;
-			}
-			m_capsLock = !m_capsLock;
+	if (m_modifiers.Key(key->macKeyCode, down)){
+		// Caps Lock changes the flags on its press only.
+		if (ModifierState::IsCapsLock(key->macKeyCode) && !down){
+			return;
 		}
-		else if (down){
-			m_heldModifiers.insert(code);
-		}
-		else{
-			m_heldModifiers.erase(code);
-		}
-
-		m_flags = m_capsLock ? kCGEventFlagMaskAlphaShift : 0;
-		for (int held : m_heldModifiers){
-			m_flags |= ModifierFlag(held);
-		}
-
 		// A modifier key is a change of the flags, as from a keyboard.
 		CGEventRef event = CGEventCreateKeyboardEvent(m_source, virtualKey, down);
 		if (event != nullptr){
 			CGEventSetType(event, kCGEventFlagsChanged);
-			CGEventSetFlags(event, m_flags);
+			CGEventSetFlags(event, Flags());
 		}
 		Post(event);
 		return;
@@ -231,7 +195,7 @@ void CgInputBackend::Key(uint16_t usage, bool down)
 
 	CGEventRef event = CGEventCreateKeyboardEvent(m_source, virtualKey, down);
 	if (event != nullptr){
-		CGEventSetFlags(event, m_flags);
+		CGEventSetFlags(event, Flags());
 	}
 	Post(event);
 }

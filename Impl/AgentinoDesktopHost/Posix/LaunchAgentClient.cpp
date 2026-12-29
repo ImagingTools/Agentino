@@ -1,7 +1,5 @@
 #include "LaunchAgentClient.h"
 
-#include <nlohmann/json.hpp>
-
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
@@ -165,83 +163,27 @@ enum class Outcome
 
 Outcome Serve(int descriptor, const Arguments& arguments, std::vector<std::string>& sessionArguments)
 {
-	const nlohmann::json hello = {
-		{"t", "hello"},
-		{"version", 1},
-		{"pid", static_cast<long long>(getpid())},
-		{"uid", static_cast<long long>(getuid())},
-		{"session", arguments.sessionType}};
-	if (!WriteLine(descriptor, hello.dump())){
+	if (!WriteLine(descriptor, HelloLine(arguments, static_cast<long long>(getpid()), static_cast<long long>(getuid())))){
 		return Outcome::Closed;
 	}
 
 	std::string line;
 	while (ReadLine(descriptor, line)){
-		if (line.empty()){
-			continue;
-		}
-		const nlohmann::json message = nlohmann::json::parse(line, nullptr, false);
-		if (!message.is_object()){
-			Report("the agent sent no JSON object");
+		std::string error;
+		switch (ParseAgentLine(line, sessionArguments, error)){
+		case AgentLine::Start:
+			return Outcome::Started;
+		case AgentLine::Malformed:
+			Report(error);
 			return Outcome::Malformed;
+		case AgentLine::Other:
+			break;
 		}
-		if (message.value("t", "") != "start"){
-			continue; // e.g. a keep-alive of a later agent
-		}
-
-		const auto found = message.find("args");
-		if (found == message.end() || !found->is_array()){
-			Report("the start message of the agent has no arguments");
-			return Outcome::Malformed;
-		}
-		sessionArguments.clear();
-		for (const nlohmann::json& item : *found){
-			if (!item.is_string()){
-				Report("an argument of the start message is not a string");
-				return Outcome::Malformed;
-			}
-			sessionArguments.push_back(item.get<std::string>());
-		}
-		return Outcome::Started;
 	}
 	return Outcome::Closed;
 }
 
 } // namespace
-
-bool ParseArguments(const std::vector<std::string>& commandLine, Arguments& arguments, std::string& error)
-{
-	if (commandLine.empty() || commandLine[0] != "--agent-socket"){
-		return false;
-	}
-
-	Arguments parsed;
-	for (size_t i = 0; i < commandLine.size(); ++i){
-		const std::string& name = commandLine[i];
-		if (i + 1 >= commandLine.size()){
-			error = "no value of " + name;
-			return true;
-		}
-		const std::string& value = commandLine[++i];
-		if (name == "--agent-socket"){
-			parsed.socketPath = value;
-		}
-		else if (name == "--session-type" && (value == "aqua" || value == "loginwindow")){
-			parsed.sessionType = value;
-		}
-		else{
-			error = "unknown argument of a launch agent: " + name + " " + value;
-			return true;
-		}
-	}
-	if (parsed.socketPath.empty() || parsed.socketPath[0] != '/'){
-		error = "the socket of the agent needs an absolute path";
-		return true;
-	}
-
-	arguments = parsed;
-	return true;
-}
 
 bool WaitForSession(const Arguments& arguments, std::vector<std::string>& sessionArguments)
 {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "LaunchAgentProtocol.h"
+
 #include <string>
 #include <vector>
 
@@ -21,20 +23,9 @@ namespace desktophost::launchagent
 
 	Only a socket of root is accepted: the owner of the socket, of its folder and of the process on
 	the other end. The agent checks in turn that the process on its end runs its own helper.
-*/
-struct Arguments
-{
-	std::string socketPath;
-	std::string sessionType = "aqua"; ///< "aqua" (desktop of a user) or "loginwindow".
-};
 
-/**
-	Takes "--agent-socket PATH [--session-type aqua|loginwindow]" from the command line.
-	\return False when the helper was not started as a launch agent (\p arguments unchanged).
-*/
-bool ParseArguments(const std::vector<std::string>& commandLine, Arguments& arguments, std::string& error);
+	The messages and the arguments: LaunchAgentProtocol.h.
 
-/**
 	Waits, connecting again whenever the agent is not there or goes away, until the agent starts a
 	session; then the connection becomes the standard input and output.
 	\param sessionArguments The arguments of the session, as the agent passes them on the other platforms.
