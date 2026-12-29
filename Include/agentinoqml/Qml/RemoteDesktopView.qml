@@ -6,9 +6,9 @@ import imtgui 1.0
 import imtguigql 1.0
 
 /**
-	The screen of an agent's computer in the browser (web build only: RemoteScreen is a type of the
-	JQML runtime). AgentEditor loads this file through a Loader on the web, so the native client
-	never compiles it.
+	The screen of an agent's computer in the browser (web build only: RemoteScreen.qml works with the
+	elements of the browser). AgentEditor loads this file through a Loader on the web, so the native
+	client never compiles it.
 
 	Connect opens a session of the desktop helper on the agent; the user of the computer allows or
 	denies it in a window of the helper, which also shows a banner while the session lasts. Without
