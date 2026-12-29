@@ -30,7 +30,7 @@ const QByteArray s_auditSessionClosed = QByteArrayLiteral("RemoteDesktopSessionC
 
 
 QMutex CRemoteDesktopControllerProxyComp::s_sessionOwnersMutex;
-QMap<QByteArray, QByteArray> CRemoteDesktopControllerProxyComp::s_sessionOwners;
+QMap<QByteArray, CRemoteDesktopControllerProxyComp::SessionOwner> CRemoteDesktopControllerProxyComp::s_sessionOwners;
 
 
 // public static methods
@@ -41,7 +41,7 @@ bool CRemoteDesktopControllerProxyComp::IsSessionOwner(const QByteArray& session
 
 	const auto it = s_sessionOwners.constFind(sessionId);
 
-	return it != s_sessionOwners.constEnd() && it.value() == userId;
+	return it != s_sessionOwners.constEnd() && it->userId == userId;
 }
 
 
@@ -141,6 +141,10 @@ sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse CRemoteDesktopControllerP
 	}
 	agentRequest.AddParam("input", input);
 
+	// The agent serves one session at a time. One the same operator left behind (tab closed,
+	// network lost) would refuse the new one until its idle timeout.
+	CloseEarlierSessionsOfUser(gqlRequest, agentId);
+
 	sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse retVal =
 				ForwardToAgent<sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse>(agentRequest, errorMessage);
 
@@ -148,7 +152,7 @@ sdl::V1_0::agentino::COpenRemoteDesktopSessionResponse CRemoteDesktopControllerP
 	const bool unattended = started && retVal.unattended.HasValue() && retVal.unattended.GetValue();
 	if (started){
 		QMutexLocker locker(&s_sessionOwnersMutex);
-		s_sessionOwners.insert(retVal.sessionId.GetValue(), ExtractUserId(gqlRequest));
+		s_sessionOwners.insert(retVal.sessionId.GetValue(), SessionOwner{ExtractUserId(gqlRequest), agentId});
 	}
 
 	ReportAudit(
@@ -271,13 +275,77 @@ bool CRemoteDesktopControllerProxyComp::CheckSessionOwnership(
 
 		return false;
 	}
-	if (it.value() != ExtractUserId(gqlRequest)){
+	if (it->userId != ExtractUserId(gqlRequest)){
 		errorMessage = QStringLiteral("This remote desktop session belongs to another user");
 
 		return false;
 	}
 
 	return true;
+}
+
+
+void CRemoteDesktopControllerProxyComp::CloseEarlierSessionsOfUser(
+			const imtgql::CGqlRequest& gqlRequest,
+			const QByteArray& agentId) const
+{
+	const QByteArray userId = ExtractUserId(gqlRequest);
+	if (userId.isEmpty() || agentId.isEmpty()){
+		return;
+	}
+
+	QList<QByteArray> sessionIds;
+	{
+		QMutexLocker locker(&s_sessionOwnersMutex);
+
+		for (auto it = s_sessionOwners.begin(); it != s_sessionOwners.end();){
+			if (it->userId != userId || it->agentId != agentId){
+				++it;
+			}
+			else if (it->replaced){
+				// Replaced before: its window had the time to read its end.
+				it = s_sessionOwners.erase(it);
+			}
+			else{
+				sessionIds.append(it.key());
+				it->replaced = true;
+				++it;
+			}
+		}
+	}
+
+	const imtgql::IGqlContext* gqlContextPtr = gqlRequest.GetRequestContext();
+	for (const QByteArray& sessionId: sessionIds){
+		// The same user and headers (agent id) as the request that opens the new session.
+		imtgql::CGqlRequest closeRequest(imtgql::IGqlRequest::RT_MUTATION);
+		if (gqlContextPtr != nullptr){
+			imtgql::IGqlContextUniquePtr contextCopyPtr;
+			contextCopyPtr.MoveCastedPtr(gqlContextPtr->CloneMe());
+			if (contextCopyPtr.IsValid()){
+				closeRequest.SetGqlContext(imtgql::IGqlContextSharedPtr::CreateFromUnique(std::move(contextCopyPtr)));
+			}
+		}
+
+		sdl::V1_0::agentino::CloseRemoteDesktopSessionRequestArguments arguments;
+		arguments.input.emplace().sessionId = sessionId;
+
+		QString errorMessage;
+		if (!sdl::V1_0::agentino::CCloseRemoteDesktopSessionGqlRequest::SetupGqlRequest(closeRequest, arguments)){
+			errorMessage = QStringLiteral("request could not be prepared");
+		}
+		else{
+			closeRequest.AddSimpleField(QByteArrayLiteral("closed"));
+			ForwardToAgent<sdl::V1_0::agentino::CCloseRemoteDesktopSessionResponse>(closeRequest, errorMessage);
+		}
+
+		ReportAudit(
+					gqlRequest,
+					s_auditSessionClosed,
+					errorMessage.isEmpty(),
+					errorMessage.isEmpty()
+								? QStringLiteral("Session '%1' closed: replaced by a new session of the same operator").arg(QString::fromUtf8(sessionId))
+								: QStringLiteral("Session '%1' replaced by a new session of the same operator, closing it on the agent failed: %2").arg(QString::fromUtf8(sessionId), errorMessage));
+	}
 }
 
 

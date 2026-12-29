@@ -2663,6 +2663,10 @@
         <translation>计算机用户已注销。</translation>
     </message>
     <message>
+        <source>The session was opened again in another window.</source>
+        <translation>会话已在另一个窗口中重新打开。</translation>
+    </message>
+    <message>
         <source>The session ended unexpectedly.</source>
         <translation>会话意外结束。</translation>
     </message>

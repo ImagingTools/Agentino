@@ -37,7 +37,9 @@ namespace agentinogql
 	- The STUN and TURN servers of the session (\c IceServers), TURN ones with short-lived
 	  credentials: none from the GUI is taken.
 	- Session ownership: only the user who opened a session may use it (fail-closed, as for
-	  the terminal).
+	  the terminal). A new session of the same user on the same agent replaces the user's
+	  earlier one there (a closed tab or a lost network leaves it waiting on the agent);
+	  a session of another user still blocks it.
 	- Security audit: opened, refused and closed sessions (\c SecurityAuditLog).
 
 	\ingroup RemoteDesktop
@@ -88,6 +90,13 @@ private:
 
 	bool IsTlsSatisfied() const;
 	bool CheckSessionOwnership(const imtgql::CGqlRequest& gqlRequest, QString& errorMessage) const;
+	/**
+		Closes on the agent \p agentId the sessions the user of \p gqlRequest opened there
+		earlier. They stay known as replaced, so the window that had one still reads its end;
+		only the last replaced one per user and agent is kept. Errors of the agent are logged
+		only: the session may be gone already.
+	*/
+	void CloseEarlierSessionsOfUser(const imtgql::CGqlRequest& gqlRequest, const QByteArray& agentId) const;
 	void ReportAudit(
 				const imtgql::CGqlRequest& gqlRequest,
 				const QByteArray& eventId,
@@ -104,9 +113,16 @@ private:
 	I_REF(imtauth::ISecurityAuditLog, m_securityAuditLogCompPtr);
 	I_REF(agentinodata::IRemoteDesktopIceServerProvider, m_iceServersCompPtr);
 
+	struct SessionOwner
+	{
+		QByteArray userId;
+		QByteArray agentId;
+		bool replaced = false; // closed for a new session of the same user
+	};
+
 	// Shared by all instances (one per request handler worker), as in the terminal proxy.
 	static QMutex s_sessionOwnersMutex;
-	static QMap<QByteArray, QByteArray> s_sessionOwners; // sessionId -> owning userId
+	static QMap<QByteArray, SessionOwner> s_sessionOwners; // sessionId -> owner
 };
 
 

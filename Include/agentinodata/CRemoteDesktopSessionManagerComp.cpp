@@ -225,6 +225,7 @@ bool CRemoteDesktopSessionManagerComp::CloseSession(const QByteArray& sessionId)
 
 				return;
 			}
+			sessionPtr->closeRequested = true;
 		}
 
 		WriteMessageOnOwnThread(sessionId, line);
@@ -425,15 +426,45 @@ void CRemoteDesktopSessionManagerComp::SendSecureAttentionSequence(const QByteAr
 
 QByteArray CRemoteDesktopSessionManagerComp::OpenSessionOnOwnThread(const OpenOptions& options, bool& unattended, QString& errorMessage)
 {
+	// One session at a time. A session the operator asked to close (the server closes the
+	// earlier session of the same operator just before) is waited for instead.
+	QList<QByteArray> closingSessionIds;
 	{
 		QMutexLocker locker(&m_mutex);
-		for (const Session* sessionPtr: std::as_const(m_sessionMap)){
-			if (sessionPtr->active){
+		for (auto it = m_sessionMap.constBegin(); it != m_sessionMap.constEnd(); ++it){
+			const Session* sessionPtr = it.value();
+			if (!sessionPtr->active){
+				continue;
+			}
+			if (!sessionPtr->closeRequested){
 				errorMessage = QStringLiteral("Unable to open remote desktop session: another session is active on this computer");
 				SendErrorMessage(0, errorMessage, "CRemoteDesktopSessionManagerComp");
 
 				return QByteArray();
 			}
+			closingSessionIds.append(it.key());
+		}
+	}
+	for (const QByteArray& closingSessionId: closingSessionIds){
+		SendInfoMessage(0, QString("Remote desktop session '%1': waiting for its end before a new session").arg(QString(closingSessionId)), "CRemoteDesktopSessionManagerComp");
+
+		// Sessions are removed on this thread only: the pointer stays valid here.
+		Session* sessionPtr = nullptr;
+		{
+			QMutexLocker locker(&m_mutex);
+			sessionPtr = m_sessionMap.value(closingSessionId, nullptr);
+		}
+		if (sessionPtr == nullptr){
+			continue;
+		}
+		if (sessionPtr->processPtr.IsValid()){
+			sessionPtr->processPtr->disconnect(this);
+			sessionPtr->processPtr->Stop(CloseGraceMs);
+		}
+
+		QMutexLocker locker(&m_mutex);
+		if (sessionPtr->active){
+			SetState(closingSessionId, *sessionPtr, SS_CLOSED, QStringLiteral("replaced"));
 		}
 	}
 

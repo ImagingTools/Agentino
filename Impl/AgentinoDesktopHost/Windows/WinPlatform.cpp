@@ -144,6 +144,10 @@ std::string SessionUserName()
 bool IsUserScreen(std::string& screenName)
 {
 	screenName = Narrow(inputdesktop::Name());
+	if (inputdesktop::IsSessionLocked()){
+		screenName = std::format("the lock screen (input desktop '{}')", screenName);
+		return false;
+	}
 	return inputdesktop::IsUserDesktop();
 }
 
@@ -151,10 +155,11 @@ std::string DescribeProcess()
 {
 	DWORD sessionId = 0;
 	ProcessIdToSessionId(GetCurrentProcessId(), &sessionId);
-	return std::format("in session {} as {}, input desktop '{}'",
+	return std::format("in session {} as {}, input desktop '{}'{}",
 				sessionId,
 				inputdesktop::IsLocalSystem() ? "LocalSystem" : "the user",
-				Narrow(inputdesktop::Name()));
+				Narrow(inputdesktop::Name()),
+				inputdesktop::IsSessionLocked() ? ", session locked" : "");
 }
 
 } // namespace desktophost::platform

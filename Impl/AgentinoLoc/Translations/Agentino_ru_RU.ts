@@ -1301,6 +1301,10 @@
         <translation>Пользователь компьютера вышел из системы.</translation>
     </message>
     <message>
+        <source>The session was opened again in another window.</source>
+        <translation>Сеанс открыт заново в другом окне.</translation>
+    </message>
+    <message>
         <source>The session ended unexpectedly.</source>
         <translation>Сеанс неожиданно завершился.</translation>
     </message>

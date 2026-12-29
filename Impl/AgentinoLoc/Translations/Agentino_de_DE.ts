@@ -1281,6 +1281,10 @@
         <translation>Der Benutzer des Computers hat sich abgemeldet.</translation>
     </message>
     <message>
+        <source>The session was opened again in another window.</source>
+        <translation>Die Sitzung wurde in einem anderen Fenster erneut geöffnet.</translation>
+    </message>
+    <message>
         <source>The session ended unexpectedly.</source>
         <translation>Die Sitzung wurde unerwartet beendet.</translation>
     </message>

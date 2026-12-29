@@ -42,6 +42,9 @@ Item {
 		if (reason === "operator"){
 			return qsTr("The session is closed.");
 		}
+		if (reason === "replaced"){
+			return qsTr("The session was opened again in another window.");
+		}
 		if (reason === "idle"){
 			return qsTr("The session closed: no connection for a long time.");
 		}

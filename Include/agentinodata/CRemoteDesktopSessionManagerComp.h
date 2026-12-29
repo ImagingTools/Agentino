@@ -34,6 +34,9 @@ namespace agentinodata
 	The helper asks the user for confirmation, shows a banner while the session is allowed
 	and ends the session on its own (refusal, the banner's button, no viewer for a while).
 
+	One session at a time: a new one is refused while another is active, unless the operator
+	asked to close that one; then its helper gets up to \ref CloseGraceMs to exit first.
+
 	Unattended sessions (no confirmation) need both the request of the server (operator with
 	the RemoteDesktopUnattended permission) and the local policy of the computer: the value
 	\c AllowUnattended = 1 (REG_DWORD) under \c HKLM\\SOFTWARE\\ImagingTools\\Agentino\\RemoteDesktop on
@@ -91,6 +94,8 @@ private:
 		SessionState state = SS_STARTING;
 		bool active = true;
 		bool viewOnly = false;
+		/// The operator asked to close it; a new session waits for its end instead of being refused.
+		bool closeRequested = false;
 		QByteArray pendingOutput; // incomplete line from the helper
 
 		istd::TDelPtr<CDesktopHostProcess> processPtr;

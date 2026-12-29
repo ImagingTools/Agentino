@@ -4,6 +4,7 @@
 #include "../Log.h"
 
 #include <windows.h>
+#include <versionhelpers.h>
 #include <wtsapi32.h>
 
 #include <mutex>
@@ -75,6 +76,32 @@ std::wstring Name()
 bool IsUserDesktop()
 {
 	return _wcsicmp(Name().c_str(), L"Default") == 0;
+}
+
+bool IsSessionLocked()
+{
+	// Windows 7 and Server 2008 R2 report the lock state the other way round; the helper needs
+	// Windows 8 or newer anyway (Desktop Duplication).
+	if (!IsWindows8OrGreater()){
+		return false;
+	}
+
+	DWORD sessionId = 0;
+	if (!ProcessIdToSessionId(GetCurrentProcessId(), &sessionId)){
+		return false;
+	}
+	LPWSTR buffer = nullptr;
+	DWORD bytes = 0;
+	if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, sessionId, WTSSessionInfoEx, &buffer, &bytes) || buffer == nullptr){
+		return false;
+	}
+	bool locked = false;
+	const auto* info = reinterpret_cast<const WTSINFOEXW*>(buffer);
+	if (bytes >= sizeof(WTSINFOEXW) && info->Level == 1){
+		locked = info->Data.WTSInfoExLevel1.SessionFlags == WTS_SESSIONSTATE_LOCK;
+	}
+	WTSFreeMemory(buffer);
+	return locked;
 }
 
 bool AttachThread()

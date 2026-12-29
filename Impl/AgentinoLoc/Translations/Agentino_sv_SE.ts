@@ -2663,6 +2663,10 @@
         <translation>Datorns användare loggade ut.</translation>
     </message>
     <message>
+        <source>The session was opened again in another window.</source>
+        <translation>Sessionen öppnades igen i ett annat fönster.</translation>
+    </message>
+    <message>
         <source>The session ended unexpectedly.</source>
         <translation>Sessionen avslutades oväntat.</translation>
     </message>

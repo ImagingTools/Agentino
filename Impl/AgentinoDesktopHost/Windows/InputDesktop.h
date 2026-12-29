@@ -23,6 +23,13 @@ std::wstring Name();
 bool IsUserDesktop();
 
 /**
+	True when Windows reports the session of this process as locked. The lock screen of Windows
+	10/11 may leave the input desktop "Default" for a process of the user, so the name of the input
+	desktop alone does not tell a locked computer.
+*/
+bool IsSessionLocked();
+
+/**
 	Attaches the calling thread to the input desktop when it is on another one.
 	The thread must own no windows and no hooks (SetThreadDesktop). The handle of the desktop
 	left is closed, except the one the thread started on.

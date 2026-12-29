@@ -2663,6 +2663,10 @@
         <translation>コンピューターのユーザーがサインアウトしました。</translation>
     </message>
     <message>
+        <source>The session was opened again in another window.</source>
+        <translation>セッションが別のウィンドウで開き直されました。</translation>
+    </message>
+    <message>
         <source>The session ended unexpectedly.</source>
         <translation>セッションが予期せず終了しました。</translation>
     </message>

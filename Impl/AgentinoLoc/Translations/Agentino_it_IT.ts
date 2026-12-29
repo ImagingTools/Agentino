@@ -2663,6 +2663,10 @@
         <translation>L&apos;utente del computer si è disconnesso.</translation>
     </message>
     <message>
+        <source>The session was opened again in another window.</source>
+        <translation>La sessione è stata riaperta in un&apos;altra finestra.</translation>
+    </message>
+    <message>
         <source>The session ended unexpectedly.</source>
         <translation>La sessione è terminata inaspettatamente.</translation>
     </message>

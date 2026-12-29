@@ -2663,6 +2663,10 @@
         <translation>The user of the computer logged off.</translation>
     </message>
     <message>
+        <source>The session was opened again in another window.</source>
+        <translation>The session was opened again in another window.</translation>
+    </message>
+    <message>
         <source>The session ended unexpectedly.</source>
         <translation>The session ended unexpectedly.</translation>
     </message>
