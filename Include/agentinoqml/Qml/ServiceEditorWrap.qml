@@ -62,7 +62,8 @@ ServiceEditor {
 	}
 
 	// The plugin describes the output slots only and knows nothing about the producers selected
-	// for them, so the selection is carried over to the reloaded slots with the same id.
+	// for them, so the selection is carried over to the reloaded slots with the same id. A link
+	// cleared but not saved yet counts too: the plugin would bring its old address back.
 	function restoreSelectedConnections(oldConnections, newConnections){
 		if (!oldConnections || !newConnections){
 			return
@@ -72,7 +73,12 @@ ServiceEditor {
 		for (let i = 0; i < oldConnections.count; i++){
 			let oldEntry = oldConnections.get(i)
 			let oldConnection = oldEntry ? oldEntry.item : null
-			if (oldConnection && oldConnection.m_id && oldConnection.m_dependantConnectionId){
+			if (!oldConnection || !oldConnection.m_id){
+				continue
+			}
+			let oldParam = oldConnection.m_connectionParam
+			let isCleared = !!oldParam && oldParam.m_httpPort === -1 && oldParam.m_wsPort === -1
+			if (oldConnection.m_dependantConnectionId || isCleared){
 				selectedConnections["" + oldConnection.m_id] = oldConnection
 			}
 		}
@@ -91,16 +97,14 @@ ServiceEditor {
 			if (selectedParam && newConnection.m_connectionParam){
 				newConnection.m_connectionParam.m_host = selectedParam.m_host
 				newConnection.m_connectionParam.m_httpPort = selectedParam.m_httpPort
+				newConnection.m_connectionParam.m_httpPath = selectedParam.m_httpPath
 				newConnection.m_connectionParam.m_wsPort = selectedParam.m_wsPort
+				newConnection.m_connectionParam.m_isSecure = selectedParam.m_isSecure
 			}
 		}
 	}
 
 	onRequestAvailableConnections: transport.loadAvailableConnections(connectionUsageIds)
-
-	onSetOutputConnection: {
-		transport.setOutputConnection(serviceEditor.serviceId, connectionId, dependantConnectionId)
-	}
 
 	Connections {
 		target: serviceEditor.transport
@@ -111,10 +115,6 @@ ServiceEditor {
 
 		function onAvailableConnectionsLoaded(payload){
 			serviceEditor.setAvailableConnections(payload)
-		}
-
-		function onOutputConnectionSet(connectionId, successful, connectionParam){
-			serviceEditor.outputConnectionApplied(connectionId, successful, connectionParam)
 		}
 
 		function onPluginLoaded(pluginInfo) {

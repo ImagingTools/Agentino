@@ -18,7 +18,6 @@ QtObject {
 	signal pluginLoadFailed()
 	signal collectionChangedForService(string serviceId)
 	signal availableConnectionsLoaded(var payload)
-	signal outputConnectionSet(string connectionId, bool successful, var connectionParam)
 
 	function getHeaders() {
 		if (headersProvider && headersProvider.getHeaders)
@@ -51,24 +50,10 @@ QtObject {
 		availableConnectionsRequestSender.send(availableConnectionsInput)
 	}
 
-	/**
-		Apply immediately - independent of the rest of ServiceData, so picking a producer
-		for one Output Connection does not require saving the whole service record.
-		dependantConnectionId === "" clears the selection.
-	*/
-	function setOutputConnection(serviceId, connectionId, dependantConnectionId) {
-		setOutputConnectionInput.m_serviceId = "" + serviceId
-		setOutputConnectionInput.m_connectionId = "" + connectionId
-		setOutputConnectionInput.m_dependantConnectionId = "" + dependantConnectionId
-		setOutputConnectionRequestSender.connectionId = "" + connectionId
-		setOutputConnectionRequestSender.send(setOutputConnectionInput)
-	}
-
 	property ServiceInput getServiceSettingsInput: ServiceInput {}
 	property ServiceSettingsInput updateServiceSettingsInput: ServiceSettingsInput {}
 	property LoadPluginInput loadPluginInput: LoadPluginInput {}
 	property AvailableConnectionsInput availableConnectionsInput: AvailableConnectionsInput {}
-	property SetOutputConnectionInput setOutputConnectionInput: SetOutputConnectionInput {}
 
 	// Wire command names (match AgentinoServicesSdlCommandIds) as string literals so
 	// JQML never sends with an unresolved singleton binding.
@@ -77,21 +62,6 @@ QtObject {
 		sdlObjectComp: Component {
 			AvailableConnectionsPayload {
 				onFinished: root.availableConnectionsLoaded(this)
-			}
-		}
-		function getHeaders() { return root.getHeaders() }
-	}
-
-	property GqlSdlRequestSender setOutputConnectionRequestSender: GqlSdlRequestSender {
-		property string connectionId: ""
-		requestType: 1
-		gqlCommandId: "SetOutputConnection"
-		sdlObjectComp: Component {
-			SetOutputConnectionResponse {
-				onFinished: {
-					let ok = m_succesful === true
-					root.outputConnectionSet(root.setOutputConnectionRequestSender.connectionId, ok, ok ? m_connectionParam : null)
-				}
 			}
 		}
 		function getHeaders() { return root.getHeaders() }
