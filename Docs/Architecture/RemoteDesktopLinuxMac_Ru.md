@@ -103,7 +103,7 @@ platform yet». Сборка помощника в CMake включается т
 | 3. Таблица клавиш | `KeyCodes`: `code` → HID → скан-код / evdev / `kVK_*`. Тесты `Tests/DesktopHostTests` (`DESKTOPHOST_BUILD_TESTS`) | — |
 | 4. Агент | `CDesktopHostProcess`: Windows — прежний код; Linux — `QProcess` от имени пользователя активного сеанса `seat0` (через `loginctl`) | Вместо `sd_seat_get_active` — вызов `loginctl`: не нужна libsystemd |
 | 5. Локальное разрешение | `/etc/agentino/remote-desktop.conf` и plist macOS. Файл и папка — root, без записи для других | — |
-| 6. CMake | Помощник собирается на Windows и Linux. Для macOS — понятная ошибка | В основной сборке Agentino помощник пока только под Windows |
+| 6. CMake | Помощник собирается на Windows и Linux, отдельно и в общей сборке Agentino. Для macOS — понятная ошибка | В общей сборке на Linux помощник собирается, только если есть всё нужное (ключ `AGENTINO_DESKTOPHOST`, ниже) |
 
 Сверх плана сделана часть этапа 3а:
 - `Linux/X11Capture` — XShm, RandR, курсор из XFixes. Через XDamage кадр снимается только
@@ -145,6 +145,21 @@ platform yet». Сборка помощника в CMake включается т
 Требование сборки: GCC 13 или новее, нужен `std::format`. Ubuntu 22.04 (GCC 11) собирает
 только новым компилятором со статической libstdc++; Ubuntu 24.04 и Debian 13 подходят
 сразу.
+
+Общая сборка Agentino на Linux собирает помощник рядом с агентом, если есть:
+- компилятор с `std::format`;
+- подмодуль `3rdParty/libdatachannel` с его подмодулями;
+- файлы разработки X11 и OpenSSL. На Debian и Ubuntu это пакеты `libx11-dev`,
+  `libxext-dev`, `libxfixes-dev`, `libxrandr-dev`, `libxtst-dev`, `libxdamage-dev` и
+  `libssl-dev`.
+
+OpenSSL помощник берёт системный: заголовки OpenSSL в `ImtCore/3rdParty` настроены под
+Windows (`OPENSSL_SYS_WIN64A`). Ключ CMake `AGENTINO_DESKTOPHOST`:
+- `AUTO` (по умолчанию) — на Linux помощник без нужного пропускается с предупреждением,
+  в котором перечислено недостающее; агент собирается, но сеансы удалённого стола не
+  начнутся. На Windows `AUTO` значит `ON`;
+- `ON` — недостающее считается ошибкой;
+- `OFF` — помощник не собирается.
 
 ## Этап 3: Linux
 
