@@ -1376,7 +1376,6 @@ DocumentViewBase {
 										return
 									}
 									if (table){
-										table.isMultiCheckable = false
 										table.checkable = true
 										table.headers = outputHeadersModel
 
@@ -1497,7 +1496,14 @@ DocumentViewBase {
 								}
 								let wasBlocking = serviceEditorContainer.isBlockingUpdateModel()
 								serviceEditorContainer.setBlockingUpdateModel(true)
-								outTable.table.elements = outputDelegate.availableConnections
+								// An output connection is linked to exactly one producer, so "select all" in the header
+								// only makes sense for a single candidate. The table ignores it in the single-check mode,
+								// hence the multi-check mode for one row and no header checkbox for several ones.
+								let candidates = outputDelegate.availableConnections
+								let isSingleCandidate = !!candidates && candidates.count === 1
+								outTable.table.isMultiCheckable = isSingleCandidate
+								outTable.table.canSelectAll = isSingleCandidate
+								outTable.table.elements = candidates
 								serviceEditorContainer.setBlockingUpdateModel(wasBlocking)
 							}
 

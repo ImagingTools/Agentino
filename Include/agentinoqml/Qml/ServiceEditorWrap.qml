@@ -61,6 +61,41 @@ ServiceEditor {
 		transport.saveSettings(serviceEditor.serviceId, content)
 	}
 
+	// The plugin describes the output slots only and knows nothing about the producers selected
+	// for them, so the selection is carried over to the reloaded slots with the same id.
+	function restoreSelectedConnections(oldConnections, newConnections){
+		if (!oldConnections || !newConnections){
+			return
+		}
+
+		let selectedConnections = ({})
+		for (let i = 0; i < oldConnections.count; i++){
+			let oldEntry = oldConnections.get(i)
+			let oldConnection = oldEntry ? oldEntry.item : null
+			if (oldConnection && oldConnection.m_id && oldConnection.m_dependantConnectionId){
+				selectedConnections["" + oldConnection.m_id] = oldConnection
+			}
+		}
+
+		for (let i = 0; i < newConnections.count; i++){
+			let newEntry = newConnections.get(i)
+			let newConnection = newEntry ? newEntry.item : null
+			let selectedConnection = newConnection ? selectedConnections["" + newConnection.m_id] : null
+			if (!selectedConnection){
+				continue
+			}
+
+			newConnection.m_dependantConnectionId = selectedConnection.m_dependantConnectionId
+
+			let selectedParam = selectedConnection.m_connectionParam
+			if (selectedParam && newConnection.m_connectionParam){
+				newConnection.m_connectionParam.m_host = selectedParam.m_host
+				newConnection.m_connectionParam.m_httpPort = selectedParam.m_httpPort
+				newConnection.m_connectionParam.m_wsPort = selectedParam.m_wsPort
+			}
+		}
+	}
+
 	onRequestAvailableConnections: transport.loadAvailableConnections(connectionUsageIds)
 
 	onSetOutputConnection: {
@@ -97,7 +132,11 @@ ServiceEditor {
 				serviceEditor.serviceData.m_inputConnections.owner = serviceEditor.serviceData
 			}
 			if (info && info.hasOutputConnections && info.hasOutputConnections()){
-				serviceEditor.serviceData.m_outputConnections = info.m_outputConnections.copyMe()
+				let outputConnections = info.m_outputConnections.copyMe()
+				if (serviceEditor.serviceData.hasOutputConnections()){
+					serviceEditor.restoreSelectedConnections(serviceEditor.serviceData.m_outputConnections, outputConnections)
+				}
+				serviceEditor.serviceData.m_outputConnections = outputConnections
 				serviceEditor.serviceData.m_outputConnections.owner = serviceEditor.serviceData
 			}
 			documentManager.setBlockUndoManager(serviceEditor.serviceId, false)
