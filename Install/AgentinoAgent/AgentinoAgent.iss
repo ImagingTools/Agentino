@@ -51,6 +51,8 @@ Name: "unattended"; Description: "{cm:RemoteDesktopUnattended}"; GroupDescriptio
 Source: "{#BasePath}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 ; Remote desktop helper: started by the agent in the session of the logged-on user
 Source: "{#BasePath}\AgentinoDesktopHost.exe"; DestDir: "{app}"; Flags: ignoreversion
+; Licenses of the third-party software in the helper (libdatachannel, OpenSSL and others)
+Source: "..\..\Impl\AgentinoDesktopHost\ThirdPartyLicenses.txt"; DestDir: "{app}"; DestName: "AgentinoDesktopHost-ThirdPartyLicenses.txt"; Flags: ignoreversion
 Source: "{#BasePath}\*"; Excludes: "*.exe,*.manifest,*.arp";  DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; Local policy of the remote desktop, read by the agent (agentinodata::CRemoteDesktopSessionManagerComp).

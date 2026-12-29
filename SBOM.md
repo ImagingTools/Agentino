@@ -173,6 +173,11 @@ For custom setups, you can manually create an SBOM:
   - plog, commit 94899e0 (MIT): logging
   - nlohmann/json 3.12.0 (MIT): JSON, also used by AgentinoDesktopHost itself
 - Uses OpenSSL (above) for DTLS
+- License texts: the agent installer puts them next to the helper as
+  AgentinoDesktopHost-ThirdPartyLicenses.txt (source: Impl/AgentinoDesktopHost/ThirdPartyLicenses.txt;
+  update it together with the submodule)
+- OpenH264 2.6.0 (BSD-2-Clause): only the API headers in 3rdParty/openh264; the library is not
+  bundled, the helper loads it at run time when it is present
 
 **Standard C++ Library (Required)**
 - Component: Implementation-dependent (libstdc++, libc++, MSVC STL)
