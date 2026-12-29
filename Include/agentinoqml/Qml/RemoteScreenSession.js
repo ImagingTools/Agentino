@@ -12,15 +12,18 @@
 //   session.press/move/release/enter/leave/wheel/key    the input of the item (see below)
 //   session.focusChanged(active), session.controlChanged(), session.resized()
 //   session.releaseKeys(), session.requestKeyFrame(), session.toggleFullScreen(), session.report(), session.dispose()
+//   session.selectMonitor(index), session.sendClipboard(text)
 //
 // The host is what the item gives:
 //   dom                              the element of the item (Item.$dom of JQML v5), null in node: the video goes in it
 //   width(), height()                the size of the item
-//   controlEnabled(), autoReconnect()
+//   controlEnabled(), autoReconnect(), clipboardSync(), hasFocus()
 //   signal(data)                     emits outgoingSignal with the JSON text of a message to the helper
 //   setState(state)                  idle, signaling, connecting, connected, disconnected, failed, closed, refused, unsupported
 //   setViewOnly(viewOnly)            the helper's own word in welcome and format
 //   setFormat(width, height)         the size of the remote desktop
+//   setMonitors(monitors, monitor)   the monitors of the remote computer and the index of the one shown, when they change
+//   setRemoteClipboard(text)         the last text copied on the remote computer
 //   setStatistics(route, statistics) every second while connected
 //   setCursor(css)                   the CSS cursor of the pointer over the item, "" for the arrow
 //   focus()                          the item takes the active focus
@@ -32,6 +35,11 @@
 // - presses, moves, the wheel and keys (by KeyboardEvent.code) go to the remote computer while the item may control it:
 //   controlEnabled and not viewOnly. The item takes the press, so it gets the keys with the active focus; keys are
 //   released when it loses the focus or the page is hidden;
+// - the monitors of the remote computer come with every format; selectMonitor() shows another one (to every viewer
+//   of the session: they share one capture);
+// - the clipboard text goes both ways while the item may control: a copy on the remote computer is put on the local
+//   clipboard (setRemoteClipboard too), the local text goes when the item gets the focus, the pointer or the page comes
+//   back (the browser asks the user once whether the page may read the clipboard); sendClipboard() sends any text;
 // - frame timings ("f", "fp") and clock pings give the latency; every 250 ms the queueing delay goes back ("fb") for
 //   the helper's bitrate controller.
 
@@ -39,6 +47,9 @@
 const DOM_BUTTONS = { 1: 0, 4: 1, 2: 2, 8: 3, 16: 4 };
 
 const MAX_TIMINGS = 600;
+
+// a larger text would not fit into one message of the data channel (the helper takes as much)
+const MAX_CLIPBOARD_BYTES = 128 * 1024;
 
 function nowMs(){
 	return performance.timeOrigin + performance.now();
@@ -50,6 +61,73 @@ function percentile(values, p){
 	}
 	let sorted = values.slice().sort((a, b) => a - b);
 	return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
+}
+
+// texts that differ only in their line ends are the same text (Windows ends lines with CR LF)
+function sameText(a, b){
+	return typeof a === "string" && typeof b === "string" && a.replace(/\r\n/g, "\n") === b.replace(/\r\n/g, "\n");
+}
+
+// the bytes of the text in UTF-8, as the helper counts them
+function utf8Length(text){
+	let length = 0;
+	for (let char of text){
+		let code = char.codePointAt(0);
+		length += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+	}
+	return length;
+}
+
+function browserClipboard(){
+	return typeof navigator !== "undefined" && navigator.clipboard ? navigator.clipboard : null;
+}
+
+// the ICE servers of the helper's welcome as RTCPeerConnection takes them: a URL, or an RTCIceServer (TURN with its
+// credentials); anything else is left out
+function iceServerList(servers){
+	let list = [];
+	for (let server of servers){
+		if (typeof server === "string" && server){
+			list.push({ urls: server });
+		}
+		else if (server && typeof server === "object" && typeof server.urls === "string" && server.urls){
+			let item = { urls: server.urls };
+			if (typeof server.username === "string" && server.username){
+				item.username = server.username;
+				item.credential = typeof server.credential === "string" ? server.credential : "";
+			}
+			list.push(item);
+		}
+	}
+	return list;
+}
+
+// the monitors of the helper's format as the item gives them: [{ name, x, y, width, height, primary }]; what is not a
+// monitor is left out
+function monitorList(monitors){
+	let list = [];
+	if (!Array.isArray(monitors)){
+		return list;
+	}
+	for (let monitor of monitors){
+		if (!monitor || typeof monitor !== "object"){
+			continue;
+		}
+		let width = monitor.w | 0;
+		let height = monitor.h | 0;
+		if (width <= 0 || height <= 0){
+			continue;
+		}
+		list.push({
+			name: typeof monitor.name === "string" ? monitor.name : "",
+			x: monitor.x | 0,
+			y: monitor.y | 0,
+			width: width,
+			height: height,
+			primary: !!monitor.primary,
+		});
+	}
+	return list;
 }
 
 function create(host){
@@ -74,6 +152,9 @@ function create(host){
 	let video = null;
 	let cursorImage = null;
 	let onVisibility = null;
+	let onWindowFocus = null;
+	let clipboardText = null; // the text both computers have, as far as the item knows
+	let monitorsJson = null; // the monitors last given to the host
 
 	// the measurements of a connection: counters and clock of another one would give wrong rates and delays
 	let frames, pacerDelays, havePacer, clockSamples, clock, latency, rtcStats, lastInbound, lastQueueMs, route;
@@ -109,6 +190,12 @@ function create(host){
 			}
 		};
 		document.addEventListener("visibilitychange", onVisibility);
+		onWindowFocus = () => {
+			if (host.hasFocus()){
+				pullClipboard();
+			}
+		};
+		window.addEventListener("focus", onWindowFocus);
 	}
 
 	// ---- signaling ------------------------------------------------------------------------------------------------
@@ -212,7 +299,15 @@ function create(host){
 			setState("unsupported");
 			return;
 		}
-		let connection = new RTCPeerConnection({ iceServers: iceServers.map((url) => ({ urls: url })) });
+		let connection;
+		try {
+			connection = new RTCPeerConnection({ iceServers: iceServerList(iceServers) });
+		}
+		catch (error){
+			// a server the browser does not take: the local network still works without them
+			console.warn("RemoteScreen: ICE servers not taken,", error);
+			connection = new RTCPeerConnection();
+		}
 		pc = connection;
 		setState("connecting");
 		connection.onicecandidate = (event) => {
@@ -353,12 +448,20 @@ function create(host){
 			clock = { offset: best.offset, rtt: rtt };
 			break;
 		}
-		case "format":
+		case "format": {
 			format = message;
 			host.setFormat(message.cw | 0, message.ch | 0);
+			let monitors = monitorList(message.monitors);
+			let monitor = Number.isInteger(message.monitor) && message.monitor < monitors.length ? message.monitor : -1;
+			let json = JSON.stringify([monitors, monitor]);
+			if (json !== monitorsJson){
+				monitorsJson = json;
+				host.setMonitors(monitors, monitor);
+			}
 			setViewOnly(!!message.viewOnly);
 			applyCursor();
 			break;
+		}
 		case "stats":
 			hostStats = message;
 			break;
@@ -368,6 +471,20 @@ function create(host){
 		case "cp":
 			cursorPos = message;
 			updateCursorImage();
+			break;
+		case "clip":
+			if (typeof message.text !== "string"){
+				break;
+			}
+			clipboardText = message.text;
+			host.setRemoteClipboard(message.text);
+			if (host.clipboardSync()){
+				let clipboard = browserClipboard();
+				// without the focus of the page the browser refuses: the text stays in remoteClipboard
+				if (clipboard && clipboard.writeText){
+					clipboard.writeText(message.text).catch(() => {});
+				}
+			}
 			break;
 		}
 	}
@@ -692,6 +809,9 @@ function create(host){
 	}
 
 	function enter(scene, x, y){
+		if (host.hasFocus()){
+			pullClipboard();
+		}
 		pointerInside = true;
 		updateCursorImage();
 		sendMove(scene, x, y);
@@ -735,6 +855,48 @@ function create(host){
 		if (!active){
 			releaseKeys();
 		}
+		else {
+			pullClipboard();
+		}
+	}
+
+	// the local clipboard text, when it is new, goes to the remote computer
+	function pullClipboard(){
+		if (!host.clipboardSync() || !canControl()){
+			return;
+		}
+		let clipboard = browserClipboard();
+		if (!clipboard || !clipboard.readText){
+			return;
+		}
+		clipboard.readText().then((text) => {
+			if (text && !sameText(text, clipboardText)){
+				sendClipboard(text);
+			}
+		}).catch(() => {});
+	}
+
+	// the text onto the clipboard of the remote computer; false when the item may not control or the text is too long
+	function sendClipboard(text){
+		if (typeof text !== "string" || !text || !canControl()){
+			return false;
+		}
+		if (utf8Length(text) > MAX_CLIPBOARD_BYTES){
+			return false;
+		}
+		if (!sendControl({ t: "clip", text: text })){
+			return false;
+		}
+		clipboardText = text;
+		return true;
+	}
+
+	// another monitor of the remote computer (an index of monitors, -1: the primary one); false when not connected
+	function selectMonitor(index){
+		if (!Number.isInteger(index) || index < -1){
+			return false;
+		}
+		return sendControl({ t: "monitor", index: index });
 	}
 
 	function controlChanged(){
@@ -786,6 +948,10 @@ function create(host){
 			document.removeEventListener("visibilitychange", onVisibility);
 		}
 		onVisibility = null;
+		if (onWindowFocus){
+			window.removeEventListener("focus", onWindowFocus);
+		}
+		onWindowFocus = null;
 		video = null;
 		cursorImage = null;
 	}
@@ -806,6 +972,8 @@ function create(host){
 		resized: resized,
 		releaseKeys: releaseKeys,
 		requestKeyFrame: requestKeyFrame,
+		selectMonitor: selectMonitor,
+		sendClipboard: sendClipboard,
 		toggleFullScreen: toggleFullScreen,
 		report: report,
 		dispose: dispose,

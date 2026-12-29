@@ -12,7 +12,8 @@ import "RemoteScreenSession.js" as Session
 	the item emits to the helper (RemoteDesktopController: GraphQL) and hands what comes back to deliverSignal().
 	While the item may control the remote computer (controlEnabled and not viewOnly, the helper's own word), presses,
 	moves, the wheel and keys (by KeyboardEvent.code) go to it. A press gives the item the active focus, so the keys
-	come with it; keys are released when it loses the focus or the page is hidden.
+	come with it; keys are released when it loses the focus or the page is hidden. The clipboard text goes both ways
+	while the item may control, the monitors of the remote computer come with every format (selectMonitor).
 */
 Item {
 	id: root;
@@ -21,6 +22,8 @@ Item {
 	property bool controlEnabled: true;
 	// A connection lost is made again (start).
 	property bool autoReconnect: true;
+	// The clipboard text goes both ways (while the item may control).
+	property bool clipboardSync: true;
 
 	// idle, signaling, connecting, connected, disconnected, failed, closed, refused, unsupported
 	readonly property string connectionState: internal.connectionState;
@@ -29,6 +32,12 @@ Item {
 	readonly property int remoteWidth: internal.remoteWidth;
 	readonly property int remoteHeight: internal.remoteHeight;
 	readonly property string route: internal.route;
+	// The last text copied on the remote computer.
+	readonly property string remoteClipboard: internal.remoteClipboard;
+	// The monitors of the remote computer: [{ name, x, y, width, height, primary }], null until the helper says;
+	// monitor is the index of the one shown.
+	readonly property var monitors: internal.monitors;
+	readonly property int monitor: internal.monitor;
 	// latencyMs, latencyP95Ms, fps, kbps, targetKbps, width, height, lossRatio, rttMs, encoder, decoder, route, ...
 	readonly property var statistics: internal.statistics;
 
@@ -60,6 +69,16 @@ Item {
 		internal.session.requestKeyFrame();
 	}
 
+	// Another monitor of the remote computer (an index of monitors, -1: the primary one); false when not connected.
+	function selectMonitor(index){
+		return internal.session.selectMonitor(index);
+	}
+
+	// The text onto the clipboard of the remote computer; false when the item may not control or the text is too long.
+	function sendClipboard(text){
+		return internal.session.sendClipboard(text);
+	}
+
 	// The page in full screen; there Win, Alt+Tab and Esc go to the remote computer.
 	function toggleFullScreen(){
 		internal.session.toggleFullScreen();
@@ -80,6 +99,8 @@ Item {
 			height: function(){ return root.height; },
 			controlEnabled: function(){ return root.controlEnabled; },
 			autoReconnect: function(){ return root.autoReconnect; },
+			clipboardSync: function(){ return root.clipboardSync; },
+			hasFocus: function(){ return root.activeFocus; },
 			signal: function(data){ root.outgoingSignal(data); },
 			setState: function(state){ internal.connectionState = state; },
 			setViewOnly: function(viewOnly){ internal.viewOnly = viewOnly; },
@@ -87,6 +108,11 @@ Item {
 				internal.remoteWidth = width;
 				internal.remoteHeight = height;
 			},
+			setMonitors: function(monitors, monitor){
+				internal.monitors = monitors;
+				internal.monitor = monitor;
+			},
+			setRemoteClipboard: function(text){ internal.remoteClipboard = text; },
 			setStatistics: function(route, statistics){
 				internal.route = route;
 				internal.statistics = statistics;
@@ -100,6 +126,9 @@ Item {
 		property int remoteWidth: 0;
 		property int remoteHeight: 0;
 		property string route: "";
+		property string remoteClipboard: "";
+		property var monitors: null;
+		property int monitor: -1;
 		property var statistics: null;
 		// The remote shape of the cursor while the item controls (a CSS cursor: JQML v5 takes it as cursorShape).
 		property string cursorCss: "";

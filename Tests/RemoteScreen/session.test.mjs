@@ -6,6 +6,9 @@
 //   - the connection state, viewOnly and the size of the desktop as the helper gives them;
 //   - input over the data channels: presses (Qt buttons as DOM buttons), moves, the wheel in Windows units, keys by code,
 //     points of the item as fractions of the video fitted in it; nothing while view-only or not controlling;
+//   - TURN servers with their credentials, servers the browser does not take leave the local network;
+//   - the monitors of the format, selectMonitor() asks the helper for another one;
+//   - the clipboard text both ways while controlling, with a browser clipboard (navigator.clipboard) of the test;
 //   - the feedback of the bitrate controller goes every 250 ms.
 // node --test Tests/RemoteScreen/session.test.mjs
 
@@ -67,11 +70,23 @@ class FakePeerConnection {
 }
 FakePeerConnection.made = [];
 
-// The module in a context of its own; withPeerConnection false: a browser without WebRTC.
-function loadModule(withPeerConnection = true) {
+// the browser clipboard of a test; reads and writes are counted
+function fakeClipboard(text) {
+	return {
+		text, reads: 0, writes: [],
+		readText() { this.reads++; return Promise.resolve(this.text); },
+		writeText(value) { this.writes.push(value); return Promise.resolve(); },
+	};
+}
+
+// The module in a context of its own: peerConnection null is a browser without WebRTC, clipboard a navigator.clipboard.
+function loadModule(options = {}) {
 	const context = { console, performance, setTimeout, clearTimeout, setInterval, clearInterval };
-	if (withPeerConnection) {
-		context.RTCPeerConnection = FakePeerConnection;
+	if (options.peerConnection !== null) {
+		context.RTCPeerConnection = options.peerConnection || FakePeerConnection;
+	}
+	if (options.clipboard) {
+		context.navigator = { clipboard: options.clipboard };
 	}
 	return vm.runInNewContext(`${source}\n({ create })`, context);
 }
@@ -87,10 +102,11 @@ test.afterEach(() => {
 // A session with a host that keeps what the item would: the item is 960x600 at x in the scene
 function screen(options = {}) {
 	FakePeerConnection.made.length = 0;
-	const module = loadModule(options.withPeerConnection !== false);
+	const module = loadModule(options);
 	const item = {
-		x: 0, width: 960, height: 600, controlEnabled: true, autoReconnect: true, focused: 0,
-		connectionState: 'idle', viewOnly: false, remoteWidth: 0, remoteHeight: 0, route: '', statistics: null, cursor: '',
+		x: 0, width: 960, height: 600, controlEnabled: true, autoReconnect: true, clipboardSync: true, activeFocus: false, focused: 0,
+		connectionState: 'idle', viewOnly: false, remoteWidth: 0, remoteHeight: 0, monitors: null, monitor: -1, remoteClipboard: '',
+		route: '', statistics: null, cursor: '',
 	};
 	const signals = [];
 	const session = module.create({
@@ -99,10 +115,14 @@ function screen(options = {}) {
 		height: () => item.height,
 		controlEnabled: () => item.controlEnabled,
 		autoReconnect: () => item.autoReconnect,
+		clipboardSync: () => item.clipboardSync,
+		hasFocus: () => item.activeFocus,
 		signal: (data) => signals.push(JSON.parse(data)),
 		setState: (state) => { item.connectionState = state; },
 		setViewOnly: (viewOnly) => { item.viewOnly = viewOnly; },
 		setFormat: (width, height) => { item.remoteWidth = width; item.remoteHeight = height; },
+		setMonitors: (monitors, monitor) => { item.monitors = monitors; item.monitor = monitor; },
+		setRemoteClipboard: (text) => { item.remoteClipboard = text; },
 		setStatistics: (route, statistics) => { item.route = route; item.statistics = statistics; },
 		setCursor: (css) => { item.cursor = css; },
 		focus: () => { item.focused++; },
@@ -115,8 +135,8 @@ function screen(options = {}) {
 }
 
 // a connected viewer: welcome, offer, the channels, the desktop 1920x1080 shown in 960x540 at y 30
-async function connected(viewOnly = false) {
-	const result = screen();
+async function connected(viewOnly = false, options = {}) {
+	const result = screen(options);
 	result.session.start();
 	result.session.deliverSignal(JSON.stringify({ type: 'welcome', session: 1, viewOnly, iceServers: ['stun:stun.example:3478'] }));
 	result.session.deliverSignal({ type: 'offer', sdp: 'offer-sdp' });
@@ -155,6 +175,139 @@ test('start gives a hello, welcome makes the connection, the offer is answered',
 	assert.equal(pc.closed, true);
 	assert.equal(item.connectionState, 'closed');
 	assert.equal(session.isStopped(), true);
+});
+
+test('TURN servers come with their credentials, what is not a server is left out', async () => {
+	const { session } = screen();
+	session.start();
+	session.deliverSignal({ type: 'welcome', session: 1, iceServers: [
+		'stun:a:1',
+		{ urls: 'turn:b:3478?transport=udp', username: '1767225600:operator', credential: 'c2VjcmV0', extra: 'x' },
+		{ urls: 'stun:c:2' },
+		{ username: 'no-url' },
+		42,
+		'',
+	] });
+	await tick();
+	assert.deepEqual(FakePeerConnection.made[0].config, { iceServers: [
+		{ urls: 'stun:a:1' },
+		{ urls: 'turn:b:3478?transport=udp', username: '1767225600:operator', credential: 'c2VjcmV0' },
+		{ urls: 'stun:c:2' },
+	] });
+});
+
+test('servers the browser does not take leave the local network', async () => {
+	class PickyPeerConnection extends FakePeerConnection {
+		constructor(config) {
+			if (config && config.iceServers && config.iceServers.length) throw new Error('bad server');
+			super(config);
+		}
+	}
+	const { item, session } = screen({ peerConnection: PickyPeerConnection });
+	session.start();
+	session.deliverSignal({ type: 'welcome', session: 1, iceServers: ['turn:b:2'] });
+	await tick();
+	assert.equal(FakePeerConnection.made.length, 1);
+	assert.equal(FakePeerConnection.made[0].config, undefined);
+	assert.equal(item.connectionState, 'connecting');
+});
+
+test('the monitors come with the format, another one is asked for', async () => {
+	const { item, session, control } = await connected(true);
+	// a helper of stage 1 gives no monitors
+	assert.deepEqual(item.monitors, []);
+	assert.equal(item.monitor, -1);
+	control.onmessage({ data: JSON.stringify({ t: 'format', cw: 1280, ch: 1024, monitor: 1, monitors: [
+		{ name: '\\\\.\\DISPLAY1', x: 0, y: 0, w: 1920, h: 1080, primary: true },
+		{ name: '\\\\.\\DISPLAY2', x: 1920, y: 0, w: 1280, h: 1024 },
+		{ name: 'broken', w: 0, h: 600 },
+		'not a monitor',
+	] }) });
+	assert.deepEqual(item.monitors, [
+		{ name: '\\\\.\\DISPLAY1', x: 0, y: 0, width: 1920, height: 1080, primary: true },
+		{ name: '\\\\.\\DISPLAY2', x: 1920, y: 0, width: 1280, height: 1024, primary: false },
+	]);
+	assert.equal(item.monitor, 1);
+	assert.equal(item.remoteWidth, 1280);
+	// the same monitors again are no change
+	const monitors = item.monitors;
+	control.onmessage({ data: JSON.stringify({ t: 'format', cw: 1280, ch: 1024, monitor: 1, monitors: [
+		{ name: '\\\\.\\DISPLAY1', x: 0, y: 0, w: 1920, h: 1080, primary: true },
+		{ name: '\\\\.\\DISPLAY2', x: 1920, y: 0, w: 1280, h: 1024 },
+	] }) });
+	assertModule.equal(item.monitors, monitors);
+	// asking is no input: a view-only viewer may change what it sees
+	control.sent.length = 0;
+	assert.equal(session.selectMonitor(0), true);
+	assert.equal(session.selectMonitor(-1), true);
+	assert.equal(session.selectMonitor(1.5), false);
+	assert.equal(session.selectMonitor(-2), false);
+	assert.deepEqual(control.sent, [{ t: 'monitor', index: 0 }, { t: 'monitor', index: -1 }]);
+	// an index the list does not have is no monitor
+	control.onmessage({ data: JSON.stringify({ t: 'format', cw: 1920, ch: 1080, monitor: 5, monitors: [{ w: 1920, h: 1080 }] }) });
+	assert.equal(item.monitor, -1);
+	assert.equal(item.monitors.length, 1);
+	session.stop();
+	assert.equal(session.selectMonitor(0), false);
+});
+
+test('the clipboard text goes both ways while controlling', async () => {
+	const clipboard = fakeClipboard('local text');
+	const { item, session, control } = await connected(false, { clipboard });
+	const clips = () => control.sent.filter((m) => m.t === 'clip');
+	// a copy on the remote computer is put on the local clipboard
+	control.onmessage({ data: JSON.stringify({ t: 'clip', text: 'remote\r\ntext' }) });
+	assert.equal(item.remoteClipboard, 'remote\r\ntext');
+	assert.deepEqual(clipboard.writes, ['remote\r\ntext']);
+	// with the focus the local text goes
+	session.focusChanged(true);
+	await tick();
+	assert.deepEqual(clips(), [{ t: 'clip', text: 'local text' }]);
+	// the same text again does not, nor the remote one with the line ends of the browser
+	session.focusChanged(true);
+	await tick();
+	clipboard.text = 'remote\ntext';
+	control.onmessage({ data: JSON.stringify({ t: 'clip', text: 'remote\r\ntext' }) });
+	session.focusChanged(true);
+	await tick();
+	assert.equal(clips().length, 1);
+	// the pointer coming in with the focus reads it too
+	clipboard.text = 'pointer text';
+	item.activeFocus = true;
+	session.enter({ x: 10, y: 10 }, 10, 10);
+	await tick();
+	assert.deepEqual(clips().at(-1), { t: 'clip', text: 'pointer text' });
+	// at most 128 KiB in UTF-8
+	assert.equal(session.sendClipboard('é'.repeat(64 * 1024 + 1)), false);
+	assert.equal(session.sendClipboard('é'.repeat(64 * 1024)), true);
+	assert.equal(session.sendClipboard(''), false);
+	assert.equal(session.sendClipboard(42), false);
+	// not controlling: nothing goes
+	item.controlEnabled = false;
+	assert.equal(session.sendClipboard('x'), false);
+	const reads = clipboard.reads;
+	session.focusChanged(true);
+	await tick();
+	assert.equal(clipboard.reads, reads);
+	// without the sync the item does not touch the local clipboard
+	item.controlEnabled = true;
+	item.clipboardSync = false;
+	session.focusChanged(true);
+	control.onmessage({ data: JSON.stringify({ t: 'clip', text: 'third' }) });
+	await tick();
+	assert.equal(clipboard.reads, reads);
+	assert.equal(clipboard.writes.length, 2);
+	assert.equal(item.remoteClipboard, 'third');
+});
+
+test('view-only reads no clipboard', async () => {
+	const clipboard = fakeClipboard('secret');
+	const { session, control } = await connected(true, { clipboard });
+	session.focusChanged(true);
+	await tick();
+	assert.equal(clipboard.reads, 0);
+	assert.equal(session.sendClipboard('x'), false);
+	assert.equal(control.sent.filter((m) => m.t === 'clip').length, 0);
 });
 
 test('the size of the desktop, presses, moves, the wheel and keys go to the helper', async () => {
@@ -247,7 +400,7 @@ test('an error of the helper refuses, without RTCPeerConnection the browser cann
 	refused.session.deliverSignal({ type: 'error', message: 'refused' });
 	await tick();
 	assert.equal(refused.item.connectionState, 'refused');
-	const unsupported = screen({ withPeerConnection: false });
+	const unsupported = screen({ peerConnection: null });
 	unsupported.session.start();
 	unsupported.session.deliverSignal({ type: 'welcome', iceServers: [] });
 	await tick();
