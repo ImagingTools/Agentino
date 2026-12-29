@@ -12,10 +12,13 @@
 #include "../Platform.h"
 #include "../Posix/PosixMainLoop.h"
 
+#include <algorithm>
+#include <cctype>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <format>
+#include <map>
 
 #include <pwd.h>
 #include <unistd.h>
@@ -30,6 +33,50 @@ std::string Environment(const char* name)
 {
 	const char* value = std::getenv(name);
 	return value != nullptr ? value : "";
+}
+
+/**
+	Properties of the logind session of the helper (XDG_SESSION_ID, set by pam_systemd and
+	passed on by the agent), as loginctl prints them; empty when they cannot be read.
+*/
+std::map<std::string, std::string> SessionProperties()
+{
+	std::map<std::string, std::string> result;
+	const std::string id = Environment("XDG_SESSION_ID");
+	// Goes to the shell of popen: session ids are letters and digits only (e.g. 2, c1).
+	if (id.empty() || id.size() > 32 || !std::all_of(id.begin(), id.end(), [](unsigned char c) { return std::isalnum(c) != 0; })){
+		return result;
+	}
+	const std::string command = "loginctl show-session " + id + " -p LockedHint -p Class -p Type 2>/dev/null";
+	FILE* pipe = popen(command.c_str(), "r");
+	if (pipe == nullptr){
+		return result;
+	}
+	char line[256];
+	while (std::fgets(line, sizeof(line), pipe) != nullptr){
+		std::string text(line);
+		while (!text.empty() && (text.back() == '\n' || text.back() == '\r')){
+			text.pop_back();
+		}
+		const size_t separator = text.find('=');
+		if (separator != std::string::npos){
+			result[text.substr(0, separator)] = text.substr(separator + 1);
+		}
+	}
+	pclose(pipe);
+	return result;
+}
+
+/// The login screen (display manager) rather than a user session.
+bool IsGreeterSession()
+{
+	const std::string sessionClass = Environment("XDG_SESSION_CLASS");
+	if (!sessionClass.empty()){
+		return sessionClass == "greeter";
+	}
+	const std::map<std::string, std::string> properties = SessionProperties();
+	const auto found = properties.find("Class");
+	return found != properties.end() && found->second == "greeter";
 }
 
 } // namespace
@@ -126,24 +173,40 @@ std::unique_ptr<IClipboard> CreateClipboard(IClipboard::TextHandler handler, boo
 
 std::string SessionUserName()
 {
+	// The account of the display manager (lightdm, gdm) is nobody who could confirm.
+	if (IsGreeterSession()){
+		return {};
+	}
 	const passwd* user = getpwuid(getuid());
 	return user != nullptr && user->pw_name != nullptr ? user->pw_name : "";
 }
 
 bool IsUserScreen(std::string& screenName)
 {
-	// The lock screen of X11 desktops is a window of the screen saver, not another desktop:
-	// not told apart yet.
+	if (IsGreeterSession()){
+		screenName = "login screen";
+		return false;
+	}
+	// The lock screen of X11 desktops is a window of the screen locker on the same display:
+	// logind knows about it from the lockers that report it (GNOME, KDE, light-locker...).
+	const std::map<std::string, std::string> properties = SessionProperties();
+	const auto locked = properties.find("LockedHint");
+	if (locked != properties.end() && locked->second == "yes"){
+		screenName = "lock screen";
+		return false;
+	}
 	screenName = std::format("X display '{}'", x11::DisplayName());
 	return true;
 }
 
 std::string DescribeProcess()
 {
-	return std::format("as uid {}, display '{}', session type '{}'",
+	return std::format("as uid {}, display '{}', session {} ({}, {})",
 				static_cast<unsigned>(getuid()),
 				x11::DisplayName(),
-				Environment("XDG_SESSION_TYPE"));
+				Environment("XDG_SESSION_ID"),
+				Environment("XDG_SESSION_TYPE"),
+				IsGreeterSession() ? "login screen" : "user");
 }
 
 } // namespace desktophost::platform

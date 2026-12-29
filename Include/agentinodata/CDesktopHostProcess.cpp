@@ -6,13 +6,13 @@
 #include <QtCore/QDir>
 #include <QtCore/QFileInfo>
 
-// ACF includes
-#include <istd/TDelPtr.h>
-
-// Agentino includes
-#include <agentinodata/CTerminalSessionManagerComp.h> // CTerminalPtyReaderThread, AGENTINO_TERMINAL_WIN
-
 #if defined(Q_OS_WIN)
+	// ACF includes
+#	include <istd/TDelPtr.h>
+
+	// Agentino includes
+#	include <agentinodata/CTerminalSessionManagerComp.h> // CTerminalPtyReaderThread
+
 #	ifndef WIN32_LEAN_AND_MEAN
 #		define WIN32_LEAN_AND_MEAN
 #	endif
@@ -24,6 +24,7 @@
 #	pragma comment(lib, "wtsapi32.lib")
 #else
 #	include <QtCore/QDirIterator>
+#	include <QtCore/QMap>
 #	include <QtCore/QFile>
 #	include <QtCore/QProcess>
 #	include <QtCore/QProcessEnvironment>
@@ -672,6 +673,11 @@ bool FindGraphicalSession(GraphicalSession& session, QString& description, QStri
 	session.gid = user->pw_gid;
 
 	QProcessEnvironment environment = SessionEnvironment(session, properties.value("Display"));
+	// The helper asks logind about its session (lock screen, login screen).
+	environment.insert(QStringLiteral("XDG_SESSION_ID"), QString::fromLatin1(session.id));
+	if (!session.sessionClass.isEmpty()){
+		environment.insert(QStringLiteral("XDG_SESSION_CLASS"), QString::fromLatin1(session.sessionClass));
+	}
 	environment.insert(QStringLiteral("HOME"), QFile::decodeName(user->pw_dir));
 	environment.insert(QStringLiteral("USER"), QString::fromLocal8Bit(session.userName));
 	environment.insert(QStringLiteral("LOGNAME"), QString::fromLocal8Bit(session.userName));
