@@ -29,7 +29,8 @@ namespace agentinogql
 	Forwards every request to the agent named by the \c clientid header, like
 	\ref CTerminalControllerProxyComp, and adds what only the server can decide:
 	- TLS: a session is refused unless the server runs with TLS (\c SslConfiguration,
-	  parameter \c EnableSsl) or \c AllowWithoutTls is enabled (test setups). Signaling
+	  parameter \c EnableSsl) or \c AllowWithoutTls is enabled (on by default for now; to be
+	  turned off on servers reachable from outside the local network). Signaling
 	  carries the DTLS fingerprints of the peers: over plain HTTP anyone on the path could
 	  replace them and read the screen.
 	- The operator name shown to the user comes from the authenticated user, never from the
