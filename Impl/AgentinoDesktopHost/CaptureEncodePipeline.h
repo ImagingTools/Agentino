@@ -1,5 +1,6 @@
 #pragma once
 
+#include "H264SliceQp.h"
 #include "Options.h"
 #include "Platform.h"
 
@@ -35,6 +36,7 @@ struct PipelineStats
 	double encodeMsMax = 0;
 	int keyFrames = 0;
 	int refinedFrames = 0;  ///< Frames of a still screen encoded again (see StaticRefinement).
+	int keepAliveFrames = 0; ///< Frames of a still screen sent so that the browser does not ask for a key frame.
 	uint32_t targetBitrate = 0;
 };
 
@@ -111,8 +113,14 @@ private:
 	std::atomic<int64_t> m_encodedBytes{0};
 	std::atomic<int> m_keyFrames{0};
 	int m_refinedFrames = 0;
-	/// Size of the latest encoded frame, for StaticRefinement.
+	int m_keepAliveFrames = 0;
+	/// Size and QP (-1: unknown) of the latest encoded frame, for StaticRefinement.
 	std::atomic<int64_t> m_lastFrameBytes{0};
+	std::atomic<int> m_lastFrameQp{-1};
+	/// The slice QP changed between frames: it tells something (Quick Sync keeps it at 26 and varies the QP of the macroblocks).
+	std::atomic<bool> m_sliceQpVaries{false};
+	H264SliceQp m_qpReader; // OnEncoded only
+	int m_refinementsLogged = 0;
 	std::atomic<int64_t> m_encodeUsSum{0};
 	std::atomic<int64_t> m_encodeUsMax{0};
 };

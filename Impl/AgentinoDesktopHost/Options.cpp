@@ -84,6 +84,9 @@ bool Options::Parse(const std::vector<std::string>& arguments, std::string& erro
 		else if (arg == "--refine-delay"){
 			if (!number(refineDelayMs)) return false;
 		}
+		else if (arg == "--keep-alive"){
+			if (!number(keepAliveMs)) return false;
+		}
 		else if (arg == "--bitrate"){
 			if (!kbps(startBitrate)) return false;
 		}
@@ -166,6 +169,10 @@ bool Options::Parse(const std::vector<std::string>& arguments, std::string& erro
 		error = "--refine-delay must be 0..10000 ms";
 		return false;
 	}
+	if (keepAliveMs < 0 || keepAliveMs > 2500){
+		error = "--keep-alive must be 0..2500 ms (the browser asks for a key frame after 3 s without a frame)";
+		return false;
+	}
 	if (minBitrate > maxBitrate){
 		error = "--min-bitrate must not exceed --max-bitrate";
 		return false;
@@ -216,8 +223,9 @@ std::string Options::Usage()
 		"  --monitor N            output index over all adapters (primary)\n"
 		"  --fps N                encode frame rate cap (60)\n"
 		"  --max-width N          downscale wider screens, 0 = native (1920)\n"
-		"  --refine-frames N      encode a still screen again up to N times to sharpen it, 0 = off (20)\n"
+		"  --refine-frames N      encode a still screen again up to N times to sharpen it, 0 = off (30)\n"
 		"  --refine-delay MS      still screen for this long before refining (100)\n"
+		"  --keep-alive MS        still screen: the last image again after MS without a frame, 0 = off (1000)\n"
 		"  --bitrate KBPS         start bitrate (6000)\n"
 		"  --min-bitrate KBPS     lower bound of the adaptive bitrate (500)\n"
 		"  --max-bitrate KBPS     upper bound of the adaptive bitrate (20000)\n"

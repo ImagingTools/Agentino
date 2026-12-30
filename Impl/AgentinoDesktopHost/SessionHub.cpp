@@ -337,14 +337,16 @@ void SessionHub::OnPipelineStats(const PipelineStats& stats)
 			{"encMaxMs", Round(stats.encodeMsMax, 0.01)},
 			{"keyFrames", stats.keyFrames},
 			{"refined", stats.refinedFrames},
+			{"keepAlive", stats.keepAliveFrames},
 			{"target", stats.targetBitrate},
 			{"remb", session->Remb()},
 		}.dump());
 	}
 
 	m_refinedFramesLogged += stats.refinedFrames;
+	m_keepAliveFramesLogged += stats.keepAliveFrames;
 	if (!sessions.empty() && ++m_statsCounter % 5 == 0){
-		Log("stats: capture {:.0f} fps, encode {:.0f} fps, {:.0f} kbps (target {}), encode {:.1f}/{:.1f} ms avg/max, refined {} in 5 s, viewers {}",
+		Log("stats: capture {:.0f} fps, encode {:.0f} fps, {:.0f} kbps (target {}), encode {:.1f}/{:.1f} ms avg/max, refined {}, keep-alive {} in 5 s, viewers {}",
 					stats.captureFps,
 					stats.encodedFps,
 					stats.kbps,
@@ -352,8 +354,10 @@ void SessionHub::OnPipelineStats(const PipelineStats& stats)
 					stats.encodeMsAvg,
 					stats.encodeMsMax,
 					m_refinedFramesLogged,
+					m_keepAliveFramesLogged,
 					sessions.size());
 		m_refinedFramesLogged = 0;
+		m_keepAliveFramesLogged = 0;
 	}
 }
 
@@ -431,9 +435,6 @@ void SessionHub::OnSessionConnectionChanged(int sessionId, bool connected)
 void SessionHub::OnKeyFrameRequest(int sessionId, const char* reason)
 {
 	const int requests = ++m_keyFrameRequests;
-	if (requests % 20 == 1){
-		Log("Viewer {}: key frame requested ({}), {} requests so far", sessionId, reason, requests);
-	}
 
 	// Bursts of PLI during packet loss would otherwise produce a key frame per request.
 	const int64_t now = clock::TicksNow();
@@ -442,6 +443,12 @@ void SessionHub::OnKeyFrameRequest(int sessionId, const char* reason)
 		return;
 	}
 	m_lastKeyFrameTicks = now;
+
+	// Every key frame made, the first 100 of a session; then every 20th (long packet loss)
+	const int keyFrames = ++m_keyFramesMade;
+	if (keyFrames <= 100 || keyFrames % 20 == 0){
+		Log("Viewer {}: key frame requested ({}), {} key frames and {} requests so far", sessionId, reason, keyFrames, requests);
+	}
 
 	if (m_pipeline){
 		m_pipeline->RequestKeyFrame();

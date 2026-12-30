@@ -212,6 +212,7 @@ void CaptureEncodePipeline::Run()
 	bool pendingKeyFrame = true;
 	int64_t latestCaptureTicks = 0;
 	StaticRefinement refinement(m_options.refineFrames, m_options.refineDelayMs);
+	double lastEncodeMs = 0;
 
 	while (m_running){
 		if (m_monitorChanged.exchange(false) && m_capture != nullptr){
@@ -226,6 +227,8 @@ void CaptureEncodePipeline::Run()
 			dirty = false;
 			pendingKeyFrame = true;
 			refinement.Cancel();
+			// The Microsoft software encoder goes far over the budget with a sharp picture, Quick Sync with a blurred one
+			refinement.SetSkipAfterOvershoot(!m_encoder->IsHardware());
 		}
 
 		double nowMs = clock::TicksToMs(clock::TicksNow());
@@ -275,13 +278,23 @@ void CaptureEncodePipeline::Run()
 		nowMs = clock::TicksToMs(clock::TicksNow());
 		if (!dirty && nowMs >= nextEncodeMs && m_capture->HasFrame()){
 			const double frameBudgetBytes = static_cast<double>(m_appliedBitrate) / 8.0 / m_options.fps;
-			if (refinement.IsDue(nowMs, m_lastFrameBytes, frameBudgetBytes)){
+			if (refinement.IsDue(nowMs, m_lastFrameBytes, m_sliceQpVaries ? m_lastFrameQp.load() : -1, frameBudgetBytes)){
 				// Still screen: the same image again sharpens what the bitrate blurred.
 				if (m_encoder->Encode(*m_capture, clock::TicksNow(), false)){
 					++m_refinedFrames;
 				}
 				refinement.OnRefined();
+				lastEncodeMs = nowMs;
 				nextEncodeMs = (nowMs - nextEncodeMs > frameIntervalMs) ? nowMs + frameIntervalMs : nextEncodeMs + frameIntervalMs;
+			}
+			else if (m_options.keepAliveMs > 0 && !refinement.IsActive() && nowMs - lastEncodeMs >= m_options.keepAliveMs){
+				// Still screen: without a frame for 3 s the browser asks for a key frame, which within the
+				// budget comes out blurred. The same image as a P frame is nearly empty and keeps the picture.
+				if (m_encoder->Encode(*m_capture, clock::TicksNow(), false)){
+					++m_keepAliveFrames;
+				}
+				lastEncodeMs = nowMs;
+				nextEncodeMs = nowMs + frameIntervalMs;
 			}
 		}
 		else if (dirty && nowMs >= nextEncodeMs){
@@ -289,9 +302,23 @@ void CaptureEncodePipeline::Run()
 				pendingKeyFrame = false;
 				refinement.Start(nowMs);
 			}
+			lastEncodeMs = nowMs;
 			dirty = false;
 			// Keep the cadence, but don't burst after an idle period.
 			nextEncodeMs = (nowMs - nextEncodeMs > frameIntervalMs) ? nowMs + frameIntervalMs : nextEncodeMs + frameIntervalMs;
+		}
+
+		StaticRefinement::Summary summary;
+		if (refinement.TakeSummary(summary) && m_refinementsLogged < 200){
+			++m_refinementsLogged;
+			const std::string qp = summary.startQp >= 0 ? std::format(", QP {} -> {}", summary.startQp, summary.endQp) : std::string();
+			Log("refinement: {} frames, {}{}, {} -> {} bytes{}",
+						summary.frames,
+						summary.reason,
+						qp,
+						summary.startBytes,
+						summary.endBytes,
+						m_refinementsLogged == 200 ? " (no more refinement lines in this session)" : "");
 		}
 
 		if (nowMs - statsStartMs >= 1000.0){
@@ -309,6 +336,11 @@ void CaptureEncodePipeline::OnEncoded(EncodedFrame&& frame)
 	++m_encodedFrames;
 	m_encodedBytes += static_cast<int64_t>(frame.data.size());
 	m_lastFrameBytes = static_cast<int64_t>(frame.data.size());
+	const int qp = m_qpReader.FrameQp(frame.data);
+	const int previousQp = m_lastFrameQp.exchange(qp);
+	if (qp >= 0 && previousQp >= 0 && qp != previousQp){
+		m_sliceQpVaries = true;
+	}
 	if (frame.keyFrame){
 		++m_keyFrames;
 	}
@@ -335,9 +367,11 @@ void CaptureEncodePipeline::PublishStats(double elapsedMs)
 	stats.encodeMsMax = static_cast<double>(m_encodeUsMax.exchange(0)) / 1000.0;
 	stats.keyFrames = m_keyFrames.exchange(0);
 	stats.refinedFrames = m_refinedFrames;
+	stats.keepAliveFrames = m_keepAliveFrames;
 	stats.targetBitrate = m_appliedBitrate;
 	m_capturedFrames = 0;
 	m_refinedFrames = 0;
+	m_keepAliveFrames = 0;
 
 	m_listener.OnPipelineStats(stats);
 }

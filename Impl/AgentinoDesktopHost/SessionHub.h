@@ -133,7 +133,9 @@ private:
 	int m_increaseLogCounter = 0;
 	std::atomic<int> m_statsCounter{0};
 	int m_refinedFramesLogged = 0; // OnPipelineStats only (the pipeline thread)
+	int m_keepAliveFramesLogged = 0;
 	std::atomic<int> m_keyFrameRequests{0};
+	std::atomic<int> m_keyFramesMade{0};
 	std::atomic<int64_t> m_lastKeyFrameTicks{0};
 };
 

@@ -5,6 +5,7 @@
 
 #include "../BitrateControl.h"
 #include "../H264Bitstream.h"
+#include "../H264SliceQp.h"
 #include "../ImageConvert.h"
 #include "../KeyCodes.h"
 #include "../Mac/InputState.h"
@@ -459,59 +460,209 @@ void TestBitrateControl()
 void TestStaticRefinement()
 {
 	const double budget = 40'000; // 20 Mbit/s at 60 fps
+	StaticRefinement::Summary summary;
 
 	StaticRefinement refinement(5, 100);
 	CHECK(!refinement.IsActive());
-	CHECK(!refinement.IsDue(0, 0, budget));
+	CHECK(!refinement.IsDue(0, 0, -1, budget));
 
 	// Due after the delay only.
 	refinement.Start(1000);
 	CHECK(refinement.IsActive());
-	CHECK(!refinement.IsDue(1050, 40'000, budget));
-	CHECK(refinement.IsDue(1100, 40'000, budget));
+	CHECK(!refinement.IsDue(1050, 40'000, 38, budget));
+	CHECK(refinement.IsDue(1100, 40'000, 38, budget));
 
 	// Frames at the budget (blurred picture): up to the limit.
 	for (int i = 0; i < 5; ++i){
-		CHECK(refinement.IsDue(1100 + i * 17, 40'000, budget));
+		CHECK(refinement.IsDue(1100 + i * 17, 40'000, 38 - i, budget));
 		refinement.OnRefined();
 	}
 	CHECK(!refinement.IsActive());
-	CHECK(!refinement.IsDue(2000, 40'000, budget));
+	CHECK(!refinement.IsDue(2000, 40'000, 30, budget));
+	CHECK(refinement.TakeSummary(summary));
+	CHECK(summary.frames == 5);
+	CHECK(std::string(summary.reason) == "limit");
+	CHECK(summary.startQp == 38);
+	CHECK(summary.endQp == 34);
+	CHECK(!refinement.TakeSummary(summary));
 
-	// A small output ends it, but not before MinFrames (the output of an asynchronous encoder lags).
+	// A small output at a low QP ends it, but not before MinFrames (the output of an asynchronous encoder lags).
 	refinement.Start(3000);
-	CHECK(refinement.IsDue(3100, 500, budget));
+	CHECK(refinement.IsDue(3100, 500, 28, budget));
 	refinement.OnRefined();
-	CHECK(refinement.IsDue(3117, 500, budget));
+	CHECK(refinement.IsDue(3117, 500, 28, budget));
 	refinement.OnRefined();
-	CHECK(!refinement.IsDue(3134, 500, budget));
+	CHECK(!refinement.IsDue(3134, 500, 28, budget));
 	CHECK(!refinement.IsActive());
+	CHECK(refinement.TakeSummary(summary));
+	CHECK(summary.frames == 2);
+	CHECK(std::string(summary.reason) == "converged");
 
-	// Output over a quarter of the budget goes on.
+	// Unknown QP: the size alone ends it. Small: under 1/16 of the budget (2.5 KB here).
+	refinement.Start(3500);
+	refinement.OnRefined();
+	refinement.OnRefined();
+	CHECK(refinement.IsDue(3700, 10'000, -1, budget)); // a quarter of the budget: Quick Sync still adds detail
+	CHECK(refinement.IsDue(3717, 3'000, -1, budget));
+	CHECK(!refinement.IsDue(3734, 2'400, -1, budget));
+	CHECK(refinement.TakeSummary(summary));
+	CHECK(std::string(summary.reason) == "converged");
+
+	// At a low bitrate MinSmallBytes is the limit: 1/16 of 12.5 KB would be under 800 bytes.
+	refinement.Start(3800);
+	refinement.OnRefined();
+	refinement.OnRefined();
+	CHECK(refinement.IsDue(3900, 1'600, -1, 12'500));
+	CHECK(!refinement.IsDue(3917, 1'400, -1, 12'500));
+	CHECK(refinement.TakeSummary(summary));
+
+	// A small output at a high QP goes on: the hardware encoder lowers the QP step by step.
 	refinement.Start(4000);
 	refinement.OnRefined();
 	refinement.OnRefined();
-	CHECK(refinement.IsDue(4200, 12'000, budget));
+	CHECK(refinement.IsDue(4200, 500, 36, budget));
+	// Output over the small limit goes on at any QP.
+	CHECK(refinement.IsDue(4217, 5'000, 25, budget));
 
-	// A changed frame over twice the budget: sharp already, no refinement.
-	refinement.Start(4500);
-	CHECK(!refinement.IsDue(4550, 100'000, budget));
-	CHECK(refinement.IsActive()); // not decided before the delay
-	CHECK(!refinement.IsDue(4600, 100'000, budget));
-	CHECK(!refinement.IsActive());
-	refinement.Start(4700);
-	CHECK(refinement.IsDue(4800, 80'000, budget));
-
-	// A new image cancels it.
+	// A new image cancels it; the refinement that began is summarized.
 	refinement.Cancel();
 	CHECK(!refinement.IsActive());
-	CHECK(!refinement.IsDue(5000, 40'000, budget));
+	CHECK(!refinement.IsDue(5000, 40'000, 30, budget));
+	CHECK(refinement.TakeSummary(summary));
+	CHECK(std::string(summary.reason) == "interrupted");
+	// Cancelled before its delay passed: nothing to summarize.
+	refinement.Start(5100);
+	refinement.Cancel();
+	CHECK(!refinement.TakeSummary(summary));
+
+	// A changed frame over twice the budget: refined by default (hardware: Quick Sync blurs it anyway).
+	refinement.Start(6000);
+	CHECK(refinement.IsDue(6100, 100'000, 40, budget));
+	refinement.Cancel();
+	refinement.TakeSummary(summary);
+
+	// Software encoder: sharp already, no refinement.
+	refinement.SetSkipAfterOvershoot(true);
+	refinement.Start(6500);
+	CHECK(!refinement.IsDue(6550, 100'000, 30, budget));
+	CHECK(refinement.IsActive()); // not decided before the delay
+	CHECK(!refinement.IsDue(6600, 100'000, 30, budget));
+	CHECK(!refinement.IsActive());
+	CHECK(refinement.TakeSummary(summary));
+	CHECK(std::string(summary.reason) == "overshoot");
+	CHECK(summary.frames == 0);
+	refinement.Start(6700);
+	CHECK(refinement.IsDue(6800, 80'000, 30, budget));
 
 	// Off.
 	StaticRefinement off(0, 100);
 	off.Start(0);
 	CHECK(!off.IsActive());
-	CHECK(!off.IsDue(1000, 40'000, budget));
+	CHECK(!off.IsDue(1000, 40'000, 40, budget));
+}
+
+/// Writes the bits of an RBSP and makes a NAL unit of it, for the tests of H264SliceQp.
+class NalWriter
+{
+public:
+	NalWriter& Bits(uint32_t value, int count)
+	{
+		for (int i = count - 1; i >= 0; --i){
+			m_bits.push_back(((value >> i) & 1u) != 0);
+		}
+		return *this;
+	}
+	NalWriter& Ue(uint32_t value)
+	{
+		const uint32_t code = value + 1;
+		int length = 0;
+		while ((code >> length) > 1){
+			++length;
+		}
+		Bits(0, length);
+		return Bits(code, length + 1);
+	}
+	NalWriter& Se(int32_t value)
+	{
+		return Ue(value > 0 ? static_cast<uint32_t>(value) * 2 - 1 : static_cast<uint32_t>(-value) * 2);
+	}
+	NalWriter& ZeroBytes(int count)
+	{
+		Align();
+		return Bits(0, count * 8);
+	}
+
+	/// Start code, header, RBSP with the trailing bits and emulation prevention.
+	void AppendTo(std::vector<std::byte>& stream, int nalRefIdc, int nalType)
+	{
+		Bits(1, 1);
+		Align();
+		std::vector<uint8_t> rbsp;
+		for (size_t i = 0; i < m_bits.size(); i += 8){
+			uint8_t byte = 0;
+			for (size_t bit = 0; bit < 8; ++bit){
+				byte = static_cast<uint8_t>((byte << 1) | (m_bits[i + bit] ? 1 : 0));
+			}
+			rbsp.push_back(byte);
+		}
+		for (const uint8_t byte : {uint8_t{0}, uint8_t{0}, uint8_t{0}, uint8_t{1}, static_cast<uint8_t>((nalRefIdc << 5) | nalType)}){
+			stream.push_back(std::byte{byte});
+		}
+		int zeros = 0;
+		for (const uint8_t byte : rbsp){
+			if (zeros >= 2 && byte <= 3){
+				stream.push_back(std::byte{3});
+				zeros = 0;
+			}
+			stream.push_back(std::byte{byte});
+			zeros = byte == 0 ? zeros + 1 : 0;
+		}
+	}
+
+private:
+	void Align()
+	{
+		while (m_bits.size() % 8 != 0){
+			m_bits.push_back(false);
+		}
+	}
+
+	std::vector<bool> m_bits;
+};
+
+void TestH264SliceQp()
+{
+	// Constrained Baseline as Quick Sync and the Microsoft encoder write it: POC type 2, CAVLC.
+	std::vector<std::byte> idr;
+	NalWriter().Bits(66, 8).Bits(0xc0, 8).Bits(40, 8).Ue(0).Ue(0).Ue(2).Ue(1).Bits(0, 1).Ue(119).Ue(67).Bits(1, 1).Bits(1, 1)
+				.Bits(1, 1).Ue(0).Ue(0).Ue(0).Ue(4).Bits(0, 1).AppendTo(idr, 3, 7); // SPS
+	NalWriter().Ue(0).Ue(0).Bits(0, 1).Bits(0, 1).Ue(0).Ue(0).Ue(0).Bits(0, 1).Bits(0, 2).Se(-4).Se(0).Se(0)
+				.Bits(1, 1).Bits(0, 1).Bits(0, 1).AppendTo(idr, 3, 8); // PPS, pic_init_qp 22
+	NalWriter().Ue(0).Ue(7).Ue(0).Bits(0, 4).Ue(0).Bits(0, 1).Bits(0, 1).Se(6).ZeroBytes(8).AppendTo(idr, 3, 5); // I slice, QP 28
+
+	H264SliceQp reader;
+	CHECK(reader.FrameQp(idr) == 28);
+
+	// P frame of two slices (QP 37 and 35), later in the stream: the parameter sets are known.
+	std::vector<std::byte> p;
+	NalWriter().Ue(0).Ue(5).Ue(0).Bits(1, 4).Bits(0, 1).Bits(0, 1).Bits(0, 1).Se(15).ZeroBytes(4).AppendTo(p, 2, 1);
+	NalWriter().Ue(4080).Ue(5).Ue(0).Bits(1, 4).Bits(0, 1).Bits(0, 1).Bits(0, 1).Se(13).ZeroBytes(4).AppendTo(p, 2, 1);
+	CHECK(reader.FrameQp(p) == 36);
+
+	// Without the parameter sets the QP is unknown.
+	H264SliceQp fresh;
+	CHECK(fresh.FrameQp(p) == -1);
+	CHECK(fresh.FrameQp({}) == -1);
+
+	// High profile, POC type 0, CABAC, a non-reference P slice with an override of the references.
+	std::vector<std::byte> high;
+	NalWriter().Bits(100, 8).Bits(0, 8).Bits(40, 8).Ue(0).Ue(1).Ue(0).Ue(0).Bits(0, 1).Bits(0, 1).Ue(2).Ue(0).Ue(2)
+				.Ue(1).Bits(0, 1).Ue(119).Ue(67).Bits(1, 1).Bits(1, 1).Bits(0, 1).Bits(0, 1).AppendTo(high, 3, 7);
+	NalWriter().Ue(0).Ue(0).Bits(1, 1).Bits(0, 1).Ue(0).Ue(0).Ue(0).Bits(0, 1).Bits(0, 2).Se(0).Se(0).Se(0)
+				.Bits(1, 1).Bits(0, 1).Bits(0, 1).AppendTo(high, 3, 8);
+	NalWriter().Ue(0).Ue(0).Ue(0).Bits(5, 6).Bits(10, 6).Bits(1, 1).Ue(0).Bits(0, 1).Ue(1).Se(-3).ZeroBytes(4).AppendTo(high, 0, 1);
+	H264SliceQp highReader;
+	CHECK(highReader.FrameQp(high) == 23);
 }
 
 int main()
@@ -528,6 +679,7 @@ int main()
 	TestModifiers();
 	TestBitrateControl();
 	TestStaticRefinement();
+	TestH264SliceQp();
 
 	if (g_failures != 0){
 		std::printf("%d check(s) failed\n", g_failures);
