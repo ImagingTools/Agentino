@@ -34,6 +34,7 @@ struct PipelineStats
 	double encodeMsAvg = 0;
 	double encodeMsMax = 0;
 	int keyFrames = 0;
+	int refinedFrames = 0;  ///< Frames of a still screen encoded again (see StaticRefinement).
 	uint32_t targetBitrate = 0;
 };
 
@@ -109,6 +110,9 @@ private:
 	std::atomic<int> m_encodedFrames{0};
 	std::atomic<int64_t> m_encodedBytes{0};
 	std::atomic<int> m_keyFrames{0};
+	int m_refinedFrames = 0;
+	/// Size of the latest encoded frame, for StaticRefinement.
+	std::atomic<int64_t> m_lastFrameBytes{0};
 	std::atomic<int64_t> m_encodeUsSum{0};
 	std::atomic<int64_t> m_encodeUsMax{0};
 };

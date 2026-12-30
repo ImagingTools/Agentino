@@ -336,20 +336,24 @@ void SessionHub::OnPipelineStats(const PipelineStats& stats)
 			{"encMs", Round(stats.encodeMsAvg, 0.01)},
 			{"encMaxMs", Round(stats.encodeMsMax, 0.01)},
 			{"keyFrames", stats.keyFrames},
+			{"refined", stats.refinedFrames},
 			{"target", stats.targetBitrate},
 			{"remb", session->Remb()},
 		}.dump());
 	}
 
+	m_refinedFramesLogged += stats.refinedFrames;
 	if (!sessions.empty() && ++m_statsCounter % 5 == 0){
-		Log("stats: capture {:.0f} fps, encode {:.0f} fps, {:.0f} kbps (target {}), encode {:.1f}/{:.1f} ms avg/max, viewers {}",
+		Log("stats: capture {:.0f} fps, encode {:.0f} fps, {:.0f} kbps (target {}), encode {:.1f}/{:.1f} ms avg/max, refined {} in 5 s, viewers {}",
 					stats.captureFps,
 					stats.encodedFps,
 					stats.kbps,
 					stats.targetBitrate / 1000,
 					stats.encodeMsAvg,
 					stats.encodeMsMax,
+					m_refinedFramesLogged,
 					sessions.size());
+		m_refinedFramesLogged = 0;
 	}
 }
 

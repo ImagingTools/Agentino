@@ -2,6 +2,7 @@
 
 #include "Clock.h"
 #include "Log.h"
+#include "StaticRefinement.h"
 
 #include <algorithm>
 #include <chrono>
@@ -210,6 +211,7 @@ void CaptureEncodePipeline::Run()
 	bool dirty = false;
 	bool pendingKeyFrame = true;
 	int64_t latestCaptureTicks = 0;
+	StaticRefinement refinement(m_options.refineFrames, m_options.refineDelayMs);
 
 	while (m_running){
 		if (m_monitorChanged.exchange(false) && m_capture != nullptr){
@@ -223,10 +225,17 @@ void CaptureEncodePipeline::Run()
 			}
 			dirty = false;
 			pendingKeyFrame = true;
+			refinement.Cancel();
 		}
 
 		double nowMs = clock::TicksToMs(clock::TicksNow());
-		const unsigned timeoutMs = dirty ? static_cast<unsigned>(std::clamp(nextEncodeMs - nowMs, 0.0, frameIntervalMs)) : 100;
+		unsigned timeoutMs = 100;
+		if (dirty){
+			timeoutMs = static_cast<unsigned>(std::clamp(nextEncodeMs - nowMs, 0.0, frameIntervalMs));
+		}
+		else if (refinement.IsActive()){
+			timeoutMs = static_cast<unsigned>(std::clamp(std::max(nextEncodeMs, refinement.StartMs()) - nowMs, 0.0, 100.0));
+		}
 
 		CursorUpdate cursor;
 		int64_t presentTicks = 0;
@@ -245,6 +254,7 @@ void CaptureEncodePipeline::Run()
 			dirty = true;
 			latestCaptureTicks = presentTicks != 0 ? presentTicks : clock::TicksNow();
 			++m_capturedFrames;
+			refinement.Cancel();
 		}
 
 		if (m_keyFrameRequested.exchange(false)){
@@ -263,9 +273,21 @@ void CaptureEncodePipeline::Run()
 		}
 
 		nowMs = clock::TicksToMs(clock::TicksNow());
-		if (dirty && nowMs >= nextEncodeMs){
+		if (!dirty && nowMs >= nextEncodeMs && m_capture->HasFrame()){
+			const double frameBudgetBytes = static_cast<double>(m_appliedBitrate) / 8.0 / m_options.fps;
+			if (refinement.IsDue(nowMs, m_lastFrameBytes, frameBudgetBytes)){
+				// Still screen: the same image again sharpens what the bitrate blurred.
+				if (m_encoder->Encode(*m_capture, clock::TicksNow(), false)){
+					++m_refinedFrames;
+				}
+				refinement.OnRefined();
+				nextEncodeMs = (nowMs - nextEncodeMs > frameIntervalMs) ? nowMs + frameIntervalMs : nextEncodeMs + frameIntervalMs;
+			}
+		}
+		else if (dirty && nowMs >= nextEncodeMs){
 			if (m_encoder->Encode(*m_capture, latestCaptureTicks, pendingKeyFrame)){
 				pendingKeyFrame = false;
+				refinement.Start(nowMs);
 			}
 			dirty = false;
 			// Keep the cadence, but don't burst after an idle period.
@@ -286,6 +308,7 @@ void CaptureEncodePipeline::OnEncoded(EncodedFrame&& frame)
 {
 	++m_encodedFrames;
 	m_encodedBytes += static_cast<int64_t>(frame.data.size());
+	m_lastFrameBytes = static_cast<int64_t>(frame.data.size());
 	if (frame.keyFrame){
 		++m_keyFrames;
 	}
@@ -311,8 +334,10 @@ void CaptureEncodePipeline::PublishStats(double elapsedMs)
 	stats.encodeMsAvg = encodedFrames > 0 ? static_cast<double>(encodeUsSum) / encodedFrames / 1000.0 : 0.0;
 	stats.encodeMsMax = static_cast<double>(m_encodeUsMax.exchange(0)) / 1000.0;
 	stats.keyFrames = m_keyFrames.exchange(0);
+	stats.refinedFrames = m_refinedFrames;
 	stats.targetBitrate = m_appliedBitrate;
 	m_capturedFrames = 0;
+	m_refinedFrames = 0;
 
 	m_listener.OnPipelineStats(stats);
 }
