@@ -8,7 +8,7 @@
 
 - Agentino — ветка `feature/remote-desktop-linux-mac` (в ней этапы 1 и 2 и общий для всех
   систем запуск помощника `CDesktopHostProcess`).
-- ImtCore — `main` с исправлениями защиты GraphQL (ветка `fix/graphql-require-authentication`).
+- ImtCore — `main`.
   `RemoteScreen` теперь в Agentino, ветка ImtCore `feature/remote-screen-stage2` больше не нужна.
 - Установщик агента собирается из `Install/AgentinoAgent/AgentinoAgent.iss`; рядом с агентом
   должен лежать `AgentinoDesktopHost.exe`.
