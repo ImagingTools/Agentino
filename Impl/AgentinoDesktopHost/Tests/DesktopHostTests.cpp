@@ -9,6 +9,7 @@
 #include "../KeyCodes.h"
 #include "../Mac/InputState.h"
 #include "../Posix/LaunchAgentProtocol.h"
+#include "../StaticRefinement.h"
 
 #include <nlohmann/json.hpp>
 
@@ -455,6 +456,64 @@ void TestBitrateControl()
 
 } // namespace
 
+void TestStaticRefinement()
+{
+	const double budget = 40'000; // 20 Mbit/s at 60 fps
+
+	StaticRefinement refinement(5, 100);
+	CHECK(!refinement.IsActive());
+	CHECK(!refinement.IsDue(0, 0, budget));
+
+	// Due after the delay only.
+	refinement.Start(1000);
+	CHECK(refinement.IsActive());
+	CHECK(!refinement.IsDue(1050, 40'000, budget));
+	CHECK(refinement.IsDue(1100, 40'000, budget));
+
+	// Frames at the budget (blurred picture): up to the limit.
+	for (int i = 0; i < 5; ++i){
+		CHECK(refinement.IsDue(1100 + i * 17, 40'000, budget));
+		refinement.OnRefined();
+	}
+	CHECK(!refinement.IsActive());
+	CHECK(!refinement.IsDue(2000, 40'000, budget));
+
+	// A small output ends it, but not before MinFrames (the output of an asynchronous encoder lags).
+	refinement.Start(3000);
+	CHECK(refinement.IsDue(3100, 500, budget));
+	refinement.OnRefined();
+	CHECK(refinement.IsDue(3117, 500, budget));
+	refinement.OnRefined();
+	CHECK(!refinement.IsDue(3134, 500, budget));
+	CHECK(!refinement.IsActive());
+
+	// Output over a quarter of the budget goes on.
+	refinement.Start(4000);
+	refinement.OnRefined();
+	refinement.OnRefined();
+	CHECK(refinement.IsDue(4200, 12'000, budget));
+
+	// A changed frame over twice the budget: sharp already, no refinement.
+	refinement.Start(4500);
+	CHECK(!refinement.IsDue(4550, 100'000, budget));
+	CHECK(refinement.IsActive()); // not decided before the delay
+	CHECK(!refinement.IsDue(4600, 100'000, budget));
+	CHECK(!refinement.IsActive());
+	refinement.Start(4700);
+	CHECK(refinement.IsDue(4800, 80'000, budget));
+
+	// A new image cancels it.
+	refinement.Cancel();
+	CHECK(!refinement.IsActive());
+	CHECK(!refinement.IsDue(5000, 40'000, budget));
+
+	// Off.
+	StaticRefinement off(0, 100);
+	off.Start(0);
+	CHECK(!off.IsActive());
+	CHECK(!off.IsDue(1000, 40'000, budget));
+}
+
 int main()
 {
 	TestKnownKeys();
@@ -468,6 +527,7 @@ int main()
 	TestWheel();
 	TestModifiers();
 	TestBitrateControl();
+	TestStaticRefinement();
 
 	if (g_failures != 0){
 		std::printf("%d check(s) failed\n", g_failures);
