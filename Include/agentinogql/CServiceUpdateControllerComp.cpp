@@ -1238,6 +1238,22 @@ QString CServiceUpdateControllerComp::GetOperatingSystemFamily(const QString& op
 }
 
 
+// reimplemented (imtservergql::CPermissibleGqlRequestHandlerComp)
+
+bool CServiceUpdateControllerComp::CheckPermissions(const imtgql::CGqlRequest& gqlRequest, QString& errorMessage) const
+{
+	// The agents report the installations over their connection to the server, which has no login;
+	// the handlers accept a report only from an approved agent named by the header "clientid"
+	const QByteArray commandId = gqlRequest.GetCommandId();
+	if (commandId == sdl::V1_0::agentino::CReportServiceVersionInstallationGqlRequest::GetCommandId()
+				|| commandId == sdl::V1_0::agentino::CReportServiceVersionInstallationStageGqlRequest::GetCommandId()){
+		return true;
+	}
+
+	return BaseClass::CheckPermissions(gqlRequest, errorMessage);
+}
+
+
 // private methods
 
 sdl::V1_0::agentino::CAgentServiceVersionList CServiceUpdateControllerComp::OnAgentServiceVersionsList(

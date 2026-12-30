@@ -6,7 +6,7 @@ import imtauthgui 1.0
 // The number of the new versions of the services not seen yet (ServiceVersionUpdatesModel) on the entry of the
 // "Update" page in the menu (MenuPanel, event "UpdatePageVisualStatus"). It is gone once the versions pages of
 // all the services having new versions have been opened. The new versions are asked for while the user is
-// logged in.
+// logged in and may open the "Update" page.
 Item {
 	id: root
 
@@ -14,6 +14,14 @@ Item {
 
 	// ID of the "Update" page (PageId of UpdatePage in Pages.acc)
 	property string pageId: "Update"
+
+	// The permission of the "Update" page (PagePermissions of UpdatePage in Pages.acc); the server answers the
+	// new versions only to the users holding it
+	property string pagePermission: "/AgentinoManagement/ServiceManagement/ViewServices"
+
+	function canSeeUpdates(){
+		return AuthorizationController.isLoggedIn() && PermissionsController.checkPermission(root.pagePermission)
+	}
 
 	function publishBadge(){
 		let badge = updatesModel.active ? updatesModel.formatCount(updatesModel.getNewVersionCount("", "")) : ""
@@ -38,7 +46,7 @@ Item {
 		target: AuthorizationController
 
 		function onLoggedIn(){
-			updatesModel.active = true
+			updatesModel.active = root.canSeeUpdates()
 		}
 
 		function onLoggedOut(){
@@ -47,6 +55,6 @@ Item {
 	}
 
 	Component.onCompleted: {
-		updatesModel.active = AuthorizationController.isLoggedIn()
+		updatesModel.active = root.canSeeUpdates()
 	}
 }

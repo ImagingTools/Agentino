@@ -71,7 +71,7 @@ ViewBase {
 
 	// The terminal of the lower half needs the right of the remote terminal (as "Terminal" of the agent editor):
 	// without it the lower half has the log only.
-	readonly property bool terminalAvailable: PermissionsController.checkPermission("RemoteTerminal")
+	readonly property bool terminalAvailable: PermissionsController.checkPermission("/AgentinoManagement/AgentManagement/RemoteTerminal")
 
 	Component.onCompleted: {
 		installationView.addLowerView("Log", qsTr("Log"), "Icons/EventLog")
