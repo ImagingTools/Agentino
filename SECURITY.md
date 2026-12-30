@@ -64,7 +64,7 @@ Agentino is a distributed service management system that operates over networks:
 
 ### Build Environment Security
 
-Agentino is built using CMake and QMake build systems. Users should:
+Agentino is built using CMake. Users should:
 
 - Verify the integrity of downloaded releases
 - Use trusted sources for dependencies (Qt framework, ImtCore)

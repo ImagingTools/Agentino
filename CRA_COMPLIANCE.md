@@ -94,7 +94,6 @@ Agentino's main dependencies:
 
 **Build Dependencies:**
 - CMake 3.26 or later (BSD License)
-- QMake (part of Qt)
 - Doxygen (GPL) - for documentation generation
 
 SBOM can be generated using standard tools:
