@@ -85,7 +85,23 @@
                                 <Dependencies/>
                                 <SubFeatures/>
                             </Object>
+                            <Object FeatureId="ApproveAgents" FeatureName="Approve Agents" FeatureDescription="" Optional="false">
+                                <Dependencies/>
+                                <SubFeatures/>
+                            </Object>
                             <Object FeatureId="RemoteTerminal" FeatureName="Remote Terminal" FeatureDescription="Open an interactive remote shell (cmd/PowerShell/bash) on a managed agent" Optional="false">
+                                <Dependencies/>
+                                <SubFeatures/>
+                            </Object>
+                            <Object FeatureId="RemoteDesktopView" FeatureName="Remote Desktop: View" FeatureDescription="See the screen of the logged-on user of a managed agent (the user confirms each session)" Optional="false">
+                                <Dependencies/>
+                                <SubFeatures/>
+                            </Object>
+                            <Object FeatureId="RemoteDesktopControl" FeatureName="Remote Desktop: Control" FeatureDescription="See the screen and control mouse and keyboard of the logged-on user of a managed agent (the user confirms each session)" Optional="false">
+                                <Dependencies/>
+                                <SubFeatures/>
+                            </Object>
+                            <Object FeatureId="RemoteDesktopUnattended" FeatureName="Remote Desktop: Unattended Access" FeatureDescription="Together with Remote Desktop: View or Control, connect without the user's confirmation, also to the logon and lock screen (only on computers where unattended access is allowed locally)" Optional="false">
                                 <Dependencies/>
                                 <SubFeatures/>
                             </Object>

@@ -167,6 +167,43 @@ static void FillProduct(imtlic::IProductInfo& productInfo){
 
 	agentManagementFeatureInfo->InsertSubFeature(approveAgentsFeatureInfo.PopPtr());
 
+	istd::TDelPtr<imtlic::CFeatureInfo> remoteTerminalFeatureInfo;
+	remoteTerminalFeatureInfo.SetPtr(new imtlic::CFeatureInfo);
+	remoteTerminalFeatureInfo->SetFeatureId("RemoteTerminal");
+	remoteTerminalFeatureInfo->SetFeatureName(QT_TRANSLATE_NOOP("Feature", "Remote Terminal"));
+	remoteTerminalFeatureInfo->SetFeatureDescription(QT_TRANSLATE_NOOP("Feature", "Open an interactive remote shell (cmd/PowerShell/bash) on a managed agent"));
+	remoteTerminalFeatureInfo->SetOptional(false);
+	remoteTerminalFeatureInfo->SetIsPermission(true);
+
+	agentManagementFeatureInfo->InsertSubFeature(remoteTerminalFeatureInfo.PopPtr());
+
+	istd::TDelPtr<imtlic::CFeatureInfo> remoteDesktopViewFeatureInfo;
+	remoteDesktopViewFeatureInfo.SetPtr(new imtlic::CFeatureInfo);
+	remoteDesktopViewFeatureInfo->SetFeatureId("RemoteDesktopView");
+	remoteDesktopViewFeatureInfo->SetFeatureName(QT_TRANSLATE_NOOP("Feature", "Remote Desktop: View"));
+	remoteDesktopViewFeatureInfo->SetOptional(false);
+	remoteDesktopViewFeatureInfo->SetIsPermission(true);
+
+	agentManagementFeatureInfo->InsertSubFeature(remoteDesktopViewFeatureInfo.PopPtr());
+
+	istd::TDelPtr<imtlic::CFeatureInfo> remoteDesktopControlFeatureInfo;
+	remoteDesktopControlFeatureInfo.SetPtr(new imtlic::CFeatureInfo);
+	remoteDesktopControlFeatureInfo->SetFeatureId("RemoteDesktopControl");
+	remoteDesktopControlFeatureInfo->SetFeatureName(QT_TRANSLATE_NOOP("Feature", "Remote Desktop: Control"));
+	remoteDesktopControlFeatureInfo->SetOptional(false);
+	remoteDesktopControlFeatureInfo->SetIsPermission(true);
+
+	agentManagementFeatureInfo->InsertSubFeature(remoteDesktopControlFeatureInfo.PopPtr());
+
+	istd::TDelPtr<imtlic::CFeatureInfo> remoteDesktopUnattendedFeatureInfo;
+	remoteDesktopUnattendedFeatureInfo.SetPtr(new imtlic::CFeatureInfo);
+	remoteDesktopUnattendedFeatureInfo->SetFeatureId("RemoteDesktopUnattended");
+	remoteDesktopUnattendedFeatureInfo->SetFeatureName(QT_TRANSLATE_NOOP("Feature", "Remote Desktop: Unattended Access"));
+	remoteDesktopUnattendedFeatureInfo->SetOptional(false);
+	remoteDesktopUnattendedFeatureInfo->SetIsPermission(true);
+
+	agentManagementFeatureInfo->InsertSubFeature(remoteDesktopUnattendedFeatureInfo.PopPtr());
+
 	agentinoManagementFeatureInfo->InsertSubFeature(agentManagementFeatureInfo.PopPtr());
 
 	istd::TDelPtr<imtlic::CFeatureInfo> topologyManagementFeatureInfo;

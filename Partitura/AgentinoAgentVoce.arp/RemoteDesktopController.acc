@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Acf>
+    <AcfHeader>
+        <VersionInfos>
+            <Version Id="0" Number="6500" Description="ACF"/>
+            <Version Id="1" Number="2438" Description="ACF-Solutions"/>
+            <Version Id="1023" Number="395264" Description="Qt Framework"/>
+        </VersionInfos>
+    </AcfHeader>
+    <Description>Agent-side remote desktop: the session manager that runs AgentinoDesktopHost in the session of the console user and relays its signaling and state. A direct AgentServer sibling for the same reason as TerminalController: its state must survive across the GraphQL requests of one session.</Description>
+    <Keywords>RemoteDesktop Remote Desktop Agent Company='ImagingTools' Project='Agentino'</Keywords>
+    <ElementsList>
+        <Element Id="RemoteDesktopSessionManager" PackageId="AgentinoDataPck" ComponentId="RemoteDesktopSessionManager">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+    </ElementsList>
+    <EmbeddedRegistriesList/>
+    <ExportedInterfaces>
+        <Interface InterfaceId="agentinodata::IRemoteDesktopController" ComponentId="RemoteDesktopSessionManager"/>
+    </ExportedInterfaces>
+    <ExportedComponents>
+        <Component ExportedId="RemoteDesktopSessionManager" ComponentId="RemoteDesktopSessionManager"/>
+    </ExportedComponents>
+</Acf>

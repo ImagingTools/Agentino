@@ -68,6 +68,15 @@
         <Element Id="AgentinoHandlers" PackageId="AgentinoVoce" ComponentId="Handlers">
             <Data IsEnabled="true" Flags="2">
                 <AttributeInfoMap>
+                    <AttributeInfo Id="AllowRemoteDesktopWithoutTls" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/AllowRemoteDesktopWithoutTls"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RemoteDesktopIceServers" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/RemoteDesktopIceServers"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RemoteDesktopTurnSecret" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/RemoteDesktopTurnSecret"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="AdminCollections" Type="Reference[]" ExportId="">
                         <Data IsEnabled="true">
                             <Values>
@@ -134,6 +143,9 @@
                     </AttributeInfo>
                     <AttributeInfo Id="SecurityAuditLog" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="SecurityAuditLog"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="SslConfiguration" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/FileBasedSslConfiguration"/>
                     </AttributeInfo>
                     <AttributeInfo Id="ServerConnectionInterface" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ServerSettings/ServerConnectionInterface"/>
@@ -867,6 +879,15 @@
                     <AttributeInfo Id="Model" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="AgentChangeObserver"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="ReadPermissions" Type="Id[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>/AgentinoManagement/AgentManagement/ViewAgents</Value>
+                                <Value>/AgentinoManagement/ServiceManagement/ViewServices</Value>
+                                <Value>/AgentinoManagement/TopologyManagement/ViewTopology</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
                     <AttributeInfo Id="RequestManager" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="WebSocketServerFramework"/>
                     </AttributeInfo>
@@ -1044,6 +1065,9 @@
                     <AttributeInfo Id="AuthenticationManager" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="AuthenticationManager"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="DenyAnonymousSubscriptions" Type="Boolean" ExportId="">
+                        <Data IsEnabled="true" Value="true"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="GqlSubscriberControllers" Type="Reference[]" ExportId="">
                         <Data IsEnabled="true">
                             <Values>
@@ -1061,6 +1085,7 @@
                                 <Value>ServiceStatusSubscriberController</Value>
                                 <Value>Subscribers/LogSubscriberProxyController</Value>
                                 <Value>Subscribers/TerminalOutputSubscriberProxy</Value>
+                                <Value>Subscribers/RemoteDesktopEventsSubscriberProxy</Value>
                                 <Value>RoleCollectionDocumentService</Value>
                                 <Value>UserCollectionDocumentService</Value>
                                 <Value>UserGroupCollectionDocumentService</Value>
@@ -1203,6 +1228,15 @@
                                 <AttributeInfo Id="Model" Type="Reference" ExportId="AgentRepository">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
+                                <AttributeInfo Id="ReadPermissions" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>/AgentinoManagement/AgentManagement/ViewAgents</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/ViewServices</Value>
+                                            <Value>/AgentinoManagement/TopologyManagement/ViewTopology</Value>
+                                        </Values>
+                                    </Data>
+                                </AttributeInfo>
                                 <AttributeInfo Id="RequestManager" Type="Reference" ExportId="RequestManager">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
@@ -1227,6 +1261,15 @@
                                 </AttributeInfo>
                                 <AttributeInfo Id="Model" Type="Reference" ExportId="AgentStatusRepository">
                                     <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="ReadPermissions" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>/AgentinoManagement/AgentManagement/ViewAgents</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/ViewServices</Value>
+                                            <Value>/AgentinoManagement/TopologyManagement/ViewTopology</Value>
+                                        </Values>
+                                    </Data>
                                 </AttributeInfo>
                                 <AttributeInfo Id="RequestManager" Type="Reference" ExportId="RequestManager">
                                     <Data IsEnabled="false"/>
@@ -1277,6 +1320,14 @@
                                 </AttributeInfo>
                                 <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                                     <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="ReadPermissions" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>/AgentinoManagement/AgentManagement/ViewAgents</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/ViewServices</Value>
+                                        </Values>
+                                    </Data>
                                 </AttributeInfo>
                                 <AttributeInfo Id="RequestManager" Type="Reference" ExportId="RequestManager">
                                     <Data IsEnabled="false"/>
@@ -1331,6 +1382,15 @@
                                 <AttributeInfo Id="ObjectCollection" Type="Reference" ExportId="ObjectCollection">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
+                                <AttributeInfo Id="ReadPermissions" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>/AgentinoManagement/AgentManagement/ViewAgents</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/ViewServices</Value>
+                                            <Value>/AgentinoManagement/TopologyManagement/ViewTopology</Value>
+                                        </Values>
+                                    </Data>
+                                </AttributeInfo>
                                 <AttributeInfo Id="RequestManager" Type="Reference" ExportId="RequestManager">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
@@ -1362,6 +1422,15 @@
                                 <AttributeInfo Id="ObjectCollection" Type="Reference" ExportId="ServiceStatusRepository">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
+                                <AttributeInfo Id="ReadPermissions" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>/AgentinoManagement/AgentManagement/ViewAgents</Value>
+                                            <Value>/AgentinoManagement/ServiceManagement/ViewServices</Value>
+                                            <Value>/AgentinoManagement/TopologyManagement/ViewTopology</Value>
+                                        </Values>
+                                    </Data>
+                                </AttributeInfo>
                                 <AttributeInfo Id="RequestManager" Type="Reference" ExportId="RequestManager">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
@@ -1390,7 +1459,47 @@
                                 <AttributeInfo Id="Model" Type="Reference" ExportId="ServiceVersionUpdates">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
+                                <AttributeInfo Id="ReadPermissions" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>/AgentinoManagement/ServiceManagement/ViewServices</Value>
+                                        </Values>
+                                    </Data>
+                                </AttributeInfo>
                                 <AttributeInfo Id="RequestManager" Type="Reference" ExportId="RequestManager">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="TracingConfiguration" Type="Reference" ExportId="TracingConfiguration">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                            </AttributeInfoMap>
+                        </Data>
+                    </Element>
+                    <Element Id="RemoteDesktopEventsSubscriberProxy" PackageId="AgentinoGqlPck" ComponentId="RemoteDesktopEventsSubscriberProxy">
+                        <Data IsEnabled="true" Flags="0">
+                            <AttributeInfoMap>
+                                <AttributeInfo Id="CommandIds" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>OnRemoteDesktopEventsChanged</Value>
+                                        </Values>
+                                    </Data>
+                                </AttributeInfo>
+                                <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="ReadPermissions" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>/AgentinoManagement/AgentManagement/RemoteDesktopView</Value>
+                                            <Value>/AgentinoManagement/AgentManagement/RemoteDesktopControl</Value>
+                                        </Values>
+                                    </Data>
+                                </AttributeInfo>
+                                <AttributeInfo Id="RequestManager" Type="Reference" ExportId="RequestManager">
+                                    <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="SubscriptionManager" Type="Reference" ExportId="SubscriptionManager">
                                     <Data IsEnabled="false"/>
                                 </AttributeInfo>
                                 <AttributeInfo Id="TracingConfiguration" Type="Reference" ExportId="TracingConfiguration">
@@ -1411,6 +1520,13 @@
                                 </AttributeInfo>
                                 <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                                     <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="ReadPermissions" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>/AgentinoManagement/AgentManagement/RemoteTerminal</Value>
+                                        </Values>
+                                    </Data>
                                 </AttributeInfo>
                                 <AttributeInfo Id="RequestManager" Type="Reference" ExportId="RequestManager">
                                     <Data IsEnabled="false"/>
@@ -1439,6 +1555,13 @@
                                 </AttributeInfo>
                                 <AttributeInfo Id="Model" Type="Reference" ExportId="TopologyCollection">
                                     <Data IsEnabled="false"/>
+                                </AttributeInfo>
+                                <AttributeInfo Id="ReadPermissions" Type="Id[]" ExportId="">
+                                    <Data IsEnabled="true">
+                                        <Values>
+                                            <Value>/AgentinoManagement/TopologyManagement/ViewTopology</Value>
+                                        </Values>
+                                    </Data>
                                 </AttributeInfo>
                                 <AttributeInfo Id="RequestManager" Type="Reference" ExportId="RequestManager">
                                     <Data IsEnabled="false"/>
@@ -1508,6 +1631,7 @@
                     <Component ExportedId="ServiceCollectionSubscriberController" ComponentId="ServiceCollectionSubscriberController"/>
                     <Component ExportedId="ServiceStatusCollectionSubscriberController" ComponentId="ServiceStatusCollectionSubscriberController"/>
                     <Component ExportedId="ServiceVersionUpdatesSubscriber" ComponentId="ServiceVersionUpdatesSubscriber"/>
+                    <Component ExportedId="RemoteDesktopEventsSubscriberProxy" ComponentId="RemoteDesktopEventsSubscriberProxy"/>
                     <Component ExportedId="TerminalOutputSubscriberProxy" ComponentId="TerminalOutputSubscriberProxy"/>
                     <Component ExportedId="TopologySubscriber" ComponentId="TopologySubscriber"/>
                     <Component ExportedId="UserGroupsSubscriberController" ComponentId="UserGroupsSubscriberController"/>

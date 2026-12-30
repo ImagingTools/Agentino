@@ -29,6 +29,12 @@ DocumentViewBase {
 	// any Save).
 	property bool isNewAgent: true
 
+	// ViewAgents opens the editor; changing the fields needs ChangeAgent (AddAgent for a new agent),
+	// the same permissions that enable Save
+	readOnly: !PermissionsController.checkPermission(isNewAgent
+				? "/AgentinoManagement/AgentManagement/EditAgent/AddAgent"
+				: "/AgentinoManagement/AgentManagement/EditAgent/ChangeAgent")
+
 	function refreshIsNewAgent(){
 		if (!documentManager || documentId === "")
 			return
@@ -62,10 +68,22 @@ DocumentViewBase {
 		if (isNewAgent || multiPageView.getIndexById("Terminal") >= 0){
 			return
 		}
-		if (!PermissionsController.checkPermission("RemoteTerminal")){
+		if (!PermissionsController.checkPermission("/AgentinoManagement/AgentManagement/RemoteTerminal")){
 			return
 		}
 		multiPageView.addPage("Terminal", qsTr("Terminal"), terminalPageComp, "Icons/Terminal")
+	}
+
+	// The screen of the agent's computer: web only (RemoteScreen is a type of the JQML runtime),
+	// with RemoteDesktopView or RemoteDesktopControl. The user of the computer allows each session.
+	function ensureRemoteDesktopPage(){
+		if (isNewAgent || Qt.platform.os !== "web" || multiPageView.getIndexById("RemoteDesktop") >= 0){
+			return
+		}
+		if (!PermissionsController.checkPermission("/AgentinoManagement/AgentManagement/RemoteDesktopView") && !PermissionsController.checkPermission("/AgentinoManagement/AgentManagement/RemoteDesktopControl")){
+			return
+		}
+		multiPageView.addPage("RemoteDesktop", qsTr("Remote Desktop"), remoteDesktopPageComp, "Icons/SupportDesk")
 	}
 
 	// "Services (N)" in the page list - N comes straight off the AgentData payload
@@ -130,6 +148,7 @@ DocumentViewBase {
 			ensureServicesPage()
 			ensureLogPage()
 			ensureTerminalPage()
+			ensureRemoteDesktopPage()
 			agentLogSubscriptionClient.registerSubscription()
 		}
 	}
@@ -142,6 +161,7 @@ DocumentViewBase {
 				agentEditorContainer.ensureServicesPage()
 				agentEditorContainer.ensureLogPage()
 				agentEditorContainer.ensureTerminalPage()
+				agentEditorContainer.ensureRemoteDesktopPage()
 			}
 		}
 		// openDocument marks isNew=false before the view gets documentId; once the model is
@@ -153,6 +173,7 @@ DocumentViewBase {
 				agentEditorContainer.ensureServicesPage()
 				agentEditorContainer.ensureLogPage()
 				agentEditorContainer.ensureTerminalPage()
+				agentEditorContainer.ensureRemoteDesktopPage()
 			}
 		}
 		function onDocumentAdded(addedDocumentId){
@@ -191,6 +212,7 @@ DocumentViewBase {
 			agentEditorContainer.ensureServicesPage()
 			agentEditorContainer.ensureLogPage()
 			agentEditorContainer.ensureTerminalPage()
+			agentEditorContainer.ensureRemoteDesktopPage()
 			multiPageView.currentIndex = multiPageView.getIndexById("General")
 		}
 	}
@@ -284,6 +306,7 @@ DocumentViewBase {
 					height: Style.itemSizeM
 
 					placeHolderText: qsTr("Enter the name")
+					readOnly: agentEditorContainer.readOnly
 
 					onEditingFinished: {
 						agentEditorContainer.doUpdateModel()
@@ -312,6 +335,7 @@ DocumentViewBase {
 					height: Style.itemSizeM
 
 					placeHolderText: qsTr("Enter the description")
+					readOnly: agentEditorContainer.readOnly
 
 					onEditingFinished: {
 						agentEditorContainer.doUpdateModel()
@@ -345,6 +369,7 @@ DocumentViewBase {
 						objectName: "AgentVerboseMessageSwitch"
 
 						backgroundColor: "#D4D4D4"
+						readOnly: agentEditorContainer.readOnly
 						onCheckedChanged: {
 							agentEditorContainer.doUpdateModel()
 						}
@@ -375,6 +400,7 @@ DocumentViewBase {
 						height: Style.itemSizeM * 0.75
 						width: Style.itemSizeL
 						visible: switchVerboseMessage.checked
+						enabled: !agentEditorContainer.readOnly
 
 						model: TreeItemModel {}
 
@@ -512,6 +538,20 @@ DocumentViewBase {
 		TerminalView {
 			anchors.fill: parent
 			agentId: agentEditorContainer.documentId
+		}
+	}
+
+	// Loaded by its file name: the native client must not compile RemoteDesktopView (RemoteScreen).
+	Component {
+		id: remoteDesktopPageComp
+
+		Loader {
+			anchors.fill: parent
+			source: "RemoteDesktopView.qml"
+
+			onLoaded: {
+				item.agentId = agentEditorContainer.documentId
+			}
 		}
 	}
 }

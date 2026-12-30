@@ -28,7 +28,8 @@ namespace agentinogql
 class CTopologyControllerComp: public sdl::V1_0::agentino::CTopologyGqlHandlerCompBase
 {
 public:
-	typedef imtservergql::CGqlRequestHandlerCompBase BaseClass;
+	// The real base: the component then has its attributes too (CommandPermissions, PermissionChecker)
+	typedef sdl::V1_0::agentino::CTopologyGqlHandlerCompBase BaseClass;
 
 	I_BEGIN_COMPONENT(CTopologyControllerComp);
 		I_ASSIGN(m_agentCollectionCompPtr, "AgentCollection", "Agent collection", true, "AgentCollection");

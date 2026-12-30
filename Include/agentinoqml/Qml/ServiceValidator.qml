@@ -8,7 +8,7 @@ DocumentValidator {
     id: root;
 
     function isValid(data){
-        let canChange = PermissionsController.checkPermission("ChangeService");
+        let canChange = PermissionsController.checkPermission("/AgentinoManagement/ServiceManagement/EditService/ChangeService");
         if (!canChange){
             data.message = qsTr("Permission denied")
 

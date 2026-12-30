@@ -1462,6 +1462,20 @@ bool CServiceControllerProxyComp::IsRequestSupported(const imtgql::CGqlRequest& 
 }
 
 
+// reimplemented (imtservergql::CPermissibleGqlRequestHandlerComp)
+
+bool CServiceControllerProxyComp::CheckPermissions(const imtgql::CGqlRequest& gqlRequest, QString& errorMessage) const
+{
+	// The agent sends the notify over its connection to the server, which has no login;
+	// HandleAgentServiceCollectionNotify takes the agent from the header "clientid"
+	if (gqlRequest.GetCommandId() == QByteArrayLiteral("NotifyAgentServicesCollectionChanged")){
+		return true;
+	}
+
+	return BaseClass::CheckPermissions(gqlRequest, errorMessage);
+}
+
+
 QJsonObject CServiceControllerProxyComp::HandleAgentServiceCollectionNotify(
 			const imtgql::CGqlRequest& gqlRequest,
 			QString& errorMessage) const
