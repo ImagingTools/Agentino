@@ -212,6 +212,7 @@ void CaptureEncodePipeline::Run()
 	bool pendingKeyFrame = true;
 	int64_t latestCaptureTicks = 0;
 	StaticRefinement refinement(m_options.refineFrames, m_options.refineDelayMs);
+	double lastEncodeMs = 0;
 
 	while (m_running){
 		if (m_monitorChanged.exchange(false) && m_capture != nullptr){
@@ -283,7 +284,17 @@ void CaptureEncodePipeline::Run()
 					++m_refinedFrames;
 				}
 				refinement.OnRefined();
+				lastEncodeMs = nowMs;
 				nextEncodeMs = (nowMs - nextEncodeMs > frameIntervalMs) ? nowMs + frameIntervalMs : nextEncodeMs + frameIntervalMs;
+			}
+			else if (m_options.keepAliveMs > 0 && !refinement.IsActive() && nowMs - lastEncodeMs >= m_options.keepAliveMs){
+				// Still screen: without a frame for 3 s the browser asks for a key frame, which within the
+				// budget comes out blurred. The same image as a P frame is nearly empty and keeps the picture.
+				if (m_encoder->Encode(*m_capture, clock::TicksNow(), false)){
+					++m_keepAliveFrames;
+				}
+				lastEncodeMs = nowMs;
+				nextEncodeMs = nowMs + frameIntervalMs;
 			}
 		}
 		else if (dirty && nowMs >= nextEncodeMs){
@@ -291,6 +302,7 @@ void CaptureEncodePipeline::Run()
 				pendingKeyFrame = false;
 				refinement.Start(nowMs);
 			}
+			lastEncodeMs = nowMs;
 			dirty = false;
 			// Keep the cadence, but don't burst after an idle period.
 			nextEncodeMs = (nowMs - nextEncodeMs > frameIntervalMs) ? nowMs + frameIntervalMs : nextEncodeMs + frameIntervalMs;
@@ -355,9 +367,11 @@ void CaptureEncodePipeline::PublishStats(double elapsedMs)
 	stats.encodeMsMax = static_cast<double>(m_encodeUsMax.exchange(0)) / 1000.0;
 	stats.keyFrames = m_keyFrames.exchange(0);
 	stats.refinedFrames = m_refinedFrames;
+	stats.keepAliveFrames = m_keepAliveFrames;
 	stats.targetBitrate = m_appliedBitrate;
 	m_capturedFrames = 0;
 	m_refinedFrames = 0;
+	m_keepAliveFrames = 0;
 
 	m_listener.OnPipelineStats(stats);
 }

@@ -36,6 +36,7 @@ struct PipelineStats
 	double encodeMsMax = 0;
 	int keyFrames = 0;
 	int refinedFrames = 0;  ///< Frames of a still screen encoded again (see StaticRefinement).
+	int keepAliveFrames = 0; ///< Frames of a still screen sent so that the browser does not ask for a key frame.
 	uint32_t targetBitrate = 0;
 };
 
@@ -112,6 +113,7 @@ private:
 	std::atomic<int64_t> m_encodedBytes{0};
 	std::atomic<int> m_keyFrames{0};
 	int m_refinedFrames = 0;
+	int m_keepAliveFrames = 0;
 	/// Size and QP (-1: unknown) of the latest encoded frame, for StaticRefinement.
 	std::atomic<int64_t> m_lastFrameBytes{0};
 	std::atomic<int> m_lastFrameQp{-1};
