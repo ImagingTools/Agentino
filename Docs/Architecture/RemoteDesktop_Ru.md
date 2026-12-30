@@ -302,9 +302,10 @@ Agentino: `Include/agentinoqml/Qml/RemoteScreen.qml` (свойства, мышь
 - Ctrl+Alt+Del, переход на рабочий стол `Winlogon` и обратно, ввод на нём.
 
 **Защита локальных портов агента.** Терминал и удалённый стол доступны только через канал
-к серверу, а собственные HTTP- и WebSocket-порты агента без входа принимают лишь сам вход и
-то, что нужно экрану входа. Ветки Agentino `fix/agent-local-handlers` и ImtCore
-`fix/graphql-require-authentication`, перенесены в обе ветки удалённого стола.
+к серверу: этот канал сервер подтверждает, а операторов и их права проверяет сам. На
+собственных HTTP- и WebSocket-портах агента обоих нет. Отдельный запрет запросов без входа
+на этих портах (ветка ImtCore `fix/graphql-require-authentication`) оказался избыточным
+и в Agentino не используется.
 
 **Права — полными путями дерева прав.** ImtCore проверяет право только по пути
 (`/AgentinoManagement/AgentManagement/RemoteDesktopView` и т. д.), одно имя функции правом
