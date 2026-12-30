@@ -1,5 +1,6 @@
 #pragma once
 
+#include "H264SliceQp.h"
 #include "Options.h"
 #include "Platform.h"
 
@@ -111,8 +112,11 @@ private:
 	std::atomic<int64_t> m_encodedBytes{0};
 	std::atomic<int> m_keyFrames{0};
 	int m_refinedFrames = 0;
-	/// Size of the latest encoded frame, for StaticRefinement.
+	/// Size and QP (-1: unknown) of the latest encoded frame, for StaticRefinement.
 	std::atomic<int64_t> m_lastFrameBytes{0};
+	std::atomic<int> m_lastFrameQp{-1};
+	H264SliceQp m_qpReader; // OnEncoded only
+	int m_refinementsLogged = 0;
 	std::atomic<int64_t> m_encodeUsSum{0};
 	std::atomic<int64_t> m_encodeUsMax{0};
 };

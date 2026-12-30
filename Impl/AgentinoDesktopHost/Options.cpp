@@ -216,7 +216,7 @@ std::string Options::Usage()
 		"  --monitor N            output index over all adapters (primary)\n"
 		"  --fps N                encode frame rate cap (60)\n"
 		"  --max-width N          downscale wider screens, 0 = native (1920)\n"
-		"  --refine-frames N      encode a still screen again up to N times to sharpen it, 0 = off (20)\n"
+		"  --refine-frames N      encode a still screen again up to N times to sharpen it, 0 = off (30)\n"
 		"  --refine-delay MS      still screen for this long before refining (100)\n"
 		"  --bitrate KBPS         start bitrate (6000)\n"
 		"  --min-bitrate KBPS     lower bound of the adaptive bitrate (500)\n"

@@ -123,6 +123,8 @@ set(DESKTOPHOST_SOURCES
 	BitrateControl.cpp
 	StaticRefinement.h
 	StaticRefinement.cpp
+	H264SliceQp.h
+	H264SliceQp.cpp
 	PeerSession.h
 	PeerSession.cpp
 	SessionHub.h
@@ -307,6 +309,7 @@ if(DESKTOPHOST_BUILD_TESTS)
 		"${DESKTOPHOST_SOURCE_DIR}/Tests/DesktopHostTests.cpp"
 		"${DESKTOPHOST_SOURCE_DIR}/BitrateControl.cpp"
 		"${DESKTOPHOST_SOURCE_DIR}/StaticRefinement.cpp"
+		"${DESKTOPHOST_SOURCE_DIR}/H264SliceQp.cpp"
 		"${DESKTOPHOST_SOURCE_DIR}/KeyCodes.cpp"
 		"${DESKTOPHOST_SOURCE_DIR}/ImageConvert.cpp"
 		"${DESKTOPHOST_SOURCE_DIR}/H264Bitstream.cpp"

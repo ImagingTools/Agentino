@@ -14,28 +14,34 @@ namespace desktophost
 	viewer keeps the blurred picture. After the screen has been still for \p delayMs, the last image
 	is encoded again as P frames: each one spends its budget on the difference to the image, so the
 	picture becomes sharp in a few frames. Refinement ends after \p maxFrames frames, or as soon as
-	the encoder needs a small part of the budget for a frame (the picture is as good as it gets).
+	a frame needs a small part of the budget at a low QP (the picture is as good as it gets). A small
+	frame at a high QP does not end it: a hardware encoder lowers the QP by a few steps per frame.
 
-	No refinement when the changed frame came out over twice the budget (the Microsoft software
-	encoder, key frames): that picture is sharp, and the rate control, in debt now, would code the
-	same image at the highest QP, which makes it a little worse instead of better.
+	With a software encoder (\ref SetSkipAfterOvershoot), no refinement when the changed frame came
+	out over twice the budget: the Microsoft software encoder does so with a sharp picture, and its
+	rate control, in debt then, codes the same image at the highest QP, a little worse. Quick Sync
+	goes over the budget too, but with a blurred picture, so hardware encoders always refine.
 */
 class StaticRefinement
 {
 public:
 	StaticRefinement(int maxFrames, double delayMs);
 
+	/// No refinement after a changed frame over OvershootBudgets budgets (software encoders).
+	void SetSkipAfterOvershoot(bool skip) { m_skipAfterOvershoot = skip; }
+
 	/// A changed image (or a key frame) was encoded at \p nowMs: refine when the screen stays still.
 	void Start(double nowMs);
-	/// The screen changed again; refinement starts anew after its frame is encoded.
+	/// The screen changed again (or the pipeline restarts); refinement starts anew after its frame is encoded.
 	void Cancel();
 
 	/**
 		Whether to encode the last image again now.
 		\param lastOutputBytes Size of the latest encoded frame.
+		\param lastOutputQp Its QP, -1 if unknown.
 		\param frameBudgetBytes Bitrate / 8 / fps.
 	*/
-	bool IsDue(double nowMs, int64_t lastOutputBytes, double frameBudgetBytes);
+	bool IsDue(double nowMs, int64_t lastOutputBytes, int lastOutputQp, double frameBudgetBytes);
 	/// The last image was encoded again.
 	void OnRefined();
 
@@ -43,18 +49,40 @@ public:
 	/// When the first refining frame is due; meaningful while active.
 	double StartMs() const { return m_startMs; }
 
+	/// One refinement that began (its delay passed), for the log.
+	struct Summary
+	{
+		int frames = 0;          ///< Refining frames encoded.
+		int startQp = -1;        ///< QP of the changed frame, -1 if unknown.
+		int endQp = -1;          ///< QP of the latest output seen when it ended.
+		int64_t startBytes = 0;
+		int64_t endBytes = 0;
+		const char* reason = ""; ///< converged, limit, overshoot, interrupted
+	};
+	/// The summary of the refinement that ended since the last call; false if none.
+	bool TakeSummary(Summary& summary);
+
 	/// Refining frames before the size of the output can end refinement (an asynchronous encoder
 	/// delivers the output of a frame a frame or two later).
 	static constexpr int MinFrames = 2;
-	/// The changed frame larger than this many budgets: no refinement.
+	/// Software encoders: the changed frame larger than this many budgets means no refinement.
 	static constexpr double OvershootBudgets = 2.0;
+	/// A small frame ends refinement only at this QP or lower (when the QP is known).
+	static constexpr int SharpQp = 30;
 
 private:
+	void Finish(const char* reason);
+
 	const int m_maxFrames;
 	const double m_delayMs;
+	bool m_skipAfterOvershoot = false;
 	int m_remaining = 0;
 	int m_sent = 0;
+	bool m_begun = false; // the delay passed, the summary counts
 	double m_startMs = 0;
+	Summary m_current;
+	Summary m_finished;
+	bool m_hasFinished = false;
 };
 
 } // namespace desktophost

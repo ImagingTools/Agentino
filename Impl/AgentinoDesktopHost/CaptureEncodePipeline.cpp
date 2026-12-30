@@ -226,6 +226,8 @@ void CaptureEncodePipeline::Run()
 			dirty = false;
 			pendingKeyFrame = true;
 			refinement.Cancel();
+			// The Microsoft software encoder goes far over the budget with a sharp picture, Quick Sync with a blurred one
+			refinement.SetSkipAfterOvershoot(!m_encoder->IsHardware());
 		}
 
 		double nowMs = clock::TicksToMs(clock::TicksNow());
@@ -275,7 +277,7 @@ void CaptureEncodePipeline::Run()
 		nowMs = clock::TicksToMs(clock::TicksNow());
 		if (!dirty && nowMs >= nextEncodeMs && m_capture->HasFrame()){
 			const double frameBudgetBytes = static_cast<double>(m_appliedBitrate) / 8.0 / m_options.fps;
-			if (refinement.IsDue(nowMs, m_lastFrameBytes, frameBudgetBytes)){
+			if (refinement.IsDue(nowMs, m_lastFrameBytes, m_lastFrameQp, frameBudgetBytes)){
 				// Still screen: the same image again sharpens what the bitrate blurred.
 				if (m_encoder->Encode(*m_capture, clock::TicksNow(), false)){
 					++m_refinedFrames;
@@ -294,6 +296,19 @@ void CaptureEncodePipeline::Run()
 			nextEncodeMs = (nowMs - nextEncodeMs > frameIntervalMs) ? nowMs + frameIntervalMs : nextEncodeMs + frameIntervalMs;
 		}
 
+		StaticRefinement::Summary summary;
+		if (refinement.TakeSummary(summary) && m_refinementsLogged < 200){
+			++m_refinementsLogged;
+			Log("refinement: {} frames, {}, QP {} -> {}, {} -> {} bytes{}",
+						summary.frames,
+						summary.reason,
+						summary.startQp,
+						summary.endQp,
+						summary.startBytes,
+						summary.endBytes,
+						m_refinementsLogged == 200 ? " (no more refinement lines in this session)" : "");
+		}
+
 		if (nowMs - statsStartMs >= 1000.0){
 			PublishStats(nowMs - statsStartMs);
 			statsStartMs = nowMs;
@@ -309,6 +324,7 @@ void CaptureEncodePipeline::OnEncoded(EncodedFrame&& frame)
 	++m_encodedFrames;
 	m_encodedBytes += static_cast<int64_t>(frame.data.size());
 	m_lastFrameBytes = static_cast<int64_t>(frame.data.size());
+	m_lastFrameQp = m_qpReader.FrameQp(frame.data);
 	if (frame.keyFrame){
 		++m_keyFrames;
 	}

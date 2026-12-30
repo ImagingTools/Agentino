@@ -29,7 +29,7 @@ struct Options
 	int monitor = -1;         ///< Index over all outputs of all adapters; negative: the primary one.
 	int fps = 60;             ///< Encode frame rate cap.
 	int maxWidth = 1920;      ///< Downscale wider screens; 0 = native size.
-	int refineFrames = 20;    ///< Encode a screen that stopped changing again up to this many times (see StaticRefinement); 0 = off.
+	int refineFrames = 30;    ///< Encode a screen that stopped changing again up to this many times (see StaticRefinement); 0 = off.
 	int refineDelayMs = 100;  ///< Still screen for this long before the refinement.
 
 	uint32_t startBitrate = 6'000'000;
