@@ -32,6 +32,7 @@ struct OutputDescription
 	std::wstring adapterName;
 	std::wstring deviceName;
 	RECT desktopRect{};
+	bool primary = false; ///< The output at the origin of the virtual desktop.
 };
 
 /**

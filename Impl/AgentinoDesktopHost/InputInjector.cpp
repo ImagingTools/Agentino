@@ -1,5 +1,7 @@
 #include "InputInjector.h"
 
+#include "Clock.h"
+#include "InputDesktop.h"
 #include "Log.h"
 
 #include <algorithm>
@@ -237,12 +239,28 @@ void InputInjector::Key(const std::string& code, bool down)
 
 void InputInjector::Send(INPUT* inputs, UINT count, const char* what)
 {
+	// Input reaches the lock, logon and UAC screens only from a thread on their desktop. The
+	// events come on the threads of the data channels: each follows the input desktop, checked
+	// at most every 100 ms and again when an event is refused.
+	thread_local int64_t lastDesktopCheckQpc = 0;
+	const int64_t nowQpc = clock::QpcNow();
+	if (lastDesktopCheckQpc == 0 || clock::QpcToMs(nowQpc - lastDesktopCheckQpc) > 100.0){
+		inputdesktop::AttachThread();
+		lastDesktopCheckQpc = nowQpc;
+	}
+
+	if (SendInput(count, inputs, sizeof(INPUT)) == count){
+		return;
+	}
+	if (inputdesktop::AttachThread() && SendInput(count, inputs, sizeof(INPUT)) == count){
+		return;
+	}
+
 	static int blockedCount = 0;
-	if (SendInput(count, inputs, sizeof(INPUT)) != count){
-		// Typical reasons: secure desktop (UAC, lock screen) or an elevated foreground window (UIPI).
-		if (blockedCount++ % 100 == 0){
-			Log("SendInput({}) blocked: error {} ({} times so far)", what, GetLastError(), blockedCount);
-		}
+	// Typical reasons: the secure desktop for a helper with the user's token, or an elevated
+	// foreground window (UIPI) for the same.
+	if (blockedCount++ % 100 == 0){
+		Log("SendInput({}) blocked: error {} ({} times so far)", what, GetLastError(), blockedCount);
 	}
 }
 

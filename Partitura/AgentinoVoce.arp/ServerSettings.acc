@@ -127,6 +127,7 @@
                                 <Value>FileBasedSslConfiguration</Value>
                                 <Value>VersionRepository</Value>
                                 <Value>AllowRemoteDesktopWithoutTls</Value>
+                                <Value>RemoteDesktopIceServers</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -138,11 +139,48 @@
                                 <Value>SslConfiguration</Value>
                                 <Value>VersionRepository</Value>
                                 <Value>AllowRemoteDesktopWithoutTls</Value>
+                                <Value>RemoteDesktopIceServers</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
                     <AttributeInfo Id="TypeId" Type="Id" ExportId="">
                         <Data IsEnabled="true" Value="Default"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="RemoteDesktopIceServers" PackageId="BasePck" ComponentId="TextParam">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="DefaultText" Type="Text" ExportId="">
+                        <Data IsEnabled="true" Value=""/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="RemoteDesktopTurnSecret" PackageId="ImtCryptPck" ComponentId="SecretParam">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="ArchiveTagId" Type="Id" ExportId="">
+                        <Data IsEnabled="true" Value="Text"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="CacheSeconds" Type="Integer" ExportId="">
+                        <Data IsEnabled="true" Value="60"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="GeneratedLength" Type="Integer" ExportId="">
+                        <Data IsEnabled="true" Value="0"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="MigrateLegacyValue" Type="Boolean" ExportId="">
+                        <Data IsEnabled="true" Value="true"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="SecretName" Type="Id" ExportId="">
+                        <Data IsEnabled="true" Value="remote-desktop/turn-secret"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="SecretStore" Type="Reference" ExportId="">
+                        <Data IsEnabled="false"/>
                     </AttributeInfo>
                 </AttributeInfoMap>
             </Data>
@@ -154,6 +192,7 @@
                         <Data IsEnabled="true">
                             <Values>
                                 <Value>VersionRepository/Password</Value>
+                                <Value>RemoteDesktopTurnSecret</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -161,6 +200,7 @@
                         <Data IsEnabled="true">
                             <Values>
                                 <Value>The password of the account of the server in the version repository</Value>
+                                <Value>The shared secret of the TURN servers of the remote desktop (coturn static-auth-secret)</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -168,6 +208,7 @@
                         <Data IsEnabled="true">
                             <Values>
                                 <Value>VersionRepositoryPassword</Value>
+                                <Value>RemoteDesktopTurnSecret</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -175,6 +216,7 @@
                         <Data IsEnabled="true">
                             <Values>
                                 <Value>Password of the version repository</Value>
+                                <Value>Remote desktop TURN secret</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -238,6 +280,8 @@
         <Component ExportedId="AutoPersistence" ComponentId="FileAutoPersistence/AutoPersistence"/>
         <Component ExportedId="FileBasedSslConfiguration" ComponentId="FileBasedSslConfiguration"/>
         <Component ExportedId="Preferences" ComponentId="Preferences"/>
+        <Component ExportedId="RemoteDesktopIceServers" ComponentId="RemoteDesktopIceServers"/>
+        <Component ExportedId="RemoteDesktopTurnSecret" ComponentId="RemoteDesktopTurnSecret"/>
         <Component ExportedId="Secrets" ComponentId="Secrets"/>
         <Component ExportedId="ServerConnectionInterface" ComponentId="Server/ServerConnectionInterface"/>
         <Component ExportedId="TracingConfiguration" ComponentId="LoggingParams/TracingConfiguration"/>

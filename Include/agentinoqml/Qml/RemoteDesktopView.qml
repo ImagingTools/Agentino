@@ -13,6 +13,8 @@ import imtguigql 1.0
 	Connect opens a session of the desktop helper on the agent; the user of the computer allows or
 	denies it in a window of the helper, which also shows a banner while the session lasts. Without
 	the RemoteDesktopControl permission the server opens view-only sessions whatever is asked here.
+	With RemoteDesktopUnattended, on a computer whose agent allows it locally, the session opens
+	without asking, also on the logon and the lock screen; Ctrl+Alt+Del then unlocks the computer.
 */
 Item {
 	id: root;
@@ -64,6 +66,12 @@ Item {
 				if (controller.reason === "no-desktop"){
 					return qsTr("The screen of the computer cannot be captured.");
 				}
+				if (controller.reason === "no-user"){
+					return qsTr("Nobody is logged on to the computer to allow the connection.");
+				}
+				if (controller.reason === "locked"){
+					return qsTr("The computer is locked: nobody can allow the connection.");
+				}
 				return qsTr("The user of the computer denied the connection.");
 			}
 			if (controller.sessionState === "CLOSED"){
@@ -82,6 +90,9 @@ Item {
 		}
 		switch (screen.connectionState){
 		case "connected":
+			if (controller.unattended){
+				return screen.viewOnly ? qsTr("Connected without confirmation, view only") : qsTr("Connected without confirmation");
+			}
 			return screen.viewOnly ? qsTr("Connected, view only") : qsTr("Connected");
 		case "disconnected":
 		case "failed":
@@ -91,6 +102,11 @@ Item {
 		default:
 			return qsTr("Connecting...");
 		}
+	}
+
+	// Null until the helper tells; a helper of stage 1 gives none.
+	function monitorCount(){
+		return screen.monitors ? screen.monitors.length : 0;
 	}
 
 	function statisticsText(){
@@ -249,6 +265,25 @@ Item {
 				onCheckStateChanged: {
 					screen.controlEnabled = controlCheckBox.checkState === Qt.Checked;
 				}
+			}
+
+			Button {
+				id: sasButton;
+				objectName: "RemoteDesktopCtrlAltDelButton";
+				visible: screen.connected && !screen.viewOnly;
+				text: qsTr("Ctrl+Alt+Del");
+				tooltipText: qsTr("Send Ctrl+Alt+Del to the remote computer, for example to unlock it");
+				onClicked: controller.sendSecureAttentionSequence();
+			}
+
+			// One button for any number of monitors: each press shows the next one.
+			Button {
+				id: monitorButton;
+				objectName: "RemoteDesktopMonitorButton";
+				visible: screen.connected && root.monitorCount() > 1;
+				text: qsTr("Monitor %1 of %2").arg(Math.max(screen.monitor, 0) + 1).arg(root.monitorCount());
+				tooltipText: qsTr("Show the next monitor of the remote computer");
+				onClicked: screen.selectMonitor((screen.monitor + 1) % root.monitorCount());
 			}
 
 			Button {

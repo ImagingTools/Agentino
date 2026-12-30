@@ -8,6 +8,7 @@
 #include <atomic>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace desktophost
 {
@@ -21,6 +22,8 @@ struct VideoFormat
 	RECT desktopRect{};     ///< Captured output in virtual desktop coordinates.
 	std::string encoder;
 	bool hardware = false;
+	int monitor = 0;        ///< Index of the captured output in \ref monitors.
+	std::vector<OutputDescription> monitors;
 };
 
 struct PipelineStats
@@ -56,11 +59,15 @@ public:
 
 	void RequestKeyFrame();
 	void SetTargetBitrate(uint32_t bitrate);
+	/// Captures another output from now on; a negative index means the primary monitor.
+	void SetMonitor(int monitorIndex);
 
 private:
 	void Run();
 	bool Initialize();
 	void Teardown();
+	/// Requested index, or the primary output when it is negative or no longer exists.
+	static int ResolveMonitor(int requested, const std::vector<OutputDescription>& outputs);
 	void OnEncoded(EncodedFrame&& frame);
 	void PublishStats(double elapsedMs);
 
@@ -71,6 +78,8 @@ private:
 	std::atomic<bool> m_running{false};
 	std::atomic<bool> m_keyFrameRequested{true};
 	std::atomic<uint32_t> m_targetBitrate;
+	std::atomic<int> m_monitor;
+	std::atomic<bool> m_monitorChanged{false};
 	uint32_t m_appliedBitrate = 0;
 
 	DesktopCapture m_capture;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CaptureEncodePipeline.h"
+#include "ClipboardBridge.h"
 #include "InputInjector.h"
 #include "Options.h"
 #include "PeerSession.h"
@@ -21,7 +22,8 @@ namespace desktophost
 
 /**
 	Owns the viewer session, fans encoded frames and cursor updates out to it, adapts the
-	encoder bitrate to the viewer feedback and routes viewer input to the injector.
+	encoder bitrate to the viewer feedback and routes viewer input to the injector. Unless
+	view-only, the text of the clipboard goes both ways from the first viewer on.
 
 	Signaling arrives from the agent (see OnViewerSignal) and leaves through the signal sender.
 	One viewer at a time: a new "hello" replaces the current session, so a viewer that reloads
@@ -39,6 +41,12 @@ public:
 	void SetSignalSender(PeerSession::SignalSender sender);
 	void SetConnectionListener(ConnectionListener listener);
 	void AttachPipeline(CaptureEncodePipeline* pipeline);
+
+	/**
+		Servers of the connections made from now on, in place of those of the command line.
+		Servers libdatachannel does not take are left out and logged (without credentials).
+	*/
+	void SetIceServers(const std::vector<IceServer>& servers);
 
 	/// Signaling message of the viewer, relayed by the agent: hello, answer or candidate.
 	void OnViewerSignal(const nlohmann::json& message);
@@ -66,6 +74,7 @@ public:
 
 private:
 	std::vector<std::shared_ptr<PeerSession>> Snapshot();
+	void OnRemoteClipboardText(const std::string& text);
 	std::shared_ptr<PeerSession> Find(int sessionId);
 	/**
 		Bitrate control.
@@ -97,8 +106,11 @@ private:
 	CaptureEncodePipeline* m_pipeline = nullptr;
 	PeerSession::SignalSender m_signalSender;
 	ConnectionListener m_connectionListener;
+	std::unique_ptr<ClipboardBridge> m_clipboard; // null while view-only or without --clipboard
+	std::atomic<bool> m_clipboardStarted{false};
 
 	std::mutex m_mutex;
+	std::vector<IceServer> m_iceServers; // guarded by m_mutex
 	std::map<int, std::shared_ptr<PeerSession>> m_sessions;
 	std::vector<std::shared_ptr<PeerSession>> m_closedSessions;
 	int m_nextSessionId = 1;

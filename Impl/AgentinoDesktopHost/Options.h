@@ -7,6 +7,14 @@
 namespace desktophost
 {
 
+/// A STUN or TURN server of the peer connections.
+struct IceServer
+{
+	std::string url;        ///< stun:host[:port], turn:host[:port][?transport=udp|tcp] or turns:host[:port]
+	std::string username;   ///< TURN only
+	std::string credential; ///< TURN only
+};
+
 /**
 	Command line of AgentinoDesktopHost. The agent service starts it in the user's session; the
 	options for tests (emulators, encoder) are the same as in the stage 0 spike.
@@ -18,7 +26,7 @@ struct Options
 	int confirmTimeoutSec = 30;   ///< No answer in time = refused.
 	int idleTimeoutSec = 120;     ///< Exit after this long without a connected viewer.
 
-	int monitor = 0;          ///< Index over all outputs of all adapters.
+	int monitor = -1;         ///< Index over all outputs of all adapters; negative: the primary one.
 	int fps = 60;             ///< Encode frame rate cap.
 	int maxWidth = 1920;      ///< Downscale wider screens; 0 = native size.
 
@@ -40,9 +48,12 @@ struct Options
 	int slices = -1;          ///< H.264 slices per frame; -1 = auto (software: 4), 0 = encoder default.
 	bool forceSoftwareEncoder = false;
 	bool viewOnly = false;
-	bool dryInput = false;    ///< Log input events instead of injecting them.
+	bool dryInput = false;    ///< Log input events instead of injecting them, and the clipboard text of the viewer.
+	bool clipboard = true;    ///< Text of the clipboard both ways (never while view-only).
 
-	std::vector<std::string> iceServers; ///< e.g. stun:stun.l.google.com:19302
+	/// --ice URL, e.g. stun:stun.l.google.com:19302. The agent sends its servers, TURN ones with
+	/// credentials, in the "config" message on stdin instead.
+	std::vector<IceServer> iceServers;
 
 	bool Parse(const std::vector<std::string>& arguments, std::string& error);
 	static std::string Usage();

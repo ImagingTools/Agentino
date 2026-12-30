@@ -170,6 +170,11 @@ I_EXPORT_COMPONENT(
 			"Remote Desktop Controller Proxy");
 
 I_EXPORT_COMPONENT(
+			RemoteDesktopIceServers,
+			"STUN and TURN servers of the remote desktop sessions, TURN ones with short-lived credentials",
+			"Remote Desktop ICE STUN TURN Servers Credentials");
+
+I_EXPORT_COMPONENT(
 			RemoteDesktopEventsSubscriberProxy,
 			"Remote desktop events subscriber proxy",
 			"Remote Desktop Events Subscriber Proxy");

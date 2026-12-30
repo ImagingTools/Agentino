@@ -2699,6 +2699,30 @@
         <translation>接続済み (表示のみ)</translation>
     </message>
     <message>
+        <source>Nobody is logged on to the computer to allow the connection.</source>
+        <translation>接続を許可できるユーザーがコンピューターにサインインしていません。</translation>
+    </message>
+    <message>
+        <source>The computer is locked: nobody can allow the connection.</source>
+        <translation>コンピューターはロックされています: 接続を許可できる人がいません。</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation, view only</source>
+        <translation>確認なしで接続済み (表示のみ)</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation</source>
+        <translation>確認なしで接続済み</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt+Del</source>
+        <translation>Ctrl+Alt+Del</translation>
+    </message>
+    <message>
+        <source>Send Ctrl+Alt+Del to the remote computer, for example to unlock it</source>
+        <translation>リモート コンピューターに Ctrl+Alt+Del を送ります (ロック解除など)</translation>
+    </message>
+    <message>
         <source>Connected</source>
         <translation>接続済み</translation>
     </message>
@@ -2749,6 +2773,14 @@
     <message>
         <source>Full screen: there Win, Alt+Tab and Esc go to the remote computer</source>
         <translation>全画面: Win、Alt+Tab、Esc がリモート コンピューターに送られます</translation>
+    </message>
+    <message>
+        <source>Monitor %1 of %2</source>
+        <translation>モニター %1/%2</translation>
+    </message>
+    <message>
+        <source>Show the next monitor of the remote computer</source>
+        <translation>リモート コンピューターの次のモニターを表示</translation>
     </message>
 </context>
 <context>

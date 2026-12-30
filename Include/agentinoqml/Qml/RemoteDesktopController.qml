@@ -29,6 +29,8 @@ QtObject {
 	// STARTING, WAITING_CONFIRMATION, ACCEPTED, CONNECTED, DISCONNECTED, REJECTED, CLOSED; empty without a session.
 	property string sessionState: "";
 	property string reason: "";
+	// The agent opened the session without asking its user (unattended access, see RemoteDesktopUnattended).
+	property bool unattended: false;
 	readonly property bool active: root.sessionId.length > 0;
 	property bool busy: false;
 	property bool connectionLost: false;
@@ -50,6 +52,11 @@ QtObject {
 	signal sessionEnded(string state, string reason);
 	signal errorOccurred(string message);
 
+	// Ctrl+Alt+Del on the remote computer: the helper passes it to the agent service (SendSAS).
+	function sendSecureAttentionSequence(){
+		root.sendSignal(JSON.stringify({"type": "sas"}));
+	}
+
 	function getHeaders(){
 		let headers = {};
 		if (root.agentId.length > 0){
@@ -65,6 +72,7 @@ QtObject {
 		root.busy = true;
 		root.reason = "";
 		root.sessionState = "";
+		root.unattended = false;
 		openRequest.send({"viewOnly": viewOnly === true});
 	}
 
@@ -331,6 +339,7 @@ QtObject {
 
 			query.AddField(Gql.GqlObject("sessionId"));
 			query.AddField(Gql.GqlObject("started"));
+			query.AddField(Gql.GqlObject("unattended"));
 		}
 
 		function onResult(data){
@@ -342,6 +351,8 @@ QtObject {
 			}
 			root.sessionId = newSessionId;
 			root.sessionState = "STARTING";
+			let unattendedValue = data.containsKey("unattended") ? data.getData("unattended") : false;
+			root.unattended = unattendedValue === true || unattendedValue === "true";
 			root.nextSequence = 0;
 			root.pendingEvents = ({});
 			root.pendingSignals = [];

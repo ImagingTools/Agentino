@@ -20,7 +20,8 @@ namespace desktophost
 
 	Agent -> helper: {"t":"signal","data":{...}}, {"t":"close","reason":"..."}.
 	Helper -> agent: {"t":"state","state":"...","reason":"..."}, {"t":"signal","data":{...}},
-	{"t":"log","text":"..."}.
+	{"t":"log","text":"..."}, {"t":"sas"} (Ctrl+Alt+Del asked by the operator, not in view-only).
+	A viewer asks for Ctrl+Alt+Del with the signaling message {"type":"sas"}.
 */
 class StdioChannel
 {

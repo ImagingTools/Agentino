@@ -1337,6 +1337,30 @@
         <translation>Подключено, только просмотр</translation>
     </message>
     <message>
+        <source>Nobody is logged on to the computer to allow the connection.</source>
+        <translation>На компьютере никто не вошёл в систему, чтобы разрешить подключение.</translation>
+    </message>
+    <message>
+        <source>The computer is locked: nobody can allow the connection.</source>
+        <translation>Компьютер заблокирован: разрешить подключение некому.</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation, view only</source>
+        <translation>Подключено без подтверждения, только просмотр</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation</source>
+        <translation>Подключено без подтверждения</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt+Del</source>
+        <translation>Ctrl+Alt+Del</translation>
+    </message>
+    <message>
+        <source>Send Ctrl+Alt+Del to the remote computer, for example to unlock it</source>
+        <translation>Отправить Ctrl+Alt+Del на удалённый компьютер, например чтобы разблокировать его</translation>
+    </message>
+    <message>
         <source>Connected</source>
         <translation>Подключено</translation>
     </message>
@@ -1387,6 +1411,14 @@
     <message>
         <source>Full screen: there Win, Alt+Tab and Esc go to the remote computer</source>
         <translation>Полный экран: в нём Win, Alt+Tab и Esc передаются на удалённый компьютер</translation>
+    </message>
+    <message>
+        <source>Monitor %1 of %2</source>
+        <translation>Монитор %1 из %2</translation>
+    </message>
+    <message>
+        <source>Show the next monitor of the remote computer</source>
+        <translation>Показать следующий монитор удалённого компьютера</translation>
     </message>
 </context>
 <context>

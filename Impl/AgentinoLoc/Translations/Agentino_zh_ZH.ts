@@ -2699,6 +2699,30 @@
         <translation>已连接，仅查看</translation>
     </message>
     <message>
+        <source>Nobody is logged on to the computer to allow the connection.</source>
+        <translation>计算机上没有已登录的用户可以允许连接。</translation>
+    </message>
+    <message>
+        <source>The computer is locked: nobody can allow the connection.</source>
+        <translation>计算机已锁定：没有人可以允许连接。</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation, view only</source>
+        <translation>已无需确认连接，仅查看</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation</source>
+        <translation>已无需确认连接</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt+Del</source>
+        <translation>Ctrl+Alt+Del</translation>
+    </message>
+    <message>
+        <source>Send Ctrl+Alt+Del to the remote computer, for example to unlock it</source>
+        <translation>向远程计算机发送 Ctrl+Alt+Del，例如用于解锁</translation>
+    </message>
+    <message>
         <source>Connected</source>
         <translation>已连接</translation>
     </message>
@@ -2749,6 +2773,14 @@
     <message>
         <source>Full screen: there Win, Alt+Tab and Esc go to the remote computer</source>
         <translation>全屏：Win、Alt+Tab 和 Esc 将发送到远程计算机</translation>
+    </message>
+    <message>
+        <source>Monitor %1 of %2</source>
+        <translation>显示器 %1/%2</translation>
+    </message>
+    <message>
+        <source>Show the next monitor of the remote computer</source>
+        <translation>显示远程计算机的下一个显示器</translation>
     </message>
 </context>
 <context>

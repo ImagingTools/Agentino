@@ -14,6 +14,8 @@
         <Element ComponentName="FileBasedSslConfiguration" X="1000" Y="425" Note=""/>
         <Element ComponentName="LoggingParams" X="525" Y="425" Note=""/>
         <Element ComponentName="Preferences" X="650" Y="250" Note=""/>
+        <Element ComponentName="RemoteDesktopIceServers" X="1250" Y="600" Note=""/>
+        <Element ComponentName="RemoteDesktopTurnSecret" X="1250" Y="250" Note=""/>
         <Element ComponentName="Secrets" X="1000" Y="250" Note=""/>
         <Element ComponentName="SecretsPersistence" X="1000" Y="75" Note=""/>
         <Element ComponentName="Server" X="175" Y="425" Note=""/>

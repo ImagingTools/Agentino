@@ -87,6 +87,8 @@ set(DESKTOPHOST_SOURCES
 	PeerSession.cpp
 	SessionHub.h
 	SessionHub.cpp
+	InputDesktop.h
+	InputDesktop.cpp
 	InputInjector.h
 	InputInjector.cpp
 	StdioChannel.h
@@ -97,6 +99,8 @@ set(DESKTOPHOST_SOURCES
 	ConfirmWindow.cpp
 	SessionBanner.h
 	SessionBanner.cpp
+	ClipboardBridge.h
+	ClipboardBridge.cpp
 	Ui.h
 )
 list(TRANSFORM DESKTOPHOST_SOURCES PREPEND "${DESKTOPHOST_SOURCE_DIR}/")

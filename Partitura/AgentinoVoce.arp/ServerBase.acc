@@ -71,6 +71,12 @@
                     <AttributeInfo Id="AllowRemoteDesktopWithoutTls" Type="Reference" ExportId="">
                         <Data IsEnabled="true" Value="ServerSettings/AllowRemoteDesktopWithoutTls"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="RemoteDesktopIceServers" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/RemoteDesktopIceServers"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RemoteDesktopTurnSecret" Type="Reference" ExportId="">
+                        <Data IsEnabled="true" Value="ServerSettings/RemoteDesktopTurnSecret"/>
+                    </AttributeInfo>
                     <AttributeInfo Id="AdminCollections" Type="Reference[]" ExportId="">
                         <Data IsEnabled="true">
                             <Values>

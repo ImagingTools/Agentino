@@ -2699,6 +2699,30 @@
         <translation>Connesso, solo visualizzazione</translation>
     </message>
     <message>
+        <source>Nobody is logged on to the computer to allow the connection.</source>
+        <translation>Nessuno ha effettuato l&apos;accesso al computer per consentire la connessione.</translation>
+    </message>
+    <message>
+        <source>The computer is locked: nobody can allow the connection.</source>
+        <translation>Il computer è bloccato: nessuno può consentire la connessione.</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation, view only</source>
+        <translation>Connesso senza conferma, solo visualizzazione</translation>
+    </message>
+    <message>
+        <source>Connected without confirmation</source>
+        <translation>Connesso senza conferma</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt+Del</source>
+        <translation>Ctrl+Alt+Canc</translation>
+    </message>
+    <message>
+        <source>Send Ctrl+Alt+Del to the remote computer, for example to unlock it</source>
+        <translation>Invia Ctrl+Alt+Canc al computer remoto, ad esempio per sbloccarlo</translation>
+    </message>
+    <message>
         <source>Connected</source>
         <translation>Connesso</translation>
     </message>
@@ -2749,6 +2773,14 @@
     <message>
         <source>Full screen: there Win, Alt+Tab and Esc go to the remote computer</source>
         <translation>Schermo intero: qui Win, Alt+Tab ed Esc vanno al computer remoto</translation>
+    </message>
+    <message>
+        <source>Monitor %1 of %2</source>
+        <translation>Monitor %1 di %2</translation>
+    </message>
+    <message>
+        <source>Show the next monitor of the remote computer</source>
+        <translation>Mostra il monitor successivo del computer remoto</translation>
     </message>
 </context>
 <context>
