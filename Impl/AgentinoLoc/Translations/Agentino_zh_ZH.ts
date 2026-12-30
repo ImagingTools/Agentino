@@ -2663,6 +2663,10 @@
         <translation>计算机用户已注销。</translation>
     </message>
     <message>
+        <source>The session was opened again in another window.</source>
+        <translation>会话已在另一个窗口中重新打开。</translation>
+    </message>
+    <message>
         <source>The session ended unexpectedly.</source>
         <translation>会话意外结束。</translation>
     </message>
@@ -2677,6 +2681,10 @@
     <message>
         <source>The screen of the computer cannot be captured.</source>
         <translation>无法捕获计算机屏幕。</translation>
+    </message>
+    <message>
+        <source>macOS does not allow Agentino to capture the screen or to control the computer: the user at the computer must allow Screen Recording and Accessibility for AgentinoDesktopHost in System Settings &gt; Privacy &amp; Security.</source>
+        <translation>macOS 不允许 Agentino 录制屏幕或控制计算机：计算机前的用户必须在“系统设置”&gt;“隐私与安全性”中为 AgentinoDesktopHost 允许“录屏与系统录音”和“辅助功能”。</translation>
     </message>
     <message>
         <source>The user of the computer denied the connection.</source>

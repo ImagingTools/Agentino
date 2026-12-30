@@ -42,6 +42,9 @@ Item {
 		if (reason === "operator"){
 			return qsTr("The session is closed.");
 		}
+		if (reason === "replaced"){
+			return qsTr("The session was opened again in another window.");
+		}
 		if (reason === "idle"){
 			return qsTr("The session closed: no connection for a long time.");
 		}
@@ -65,6 +68,9 @@ Item {
 				}
 				if (controller.reason === "no-desktop"){
 					return qsTr("The screen of the computer cannot be captured.");
+				}
+				if (controller.reason === "macos-permission"){
+					return qsTr("macOS does not allow Agentino to capture the screen or to control the computer: the user at the computer must allow Screen Recording and Accessibility for AgentinoDesktopHost in System Settings > Privacy & Security.");
 				}
 				if (controller.reason === "no-user"){
 					return qsTr("Nobody is logged on to the computer to allow the connection.");
@@ -149,7 +155,7 @@ Item {
 			var query = Gql.GqlRequest("subscription", gqlCommandId);
 			var inputParams = Gql.GqlObject("input");
 			inputParams.InsertField("sessionId", controller.sessionId);
-			// Read at each registration: the agent sends the events from here on as it registers.
+			// Read at each registration: the agent pushes from here on, with its next event.
 			inputParams.InsertField("fromSequence", controller.nextSequence);
 			query.AddParam(inputParams);
 
@@ -185,6 +191,7 @@ Item {
 
 		agentId: root.agentId;
 		eventsSubscription: eventsSubscription;
+		peerConnected: screen.connected;
 
 		// The helper keeps a hello that comes before the user allowed the connection.
 		onSessionOpened: {

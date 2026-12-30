@@ -14,12 +14,18 @@ import imtguigql 1.0
 	permissions, and puts the operator's name into the session itself.
 
 	The events of the session (state changes, signaling messages of the helper) carry a sequence
-	number. They come over OnRemoteDesktopEventsChanged, whose registration sends everything from
-	fromSequence on, and over GetRemoteDesktopEvents (catch-up after open and after a
-	re-subscribe); each event is applied once, in order.
+	number. They come over OnRemoteDesktopEventsChanged and over GetRemoteDesktopEvents; each event
+	is applied once, in order. The agent pushes over the subscription only when an event comes, from
+	the sequence the subscription was registered with: events that came while it was not registered
+	yet arrive with the next event. That is too late when the helper waits for the viewer's answer
+	to its offer (the subscription registers late when the viewer's computer has just got its network
+	back). So the events are also read: after open, when the subscription becomes healthy, after a
+	re-subscribe, and every 2 s while RemoteScreen has no connection.
 
 	The signaling messages of the viewer go one request at a time, in order: an ICE candidate must
-	not overtake the answer.
+	not overtake the answer. A failed request is sent again (the network of the viewer's computer
+	dropped out); otherwise a hello lost in the outage leaves RemoteScreen waiting for an offer that
+	never comes.
 */
 QtObject {
 	id: root;
@@ -38,6 +44,15 @@ QtObject {
 	property var pendingEvents: ({});
 	property var pendingSignals: [];
 	property bool signalInFlight: false;
+	// The message of signalRequest, sent again when the request fails.
+	property string inFlightSignal: "";
+	property int signalFailures: 0;
+	// Up to 5 s apart: about as long as the helper waits for a viewer (2 min).
+	readonly property int maxSignalRetries: 30;
+	// Set by RemoteDesktopView: RemoteScreen has a working connection to the helper.
+	property bool peerConnected: false;
+	// The catch-up of pollTimer: its errors are not shown, the next tick tries again.
+	property bool catchUpSilent: false;
 	property bool closeInFlight: false;
 	property bool resubscribeAttempted: false;
 	property bool subscriptionEverHealthy: false;
@@ -80,8 +95,22 @@ QtObject {
 		if (!root.active || root.closeInFlight){
 			return;
 		}
+		if (root.isHello(data)){
+			// A new connection of RemoteScreen: what is still queued belongs to the one before.
+			root.pendingSignals = [];
+		}
 		root.pendingSignals.push(data);
 		root.flushSignals();
+	}
+
+	function isHello(data){
+		try {
+			let message = JSON.parse(data);
+			return message !== null && message.type === "hello";
+		}
+		catch (error){
+			return false;
+		}
 	}
 
 	function flushSignals(){
@@ -89,12 +118,43 @@ QtObject {
 			return;
 		}
 		root.signalInFlight = true;
-		signalRequest.send({"sessionId": root.sessionId, "data": root.pendingSignals.shift()});
+		root.inFlightSignal = root.pendingSignals.shift();
+		signalRequest.send({"sessionId": root.sessionId, "data": root.inFlightSignal});
 	}
 
 	function finishSignal(){
 		root.signalInFlight = false;
+		root.inFlightSignal = "";
 		root.flushSignals();
+	}
+
+	// The request of inFlightSignal failed: again after a pause, unless a newer hello replaced it.
+	function retrySignal(message){
+		if (!root.active || root.closeInFlight){
+			root.signalFailures = 0;
+			root.finishSignal();
+			return;
+		}
+		if (root.signalFailures >= root.maxSignalRetries){
+			root.signalFailures = 0;
+			root.errorOccurred(message);
+			root.finishSignal();
+			return;
+		}
+		root.signalFailures++;
+		let newerHello = false;
+		for (let i = 0; i < root.pendingSignals.length; ++i){
+			if (root.isHello(root.pendingSignals[i])){
+				newerHello = true;
+				break;
+			}
+		}
+		if (!newerHello){
+			root.pendingSignals.unshift(root.inFlightSignal);
+		}
+		root.inFlightSignal = "";
+		signalRetryTimer.interval = Math.min(1000 * root.signalFailures, 5000);
+		signalRetryTimer.restart();
 	}
 
 	// Request the close on the agent; local teardown goes through forgetSession only.
@@ -106,10 +166,11 @@ QtObject {
 		closeRequest.send({"sessionId": root.sessionId});
 	}
 
-	function catchUpEvents(){
+	function catchUpEvents(silent){
 		if (!root.active || eventsRequest.state === "Loading"){
 			return;
 		}
+		root.catchUpSilent = silent === true;
 		eventsRequest.send({"sessionId": root.sessionId, "fromSequence": root.nextSequence});
 	}
 
@@ -131,6 +192,10 @@ QtObject {
 			return;
 		}
 		if (state === "Ready" || state === "Registered" || state === "Processing"){
+			if (!root.subscriptionEverHealthy){
+				// Registered after events came: the agent would send them only with the next one.
+				root.catchUpEvents();
+			}
 			root.subscriptionEverHealthy = true;
 			if (root.connectionLost){
 				root.connectionLost = false;
@@ -312,6 +377,9 @@ QtObject {
 		root.pendingEvents = ({});
 		root.pendingSignals = [];
 		root.signalInFlight = false;
+		root.inFlightSignal = "";
+		root.signalFailures = 0;
+		signalRetryTimer.stop();
 		root.sessionEnded(state, reason);
 	}
 
@@ -321,6 +389,26 @@ QtObject {
 
 		onTriggered: {
 			root.catchUpEvents();
+		}
+	}
+
+	property Timer signalRetryTimer: Timer {
+		repeat: false;
+
+		onTriggered: {
+			root.signalInFlight = false;
+			root.flushSignals();
+		}
+	}
+
+	// Until RemoteScreen is connected the signaling of the helper must not wait for a push.
+	property Timer pollTimer: Timer {
+		interval: 2000;
+		repeat: true;
+		running: root.active && !root.peerConnected && !root.closeInFlight;
+
+		onTriggered: {
+			root.catchUpEvents(true);
 		}
 	}
 
@@ -392,12 +480,12 @@ QtObject {
 		}
 
 		function onResult(data){
+			root.signalFailures = 0;
 			root.finishSignal();
 		}
 
 		function onError(message, type){
-			root.errorOccurred(message);
-			root.finishSignal();
+			root.retrySignal(message);
 		}
 	}
 
@@ -461,7 +549,9 @@ QtObject {
 		}
 
 		function onError(message, type){
-			root.errorOccurred(message);
+			if (!root.catchUpSilent){
+				root.errorOccurred(message);
+			}
 		}
 	}
 }

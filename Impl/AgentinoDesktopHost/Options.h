@@ -46,7 +46,10 @@ struct Options
 	double emulateLossPercent = 0;  ///< Test only: random loss of outgoing RTP packets.
 
 	int slices = -1;          ///< H.264 slices per frame; -1 = auto (software: 4), 0 = encoder default.
-	bool forceSoftwareEncoder = false;
+	bool forceSoftwareEncoder = false; ///< Media Foundation: the Microsoft software encoder.
+	std::string capture = "auto";     ///< auto; dxgi or gdi (Windows), x11 (Linux), sck (macOS).
+	std::string encoder = "auto";     ///< auto, openh264; mf (Windows), videotoolbox (macOS).
+	std::string openH264Library;      ///< Path of the OpenH264 library; empty: next to the program.
 	bool viewOnly = false;
 	bool dryInput = false;    ///< Log input events instead of injecting them, and the clipboard text of the viewer.
 	bool clipboard = true;    ///< Text of the clipboard both ways (never while view-only).

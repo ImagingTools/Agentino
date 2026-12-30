@@ -11,7 +11,7 @@
 #include <istd/TDelPtr.h>
 
 // Agentino includes
-#include <agentinodata/CTerminalSessionManagerComp.h> // CTerminalPtyReaderThread, AGENTINO_TERMINAL_WIN
+#include <agentinodata/CDesktopHostProcess.h>
 #include <agentinodata/IRemoteDesktopController.h>
 
 
@@ -20,28 +20,31 @@ namespace agentinodata
 
 
 /**
-	Default implementation of \ref IRemoteDesktopController (Windows; other platforms refuse
-	to open a session).
+	Default implementation of \ref IRemoteDesktopController.
 
-	Each session is one AgentinoDesktopHost process in one Windows session: the console session
-	when somebody is logged on to it, otherwise the only active session of a user connected over
-	Remote Desktop, otherwise the logon screen of the console. The agent service starts it with
-	its own (SYSTEM) token moved to that session, so that capture and input follow the logon,
-	lock and UAC screens; an agent started by hand starts it as itself in its own session. Its
-	standard input and output are
-	anonymous pipes, and only these two handles are inherited
-	(\c PROC_THREAD_ATTRIBUTE_HANDLE_LIST): nobody else can talk to the helper. The protocol
+	Each session is one AgentinoDesktopHost process on the screen of the computer, started by
+	\ref CDesktopHostProcess: on Windows in the console session when somebody is logged on to
+	it, otherwise the only active session of a user connected over Remote Desktop, otherwise the
+	logon screen of the console (with the SYSTEM token of the agent service, so that capture and
+	input follow the logon, lock and UAC screens); on Linux in the active session of seat0 as
+	its user. Only the agent holds the other ends of its standard input and output. The protocol
 	is one JSON object per line (see AgentinoDesktopHost/StdioChannel.h): signaling and state
 	from the helper become session events, helper log lines go to the agent log.
 
 	The helper asks the user for confirmation, shows a banner while the session is allowed
 	and ends the session on its own (refusal, the banner's button, no viewer for a while).
 
+	One session at a time: a new one is refused while another is active, unless the operator
+	asked to close that one; then its helper gets up to \ref CloseGraceMs to exit first.
+
 	Unattended sessions (no confirmation) need both the request of the server (operator with
 	the RemoteDesktopUnattended permission) and the local policy of the computer: the value
-	\c AllowUnattended = 1 (REG_DWORD) under \c HKLM\\SOFTWARE\\ImagingTools\\Agentino\\RemoteDesktop,
-	writable by local administrators only (the installer sets it on request). The server cannot
-	change it, so a compromised server does not get unattended access to the computers.
+	\c AllowUnattended = 1 (REG_DWORD) under \c HKLM\\SOFTWARE\\ImagingTools\\Agentino\\RemoteDesktop on
+	Windows, \c AllowUnattended=1 in \c /etc/agentino/remote-desktop.conf on Linux and the key
+	\c AllowUnattended of \c /Library/Preferences/de.imagingtools.agentino.remotedesktop.plist on
+	macOS (files of root that nobody else may write to). Only administrators can set it (the
+	installer does on request). The server cannot change it, so a compromised server does not
+	get unattended access to the computers.
 
 	Ctrl+Alt+Del asked by the operator reaches \c SendSAS of the agent service; Windows honours
 	it only when the policy \c SoftwareSASGeneration allows services (the installer sets it).
@@ -91,15 +94,11 @@ private:
 		SessionState state = SS_STARTING;
 		bool active = true;
 		bool viewOnly = false;
+		/// The operator asked to close it; a new session waits for its end instead of being refused.
+		bool closeRequested = false;
 		QByteArray pendingOutput; // incomplete line from the helper
 
-#if defined(AGENTINO_TERMINAL_WIN)
-		Qt::HANDLE processHandle = nullptr;
-		Qt::HANDLE stdinWrite = nullptr;	// agent -> helper
-		Qt::HANDLE stdoutRead = nullptr;	// helper -> agent
-		istd::TDelPtr<CTerminalPtyReaderThread> readerThreadPtr;
-		istd::TDelPtr<QWinEventNotifier> exitNotifierPtr;
-#endif
+		istd::TDelPtr<CDesktopHostProcess> processPtr;
 	};
 
 	template <class Func>
@@ -118,6 +117,8 @@ private:
 	QString HelperPath() const;
 	/// The local policy of this computer: unattended sessions allowed (see the class description).
 	static bool IsUnattendedAllowedLocally();
+	/// \c AllowUnattended=1 in the text of the policy file of Linux.
+	static bool ParseAllowUnattended(const QByteArray& text);
 	/// Ctrl+Alt+Del for the session: SendSAS from the agent service.
 	void SendSecureAttentionSequence(const QByteArray& sessionId, const Session& session);
 

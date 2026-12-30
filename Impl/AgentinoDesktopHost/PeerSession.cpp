@@ -26,6 +26,52 @@ std::string ToString(const T& value)
 	return stream.str();
 }
 
+/// "host", "srflx", "prflx" or "relay"; "name" when the address is a host name (browsers hide
+/// their local addresses behind mDNS names "<uuid>.local"), "tcp" when not UDP.
+std::string DescribeCandidate(const rtc::Candidate& candidate)
+{
+	std::string kind;
+	switch (candidate.type()){
+	case rtc::Candidate::Type::Host:
+		kind = "host";
+		break;
+	case rtc::Candidate::Type::ServerReflexive:
+		kind = "srflx";
+		break;
+	case rtc::Candidate::Type::PeerReflexive:
+		kind = "prflx";
+		break;
+	case rtc::Candidate::Type::Relayed:
+		kind = "relay";
+		break;
+	default:
+		kind = "unknown";
+		break;
+	}
+	if (!candidate.isResolved()){
+		kind += " name";
+	}
+	if (candidate.transportType() != rtc::Candidate::TransportType::Udp){
+		kind += " tcp";
+	}
+	return kind;
+}
+
+std::string JoinKinds(const std::vector<std::string>& kinds)
+{
+	if (kinds.empty()){
+		return "none";
+	}
+	std::string text;
+	for (const std::string& kind : kinds){
+		text += text.empty() ? kind : ", " + kind;
+	}
+	return text;
+}
+
+/// Shorter waits are a viewer that went away at once, not a connection that cannot be made.
+constexpr double NoConnectionHintAfterMs = 5000;
+
 uint32_t RandomSsrc()
 {
 	std::random_device device;
@@ -180,6 +226,7 @@ void PeerSession::Start()
 		}
 		iceServers.push_back(std::move(item));
 	}
+	m_startTicks = clock::TicksNow();
 	SendSignaling({{"type", "welcome"}, {"session", m_id}, {"viewOnly", m_options.viewOnly}, {"iceServers", std::move(iceServers)}});
 	CreatePeerConnection();
 }
@@ -190,6 +237,9 @@ void PeerSession::Close()
 	{
 		std::lock_guard lock(m_mutex);
 		peerConnection = m_peerConnection;
+	}
+	if (peerConnection && !m_everConnected){
+		LogNoConnection("closed while connecting");
 	}
 	try{
 		if (peerConnection){
@@ -206,6 +256,38 @@ void PeerSession::NotifyClosed()
 	if (!m_closedNotified.exchange(true)){
 		m_host.OnSessionClosed(m_id);
 	}
+}
+
+void PeerSession::NoteCandidate(bool remote, const rtc::Candidate& candidate)
+{
+	std::lock_guard lock(m_mutex);
+	(remote ? m_remoteCandidates : m_localCandidates).push_back(DescribeCandidate(candidate));
+}
+
+void PeerSession::LogNoConnection(const char* reason)
+{
+	if (m_noConnectionLogged.exchange(true)){
+		return;
+	}
+
+	const int64_t startTicks = m_startTicks;
+	const double waitedMs = startTicks != 0 ? clock::TicksToMs(clock::TicksNow() - startTicks) : 0.0;
+	if (waitedMs < NoConnectionHintAfterMs){
+		Log("Viewer {}: {} after {:.1f} s", m_id, reason, waitedMs / 1000.0);
+		return;
+	}
+
+	std::string local;
+	std::string remote;
+	{
+		std::lock_guard lock(m_mutex);
+		local = JoinKinds(m_localCandidates);
+		remote = JoinKinds(m_remoteCandidates);
+	}
+	Log("Viewer {}: no connection, {} after {:.0f} s; candidates of the viewer: {}; of this computer: {}",
+				m_id, reason, waitedMs / 1000.0, remote, local);
+	Log("Viewer {}: the checks of the viewer did not reach this computer or the answers did not reach the viewer."
+				" Check that the firewall lets AgentinoDesktopHost receive UDP; a viewer in another network needs a TURN server", m_id);
 }
 
 void PeerSession::SendSignaling(const nlohmann::json& message)
@@ -236,9 +318,14 @@ void PeerSession::OnSignal(const nlohmann::json& message)
 			peerConnection->setRemoteDescription(rtc::Description(message.value("sdp", ""), "answer"));
 		}
 		else if (type == "candidate"){
-			const std::string candidate = message.value("candidate", "");
-			if (!candidate.empty()){
-				peerConnection->addRemoteCandidate(rtc::Candidate(candidate, message.value("mid", "")));
+			const std::string text = message.value("candidate", "");
+			if (!text.empty()){
+				rtc::Candidate candidate(text, message.value("mid", ""));
+				// A name that cannot be resolved is dropped by libdatachannel without a word:
+				// the line shows what the viewer offered.
+				Log("Viewer {}: candidate of the viewer: {}", m_id, std::string(candidate));
+				NoteCandidate(true, candidate);
+				peerConnection->addRemoteCandidate(std::move(candidate));
 			}
 		}
 	}
@@ -274,6 +361,7 @@ void PeerSession::CreatePeerConnection()
 	});
 	peerConnection->onLocalCandidate([weak](rtc::Candidate candidate) {
 		if (auto self = weak.lock()){
+			self->NoteCandidate(false, candidate);
 			self->SendSignaling({{"type", "candidate"}, {"candidate", std::string(candidate)}, {"mid", candidate.mid()}});
 		}
 	});
@@ -283,7 +371,11 @@ void PeerSession::CreatePeerConnection()
 		if (!self){
 			return;
 		}
+		if (state == rtc::PeerConnection::State::Failed && !self->m_everConnected){
+			self->LogNoConnection("ICE failed");
+		}
 		if (state == rtc::PeerConnection::State::Connected){
+			self->m_everConnected = true;
 			std::shared_ptr<rtc::PeerConnection> connection;
 			{
 				std::lock_guard lock(self->m_mutex);

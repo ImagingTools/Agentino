@@ -1,7 +1,5 @@
 #pragma once
 
-#include <windows.h>
-
 #include <nlohmann/json.hpp>
 
 #include <atomic>
@@ -16,7 +14,7 @@ namespace desktophost
 /**
 	Line-delimited JSON over the standard handles: the only channel between this process and
 	the agent service. The agent creates anonymous pipes and passes only them to the process
-	(PROC_THREAD_ATTRIBUTE_HANDLE_LIST), so nobody else can talk to the helper.
+	(on Windows PROC_THREAD_ATTRIBUTE_HANDLE_LIST), so nobody else can talk to the helper.
 
 	Agent -> helper: {"t":"signal","data":{...}}, {"t":"close","reason":"..."}.
 	Helper -> agent: {"t":"state","state":"...","reason":"..."}, {"t":"signal","data":{...}},
@@ -42,9 +40,17 @@ public:
 
 private:
 	void ReadLoop();
+	/// Reads what is there, blocking; 0 at the end of input or when stopped.
+	size_t ReadSome(char* buffer, size_t size);
+	bool WriteAll(const char* data, size_t size);
 
-	HANDLE m_input = nullptr;
-	HANDLE m_output = nullptr;
+#if defined(_WIN32)
+	void* m_input = nullptr;  // HANDLE
+	void* m_output = nullptr; // HANDLE
+#else
+	int m_wakeRead = -1;  // self-pipe that unblocks the reader on Stop()
+	int m_wakeWrite = -1;
+#endif
 	MessageHandler m_handler;
 	std::thread m_reader;
 	std::mutex m_writeMutex;

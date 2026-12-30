@@ -2663,6 +2663,10 @@
         <translation>Datorns användare loggade ut.</translation>
     </message>
     <message>
+        <source>The session was opened again in another window.</source>
+        <translation>Sessionen öppnades igen i ett annat fönster.</translation>
+    </message>
+    <message>
         <source>The session ended unexpectedly.</source>
         <translation>Sessionen avslutades oväntat.</translation>
     </message>
@@ -2677,6 +2681,10 @@
     <message>
         <source>The screen of the computer cannot be captured.</source>
         <translation>Datorns skärm kan inte fångas.</translation>
+    </message>
+    <message>
+        <source>macOS does not allow Agentino to capture the screen or to control the computer: the user at the computer must allow Screen Recording and Accessibility for AgentinoDesktopHost in System Settings &gt; Privacy &amp; Security.</source>
+        <translation>macOS tillåter inte Agentino att spela in skärmen eller styra datorn: användaren vid datorn måste ge AgentinoDesktopHost behörighet för ”Skärminspelning” och ”Hjälpmedel” i Systeminställningar &gt; Integritet och säkerhet.</translation>
     </message>
     <message>
         <source>The user of the computer denied the connection.</source>

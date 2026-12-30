@@ -1,5 +1,7 @@
 #include "SessionHub.h"
 
+#include "BitrateControl.h"
+
 #include "Clock.h"
 #include "Log.h"
 
@@ -56,7 +58,7 @@ SessionHub::SessionHub(const Options& options, InputInjector& input)
 	SetIceServers(options.iceServers);
 	// The clipboard may hold passwords: it goes only to an operator who may control the computer.
 	if (options.clipboard && !options.viewOnly){
-		m_clipboard = std::make_unique<ClipboardBridge>([this](const std::string& text) { OnRemoteClipboardText(text); }, options.dryInput);
+		m_clipboard = platform::CreateClipboard([this](const std::string& text) { OnRemoteClipboardText(text); }, options.dryInput);
 	}
 }
 
@@ -205,13 +207,13 @@ void SessionHub::OnVideoFormat(const VideoFormat& format)
 {
 	nlohmann::json monitors = nlohmann::json::array();
 	for (const OutputDescription& output : format.monitors){
-		const RECT& rect = output.desktopRect;
+		const Rect& rect = output.desktopRect;
 		monitors.push_back({
-					{"name", Narrow(output.deviceName)},
+					{"name", output.deviceName},
 					{"x", rect.left},
 					{"y", rect.top},
-					{"w", rect.right - rect.left},
-					{"h", rect.bottom - rect.top},
+					{"w", rect.Width()},
+					{"h", rect.Height()},
 					{"primary", output.primary},
 		});
 	}
@@ -222,6 +224,7 @@ void SessionHub::OnVideoFormat(const VideoFormat& format)
 		{"h", format.height},
 		{"cw", format.captureWidth},
 		{"ch", format.captureHeight},
+		{"capture", format.capture},
 		{"encoder", format.encoder},
 		{"hw", format.hardware},
 		{"viewOnly", m_options.viewOnly},
@@ -249,7 +252,7 @@ void SessionHub::OnEncodedFrame(EncodedFrame&& frame)
 		return;
 	}
 
-	const double captureWallMs = clock::WallMsFromQpc(frame.captureQpc);
+	const double captureWallMs = clock::WallMsFromTicks(frame.captureTicks);
 	const auto rtpTimestamp = static_cast<uint32_t>(static_cast<uint64_t>(captureWallMs * 90.0) & 0xFFFFFFFFULL);
 	const uint64_t captureNtp = clock::NtpFromWallMs(captureWallMs);
 
@@ -352,7 +355,7 @@ void SessionHub::OnPipelineStats(const PipelineStats& stats)
 
 void SessionHub::OnSessionTrackOpen(int sessionId)
 {
-	m_lastKeyFrameQpc = 0; // a new viewer always gets a key frame at once
+	m_lastKeyFrameTicks = 0; // a new viewer always gets a key frame at once
 	OnKeyFrameRequest(sessionId, "new viewer");
 }
 
@@ -429,12 +432,12 @@ void SessionHub::OnKeyFrameRequest(int sessionId, const char* reason)
 	}
 
 	// Bursts of PLI during packet loss would otherwise produce a key frame per request.
-	const int64_t now = clock::QpcNow();
-	const int64_t last = m_lastKeyFrameQpc;
-	if (last != 0 && clock::QpcToMs(now - last) < 300.0){
+	const int64_t now = clock::TicksNow();
+	const int64_t last = m_lastKeyFrameTicks;
+	if (last != 0 && clock::TicksToMs(now - last) < 300.0){
 		return;
 	}
-	m_lastKeyFrameQpc = now;
+	m_lastKeyFrameTicks = now;
 
 	if (m_pipeline){
 		m_pipeline->RequestKeyFrame();
@@ -467,7 +470,7 @@ void SessionHub::OnViewerMessage(int sessionId, const nlohmann::json& message)
 	else if (type == "fb"){
 		{
 			std::lock_guard lock(m_mutex);
-			m_feedback[sessionId] = {message.value("q", 0.0), message.value("kbps", 0.0), message.value("loss", 0.0), clock::QpcNow()};
+			m_feedback[sessionId] = {message.value("q", 0.0), message.value("kbps", 0.0), message.value("loss", 0.0), clock::TicksNow()};
 		}
 		EvaluateBitrate(false);
 	}
@@ -479,7 +482,7 @@ void SessionHub::OnViewerMessage(int sessionId, const nlohmann::json& message)
 	}
 	else if (type == "clip"){
 		const std::string text = message.value("text", "");
-		if (m_clipboard && text.size() <= ClipboardBridge::MaxTextBytes){
+		if (m_clipboard && text.size() <= MaxClipboardTextBytes){
 			Log("Viewer {}: clipboard: {} bytes", sessionId, text.size());
 			m_clipboard->SetText(text);
 		}
@@ -509,8 +512,8 @@ void SessionHub::EvaluateBitrate(bool tick)
 	}
 	std::lock_guard bitrateLock(m_bitrateMutex);
 
-	const int64_t now = clock::QpcNow();
-	const double sinceDecreaseMs = m_lastDecreaseQpc != 0 ? clock::QpcToMs(now - m_lastDecreaseQpc) : 1e9;
+	const int64_t now = clock::TicksNow();
+	const double sinceDecreaseMs = m_lastDecreaseTicks != 0 ? clock::TicksToMs(now - m_lastDecreaseTicks) : 1e9;
 
 	uint32_t current = 0;
 	bool haveFeedback = false;
@@ -522,7 +525,7 @@ void SessionHub::EvaluateBitrate(bool tick)
 		current = m_targetBitrate;
 		double worstScore = -1;
 		for (const auto& [id, feedback] : m_feedback){
-			if (clock::QpcToMs(now - feedback.qpc) > 1500){
+			if (clock::TicksToMs(now - feedback.ticks) > 1500){
 				continue; // stale
 			}
 			haveFeedback = true;
@@ -538,8 +541,16 @@ void SessionHub::EvaluateBitrate(bool tick)
 
 	auto probeUp = [&](const std::string& detail) {
 		if (tick && current < m_options.maxBitrate && sinceDecreaseMs > 2000){
-			ApplyBitrate(static_cast<uint32_t>(std::min<double>(current * 1.05 + 1000, m_options.maxBitrate)), "probe up", detail);
+			ApplyBitrate(IncreasedBitrate(current, m_recoveryBitrate, m_options.maxBitrate), "probe up", detail);
 		}
+	};
+	auto decrease = [&](uint32_t target, std::string_view reason, const std::string& detail) {
+		// The rate before a series of decreases is what the probing returns to quickly.
+		if (sinceDecreaseMs > 5000){
+			m_recoveryBitrate = current;
+		}
+		ApplyBitrate(target, reason, detail);
+		m_lastDecreaseTicks = now;
 	};
 
 	if (haveFeedback){
@@ -552,12 +563,9 @@ void SessionHub::EvaluateBitrate(bool tick)
 		// Loss thresholds as in GCC: random loss (Wi-Fi) below 10% must not pin the bitrate down.
 		if (worstQueueMs > 40.0 || worstLoss > 0.10){
 			if (sinceDecreaseMs > 500){
-				const double delivered = worstKbps * 1000.0 * (1.0 - std::min(worstLoss, 0.5));
-				const double proposal = delivered > 0 ? delivered * 0.85 : current * 0.7;
-				const auto target = static_cast<uint32_t>(std::clamp(proposal, static_cast<double>(m_options.minBitrate), static_cast<double>(m_options.maxBitrate)));
+				const uint32_t target = DecreasedBitrate(current, worstKbps, m_sendBps.load() / 1000, worstLoss, m_options.minBitrate, m_options.maxBitrate);
 				if (target < current){
-					ApplyBitrate(target, worstLoss > 0.10 ? "loss" : "queueing delay", detail);
-					m_lastDecreaseQpc = now;
+					decrease(target, worstLoss > 0.10 ? "loss" : "queueing delay", detail);
 				}
 			}
 		}
@@ -591,8 +599,7 @@ void SessionHub::EvaluateBitrate(bool tick)
 					static_cast<double>(m_options.minBitrate),
 					static_cast<double>(m_options.maxBitrate)));
 		if (target < current){
-			ApplyBitrate(target, "REMB falling", detail);
-			m_lastDecreaseQpc = now;
+			decrease(target, "REMB falling", detail);
 		}
 	}
 	else{

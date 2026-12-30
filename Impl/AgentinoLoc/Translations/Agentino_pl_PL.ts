@@ -2663,6 +2663,10 @@
         <translation>Użytkownik komputera wylogował się.</translation>
     </message>
     <message>
+        <source>The session was opened again in another window.</source>
+        <translation>Sesja została ponownie otwarta w innym oknie.</translation>
+    </message>
+    <message>
         <source>The session ended unexpectedly.</source>
         <translation>Sesja nieoczekiwanie się zakończyła.</translation>
     </message>
@@ -2677,6 +2681,10 @@
     <message>
         <source>The screen of the computer cannot be captured.</source>
         <translation>Nie można przechwycić ekranu komputera.</translation>
+    </message>
+    <message>
+        <source>macOS does not allow Agentino to capture the screen or to control the computer: the user at the computer must allow Screen Recording and Accessibility for AgentinoDesktopHost in System Settings &gt; Privacy &amp; Security.</source>
+        <translation>macOS nie pozwala Agentino przechwytywać ekranu ani sterować komputerem: użytkownik komputera musi zezwolić AgentinoDesktopHost na „Nagrywanie ekranu” i „Dostępność” w Ustawieniach systemowych &gt; Prywatność i ochrona.</translation>
     </message>
     <message>
         <source>The user of the computer denied the connection.</source>

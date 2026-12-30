@@ -85,9 +85,24 @@ add_subdirectory("${IMPL_DIR}/AgentinoClient/CMake" "${AUX_INCLUDE_DIR}/Agentino
 add_subdirectory("${IMPL_DIR}/AgentinoAgent/CMake" "${AUX_INCLUDE_DIR}/AgentinoAgent")
 
 # Remote desktop helper the agent starts in the user session: plain C++ without Qt and ACF.
-if(WIN32)
-	add_subdirectory("${IMPL_DIR}/AgentinoDesktopHost/CMake" "${AUX_INCLUDE_DIR}/AgentinoDesktopHost")
-	add_dependencies(AgentinoAgent AgentinoDesktopHost)
+# AUTO: on Windows as ON; on Linux and macOS built when what it needs is there, otherwise left out with a warning
+# (remote desktop sessions of the agent then fail to start); ON: what is missing is an error; OFF: not built.
+set(AGENTINO_DESKTOPHOST "AUTO" CACHE STRING "Build the remote desktop helper AgentinoDesktopHost: AUTO, ON or OFF")
+set_property(CACHE AGENTINO_DESKTOPHOST PROPERTY STRINGS AUTO ON OFF)
+
+if(NOT AGENTINO_DESKTOPHOST STREQUAL "OFF")
+	include("${IMPL_DIR}/AgentinoDesktopHost/CMake/DesktopHostPrerequisites.cmake")
+	agentino_desktophost_missing_prerequisites(DESKTOPHOST_MISSING)
+	if(DESKTOPHOST_MISSING)
+		list(JOIN DESKTOPHOST_MISSING "; " DESKTOPHOST_MISSING_TEXT)
+		if(AGENTINO_DESKTOPHOST STREQUAL "ON" OR WIN32)
+			message(FATAL_ERROR "AgentinoDesktopHost cannot be built, missing: ${DESKTOPHOST_MISSING_TEXT}")
+		endif()
+		message(WARNING "AgentinoDesktopHost is left out (remote desktop of the agent will not work), missing: ${DESKTOPHOST_MISSING_TEXT}. Set AGENTINO_DESKTOPHOST=OFF to leave it out silently")
+	else()
+		add_subdirectory("${IMPL_DIR}/AgentinoDesktopHost/CMake" "${AUX_INCLUDE_DIR}/AgentinoDesktopHost")
+		add_dependencies(AgentinoAgent AgentinoDesktopHost)
+	endif()
 endif()
 
 if(BUILD_TESTING)

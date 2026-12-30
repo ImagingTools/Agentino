@@ -1281,6 +1281,10 @@
         <translation>Der Benutzer des Computers hat sich abgemeldet.</translation>
     </message>
     <message>
+        <source>The session was opened again in another window.</source>
+        <translation>Die Sitzung wurde in einem anderen Fenster erneut geöffnet.</translation>
+    </message>
+    <message>
         <source>The session ended unexpectedly.</source>
         <translation>Die Sitzung wurde unerwartet beendet.</translation>
     </message>
@@ -1295,6 +1299,10 @@
     <message>
         <source>The screen of the computer cannot be captured.</source>
         <translation>Der Bildschirm des Computers kann nicht aufgenommen werden.</translation>
+    </message>
+    <message>
+        <source>macOS does not allow Agentino to capture the screen or to control the computer: the user at the computer must allow Screen Recording and Accessibility for AgentinoDesktopHost in System Settings &gt; Privacy &amp; Security.</source>
+        <translation>macOS erlaubt Agentino nicht, den Bildschirm aufzunehmen oder den Computer zu steuern: Der Benutzer am Computer muss AgentinoDesktopHost unter Systemeinstellungen &gt; Datenschutz &amp; Sicherheit „Bildschirmaufnahme“ und „Bedienungshilfen“ erlauben.</translation>
     </message>
     <message>
         <source>The user of the computer denied the connection.</source>
