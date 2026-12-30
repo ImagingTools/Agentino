@@ -8,6 +8,7 @@
         </VersionInfos>
     </AcfHeader>
     <PositionMap>
+        <Element ComponentName="AllowRemoteDesktopWithoutTls" X="1000" Y="600" Note=""/>
         <Element ComponentName="ConnectionCollection" X="350" Y="600" Note=""/>
         <Element ComponentName="FileAutoPersistence" X="650" Y="75" Note=""/>
         <Element ComponentName="FileBasedSslConfiguration" X="1000" Y="425" Note=""/>

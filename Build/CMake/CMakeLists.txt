@@ -84,6 +84,12 @@ add_subdirectory("${IMPL_DIR}/AgentinoServer/CMake" "${AUX_INCLUDE_DIR}/Agentino
 add_subdirectory("${IMPL_DIR}/AgentinoClient/CMake" "${AUX_INCLUDE_DIR}/AgentinoClient")
 add_subdirectory("${IMPL_DIR}/AgentinoAgent/CMake" "${AUX_INCLUDE_DIR}/AgentinoAgent")
 
+# Remote desktop helper the agent starts in the user session: plain C++ without Qt and ACF.
+if(WIN32)
+	add_subdirectory("${IMPL_DIR}/AgentinoDesktopHost/CMake" "${AUX_INCLUDE_DIR}/AgentinoDesktopHost")
+	add_dependencies(AgentinoAgent AgentinoDesktopHost)
+endif()
+
 if(BUILD_TESTING)
 	add_subdirectory("${INCLUDE_DIR}/agentinogql/Test/CMake" "${AUX_INCLUDE_DIR}/agentinogql/Test")
 	add_subdirectory("${IMPL_DIR}/AgentinoAgentTest/CMake" "${AUX_INCLUDE_DIR}/AgentinoAgentTest")

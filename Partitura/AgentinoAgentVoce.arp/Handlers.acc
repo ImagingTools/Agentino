@@ -264,6 +264,7 @@
                                 <Value>AgentPages</Value>
                                 <Value>ServiceController</Value>
                                 <Value>TerminalController</Value>
+                                <Value>RemoteDesktopController</Value>
                             </Values>
                         </Data>
                     </AttributeInfo>
@@ -320,10 +321,27 @@
         <Element Id="LocalAuthorizableGQLServerFramework" PackageId="ImtGraphQlVoce" ComponentId="StandardGraphQlHandlers">
             <Data IsEnabled="true" Flags="0">
                 <AttributeInfoMap>
+                    <AttributeInfo Id="AnonymousCommandIds" Type="Id[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>GetApplicationInfo</Value>
+                                <Value>Authorization</Value>
+                                <Value>UserToken</Value>
+                                <Value>RefreshToken</Value>
+                                <Value>GetSystemUseNotification</Value>
+                                <Value>GetExternalLoginProviders</Value>
+                                <Value>GetStyleData</Value>
+                                <Value>GetPasswordPolicy</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
                     <AttributeInfo Id="ApplicationInfo" Type="Reference" ExportId="ApplicationInfo">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
                     <AttributeInfo Id="AuthenticationManager" Type="Reference" ExportId="AuthenticationManager">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="DenyAnonymousRequests" Type="Boolean" ExportId="DenyAnonymousRequests">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
                     <AttributeInfo Id="FileAccessCommandId" Type="Id" ExportId="">
@@ -339,6 +357,13 @@
                     <AttributeInfo Id="GraphQlCommandId" Type="Id" ExportId="">
                         <Data IsEnabled="true" Value="Agent/graphql"/>
                     </AttributeInfo>
+                    <AttributeInfo Id="LocalAnonymousCommandIds" Type="Id[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>CreateSuperuser</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
                     <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
                         <Data IsEnabled="false"/>
                     </AttributeInfo>
@@ -350,6 +375,31 @@
                     </AttributeInfo>
                     <AttributeInfo Id="WebCommandId" Type="Id" ExportId="">
                         <Data IsEnabled="true" Value="Agent/Views/*"/>
+                    </AttributeInfo>
+                </AttributeInfoMap>
+            </Data>
+        </Element>
+        <Element Id="RemoteDesktopController" PackageId="AgentGqlPck" ComponentId="RemoteDesktopController">
+            <Data IsEnabled="true" Flags="0">
+                <AttributeInfoMap>
+                    <AttributeInfo Id="CommandIds" Type="Id[]" ExportId="">
+                        <Data IsEnabled="true">
+                            <Values>
+                                <Value>GetRemoteDesktopEvents</Value>
+                                <Value>OpenRemoteDesktopSession</Value>
+                                <Value>SendRemoteDesktopSignal</Value>
+                                <Value>CloseRemoteDesktopSession</Value>
+                            </Values>
+                        </Data>
+                    </AttributeInfo>
+                    <AttributeInfo Id="Log" Type="Reference" ExportId="Log">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="RemoteDesktopSessionManager" Type="Reference" ExportId="RemoteDesktopSessionManager">
+                        <Data IsEnabled="false"/>
+                    </AttributeInfo>
+                    <AttributeInfo Id="TranslationManager" Type="Reference" ExportId="TranslationManager">
+                        <Data IsEnabled="false"/>
                     </AttributeInfo>
                 </AttributeInfoMap>
             </Data>

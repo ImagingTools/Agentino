@@ -114,6 +114,16 @@ I_EXPORT_COMPONENT(
 			"Terminal output publisher",
 			"Terminal Output Publisher");
 
+I_EXPORT_COMPONENT(
+			RemoteDesktopController,
+			"Remote desktop controller",
+			"GraphQl Remote Desktop Controller");
+
+I_EXPORT_COMPONENT(
+			RemoteDesktopEventsPublisher,
+			"Remote desktop events publisher",
+			"Remote Desktop Events Publisher");
+
 
 } // namespace AgentGqlPck
 

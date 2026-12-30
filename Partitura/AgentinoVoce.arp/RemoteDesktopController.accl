@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Acf>
+    <AcfHeader>
+        <VersionInfos>
+            <Version Id="0" Number="6556" Description="ACF"/>
+            <Version Id="1" Number="2449" Description="ACF-Solutions"/>
+            <Version Id="1023" Number="396034" Description="Qt Framework"/>
+        </VersionInfos>
+    </AcfHeader>
+    <PositionMap>
+        <Element ComponentName="CheckPermissionOr" X="1100" Y="450" Note=""/>
+        <Element ComponentName="CloseRemoteDesktopSessionPermissions" X="525" Y="350" Note=""/>
+        <Element ComponentName="GetRemoteDesktopEventsPermissions" X="175" Y="225" Note=""/>
+        <Element ComponentName="OpenRemoteDesktopSessionPermissions" X="525" Y="225" Note=""/>
+        <Element ComponentName="RemoteDesktopControllerProxy" X="1075" Y="125" Note=""/>
+        <Element ComponentName="RemoteDesktopPermissions" X="675" Y="75" Note=""/>
+        <Element ComponentName="SendRemoteDesktopSignalPermissions" X="875" Y="225" Note=""/>
+    </PositionMap>
+    <EmbeddedRegistries/>
+</Acf>

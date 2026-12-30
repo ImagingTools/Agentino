@@ -1,0 +1,184 @@
+#include "Options.h"
+
+#include <charconv>
+#include <format>
+#include <string_view>
+
+namespace desktophost
+{
+
+namespace
+{
+
+template <class T>
+bool ParseNumber(std::string_view text, T& value)
+{
+	const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
+	return result.ec == std::errc() && result.ptr == text.data() + text.size();
+}
+
+} // namespace
+
+bool Options::Parse(const std::vector<std::string>& arguments, std::string& error)
+{
+	const size_t count = arguments.size();
+	for (size_t i = 0; i < count; ++i){
+		const std::string_view arg = arguments[i];
+
+		auto nextValue = [&](std::string_view& value) -> bool {
+			if (i + 1 >= count){
+				error = std::format("Missing value for {}", arg);
+				return false;
+			}
+			value = arguments[++i];
+			return true;
+		};
+
+		auto number = [&](auto& target) -> bool {
+			std::string_view value;
+			if (!nextValue(value)){
+				return false;
+			}
+			if (!ParseNumber(value, target)){
+				error = std::format("Invalid value for {}: {}", arg, value);
+				return false;
+			}
+			return true;
+		};
+
+		auto kbps = [&](uint32_t& target) -> bool {
+			uint32_t value = 0;
+			if (!number(value)){
+				return false;
+			}
+			target = value * 1000;
+			return true;
+		};
+
+		std::string_view value;
+		if (arg == "--operator"){
+			if (!nextValue(value)) return false;
+			operatorName = value;
+		}
+		else if (arg == "--no-confirmation"){
+			requireConfirmation = false;
+		}
+		else if (arg == "--confirm-timeout"){
+			if (!number(confirmTimeoutSec)) return false;
+		}
+		else if (arg == "--idle-timeout"){
+			if (!number(idleTimeoutSec)) return false;
+		}
+		else if (arg == "--monitor"){
+			if (!number(monitor)) return false;
+		}
+		else if (arg == "--fps"){
+			if (!number(fps)) return false;
+		}
+		else if (arg == "--max-width"){
+			if (!number(maxWidth)) return false;
+		}
+		else if (arg == "--bitrate"){
+			if (!kbps(startBitrate)) return false;
+		}
+		else if (arg == "--min-bitrate"){
+			if (!kbps(minBitrate)) return false;
+		}
+		else if (arg == "--max-bitrate"){
+			if (!kbps(maxBitrate)) return false;
+		}
+		else if (arg == "--fixed-bitrate"){
+			adaptiveBitrate = false;
+		}
+		else if (arg == "--remb-factor"){
+			if (!number(rembFactor)) return false;
+		}
+		else if (arg == "--no-abs-send-time"){
+			absSendTime = false;
+		}
+		else if (arg == "--no-pacing"){
+			pacing = false;
+		}
+		else if (arg == "--pacing-factor"){
+			if (!number(pacingFactor)) return false;
+		}
+		else if (arg == "--playout-delay-max"){
+			if (!number(playoutDelayMaxMs)) return false;
+		}
+		else if (arg == "--emulate-link"){
+			if (!number(emulateLinkKbps)) return false;
+		}
+		else if (arg == "--emulate-loss"){
+			if (!number(emulateLossPercent)) return false;
+		}
+		else if (arg == "--slices"){
+			if (!number(slices)) return false;
+		}
+		else if (arg == "--software"){
+			forceSoftwareEncoder = true;
+		}
+		else if (arg == "--view-only"){
+			viewOnly = true;
+		}
+		else if (arg == "--dry-input"){
+			dryInput = true;
+		}
+		else if (arg == "--ice"){
+			if (!nextValue(value)) return false;
+			iceServers.emplace_back(value);
+		}
+		else{
+			error = std::format("Unknown argument: {}", arg);
+			return false;
+		}
+	}
+
+	if (fps < 1 || fps > 240){
+		error = "--fps must be 1..240";
+		return false;
+	}
+	if (minBitrate > maxBitrate){
+		error = "--min-bitrate must not exceed --max-bitrate";
+		return false;
+	}
+	if (confirmTimeoutSec < 5){
+		error = "--confirm-timeout must be at least 5 s";
+		return false;
+	}
+	if (startBitrate < minBitrate) startBitrate = minBitrate;
+	if (startBitrate > maxBitrate) startBitrate = maxBitrate;
+
+	return true;
+}
+
+std::string Options::Usage()
+{
+	return
+		"AgentinoDesktopHost [options]\n"
+		"Started by the Agentino agent; signaling goes as JSON lines over stdin/stdout.\n"
+		"  --operator NAME        operator shown to the user\n"
+		"  --no-confirmation      start without asking the user\n"
+		"  --confirm-timeout S    refuse when the user doesn't answer (30)\n"
+		"  --idle-timeout S       exit without a connected viewer for this long (120)\n"
+		"  --monitor N            output index over all adapters (0)\n"
+		"  --fps N                encode frame rate cap (60)\n"
+		"  --max-width N          downscale wider screens, 0 = native (1920)\n"
+		"  --bitrate KBPS         start bitrate (6000)\n"
+		"  --min-bitrate KBPS     lower bound of the adaptive bitrate (500)\n"
+		"  --max-bitrate KBPS     upper bound of the adaptive bitrate (20000)\n"
+		"  --fixed-bitrate        keep the start bitrate\n"
+		"  --remb-factor X        target on congestion = REMB * X (0.85)\n"
+		"  --emulate-link KBPS    test: bottleneck with a 150 ms queue\n"
+		"  --emulate-loss PCT     test: random loss of outgoing RTP packets\n"
+		"  --no-abs-send-time     don't send the abs-send-time RTP extension\n"
+		"  --no-pacing            send packets of a frame at once\n"
+		"  --pacing-factor X      pacing budget = target * X (3)\n"
+		"  --playout-delay-max MS playout-delay extension for the browser (0)\n"
+		"  --slices N             H.264 slices per frame, 0 = encoder default (auto: software 4)\n"
+		"  --software             use the Microsoft software H.264 encoder\n"
+		"  --view-only            ignore input from the viewer\n"
+		"  --dry-input            log input instead of injecting it\n"
+		"  --ice URL              STUN/TURN server, may repeat (none: LAN only)\n";
+}
+
+} // namespace desktophost

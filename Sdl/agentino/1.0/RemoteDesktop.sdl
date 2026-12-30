@@ -1,0 +1,106 @@
+schema {
+	query: Query
+	mutation: Mutation
+	subscription: Subscription
+	namespace: agentino
+	version: 1.0
+}
+
+# Remote desktop: the agent starts AgentinoDesktopHost in the session of the logged-on user;
+# video and input go peer-to-peer over WebRTC. Only signaling (SDP offer/answer, ICE
+# candidates) and the session state pass through the server and the agent.
+
+# Values must stay in sync with agentinodata::IRemoteDesktopController::SessionState.
+enum RemoteDesktopState {
+	STARTING
+	WAITING_CONFIRMATION
+	ACCEPTED
+	CONNECTED
+	DISCONNECTED
+	REJECTED
+	CLOSED
+}
+
+enum RemoteDesktopEventKind {
+	STATE
+	SIGNAL
+}
+
+input OpenRemoteDesktopSessionInput {
+	# Session without input from the operator.
+	viewOnly: Boolean
+	# Shown to the user in the confirmation window and the session banner. Set by the
+	# server from the authenticated user; a value sent by the GUI is replaced.
+	operatorName: String
+}
+
+type OpenRemoteDesktopSessionResponse {
+	sessionId: ID!
+	started: Boolean!
+}
+
+# One signaling message of the viewer (hello, answer, candidate) as JSON text.
+input SendRemoteDesktopSignalInput {
+	sessionId: ID!
+	data: String!
+}
+
+type SendRemoteDesktopSignalResponse {
+	accepted: Boolean!
+}
+
+input CloseRemoteDesktopSessionInput {
+	sessionId: ID!
+}
+
+type CloseRemoteDesktopSessionResponse {
+	closed: Boolean!
+}
+
+# kind STATE: state (and reason) changed. kind SIGNAL: data is a signaling message of the
+# host (welcome, offer, candidate) as JSON text.
+type RemoteDesktopEvent {
+	sequence: Integer!
+	kind: RemoteDesktopEventKind!
+	state: RemoteDesktopState
+	reason: String
+	data: String
+}
+
+# 'active' is false once the session has ended (REJECTED, CLOSED) and for a session the
+# agent does not know (any more): the client stops listening. No field named 'finished':
+# the generated QObject wrapper already declares a 'finished' signal.
+type RemoteDesktopEventsResponse {
+	sessionId: ID!
+	events: [RemoteDesktopEvent]!
+	nextSequence: Integer!
+	state: RemoteDesktopState!
+	active: Boolean!
+	upstreamHealthy: Boolean
+}
+
+input RemoteDesktopEventsInput {
+	sessionId: ID!
+	fromSequence: Integer
+}
+
+type Query {
+	GetRemoteDesktopEvents (input: RemoteDesktopEventsInput): RemoteDesktopEventsResponse!
+}
+
+type Mutation {
+	OpenRemoteDesktopSession (input: OpenRemoteDesktopSessionInput): OpenRemoteDesktopSessionResponse!
+	SendRemoteDesktopSignal (input: SendRemoteDesktopSignalInput): SendRemoteDesktopSignalResponse!
+	CloseRemoteDesktopSession (input: CloseRemoteDesktopSessionInput): CloseRemoteDesktopSessionResponse!
+}
+
+# Pushed by the agent on every new event. As with the terminal, the client fetches what was
+# produced before the subscription registered with GetRemoteDesktopEvents.
+input RemoteDesktopEventsSubscriptionInput {
+	sessionId: ID!
+	fromSequence: Integer
+}
+
+type Subscription {
+	OnRemoteDesktopEventsChanged (input: RemoteDesktopEventsSubscriptionInput): RemoteDesktopEventsResponse!
+}

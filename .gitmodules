@@ -1,0 +1,4 @@
+[submodule "3rdParty/libdatachannel"]
+	path = 3rdParty/libdatachannel
+	url = https://github.com/paullouisageneau/libdatachannel.git
+	shallow = true

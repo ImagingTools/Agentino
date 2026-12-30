@@ -1,0 +1,51 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace desktophost
+{
+
+/**
+	Command line of AgentinoDesktopHost. The agent service starts it in the user's session; the
+	options for tests (emulators, encoder) are the same as in the stage 0 spike.
+*/
+struct Options
+{
+	std::string operatorName;     ///< Shown in the confirmation dialog and the session banner (UTF-8).
+	bool requireConfirmation = true; ///< Ask the user before the session starts.
+	int confirmTimeoutSec = 30;   ///< No answer in time = refused.
+	int idleTimeoutSec = 120;     ///< Exit after this long without a connected viewer.
+
+	int monitor = 0;          ///< Index over all outputs of all adapters.
+	int fps = 60;             ///< Encode frame rate cap.
+	int maxWidth = 1920;      ///< Downscale wider screens; 0 = native size.
+
+	uint32_t startBitrate = 6'000'000;
+	uint32_t minBitrate = 500'000;
+	uint32_t maxBitrate = 20'000'000;
+	bool adaptiveBitrate = true; ///< Lower the bitrate on congestion signaled by the viewer, raise it slowly otherwise.
+	double rembFactor = 0.85;    ///< Target on congestion = REMB * factor.
+
+	bool absSendTime = true;     ///< abs-send-time RTP extension for Chrome's REMB estimator.
+	bool pacing = true;
+	double pacingFactor = 3.0;   ///< Pacing budget = target bitrate * factor (smooths key frames).
+
+	int playoutDelayMaxMs = 0;   ///< playout-delay RTP extension sent to the browser (0 = render at once).
+
+	uint32_t emulateLinkKbps = 0;   ///< Test only: bottleneck of this rate with a 150 ms queue (tail drop).
+	double emulateLossPercent = 0;  ///< Test only: random loss of outgoing RTP packets.
+
+	int slices = -1;          ///< H.264 slices per frame; -1 = auto (software: 4), 0 = encoder default.
+	bool forceSoftwareEncoder = false;
+	bool viewOnly = false;
+	bool dryInput = false;    ///< Log input events instead of injecting them.
+
+	std::vector<std::string> iceServers; ///< e.g. stun:stun.l.google.com:19302
+
+	bool Parse(const std::vector<std::string>& arguments, std::string& error);
+	static std::string Usage();
+};
+
+} // namespace desktophost

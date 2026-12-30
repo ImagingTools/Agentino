@@ -164,6 +164,16 @@ I_EXPORT_COMPONENT(
 			"Terminal output subscriber proxy",
 			"Terminal Output Subscriber Proxy");
 
+I_EXPORT_COMPONENT(
+			RemoteDesktopControllerProxy,
+			"Remote desktop controller proxy",
+			"Remote Desktop Controller Proxy");
+
+I_EXPORT_COMPONENT(
+			RemoteDesktopEventsSubscriberProxy,
+			"Remote desktop events subscriber proxy",
+			"Remote Desktop Events Subscriber Proxy");
+
 
 } // namespace AgentinoGqlPck
 

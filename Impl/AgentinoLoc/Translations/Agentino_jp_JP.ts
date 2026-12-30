@@ -164,6 +164,10 @@
         <source>Enter the description</source>
         <translation>説明を入力してください</translation>
     </message>
+    <message>
+        <source>Remote Desktop</source>
+        <translation>リモート デスクトップ</translation>
+    </message>
 </context>
 <context>
     <name>AgentSettings</name>
@@ -2631,6 +2635,120 @@
         <location line="+13"/>
         <source>Update</source>
         <translation>更新</translation>
+    </message>
+</context>
+<context>
+    <name>RemoteDesktopController</name>
+    <message>
+        <source>The agent could not start the remote desktop.</source>
+        <translation>エージェントがリモート デスクトップを開始できませんでした。</translation>
+    </message>
+</context>
+<context>
+    <name>RemoteDesktopView</name>
+    <message>
+        <source>The user of the computer ended the session.</source>
+        <translation>コンピューターのユーザーがセッションを終了しました。</translation>
+    </message>
+    <message>
+        <source>The session is closed.</source>
+        <translation>セッションは閉じられました。</translation>
+    </message>
+    <message>
+        <source>The session closed: no connection for a long time.</source>
+        <translation>長時間接続がなかったため、セッションが閉じられました。</translation>
+    </message>
+    <message>
+        <source>The user of the computer logged off.</source>
+        <translation>コンピューターのユーザーがサインアウトしました。</translation>
+    </message>
+    <message>
+        <source>The session ended unexpectedly.</source>
+        <translation>セッションが予期せず終了しました。</translation>
+    </message>
+    <message>
+        <source>Starting the session...</source>
+        <translation>セッションを開始しています...</translation>
+    </message>
+    <message>
+        <source>The user of the computer did not answer the request.</source>
+        <translation>コンピューターのユーザーが要求に応答しませんでした。</translation>
+    </message>
+    <message>
+        <source>The screen of the computer cannot be captured.</source>
+        <translation>コンピューターの画面をキャプチャできません。</translation>
+    </message>
+    <message>
+        <source>The user of the computer denied the connection.</source>
+        <translation>コンピューターのユーザーが接続を拒否しました。</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>未接続</translation>
+    </message>
+    <message>
+        <source>The connection to the agent is lost.</source>
+        <translation>エージェントとの接続が失われました。</translation>
+    </message>
+    <message>
+        <source>Waiting for the user of the computer to allow the connection...</source>
+        <translation>コンピューターのユーザーが接続を許可するのを待っています...</translation>
+    </message>
+    <message>
+        <source>Connected, view only</source>
+        <translation>接続済み (表示のみ)</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>接続済み</translation>
+    </message>
+    <message>
+        <source>The connection is interrupted, connecting again...</source>
+        <translation>接続が中断されました。再接続しています...</translation>
+    </message>
+    <message>
+        <source>The browser does not support WebRTC.</source>
+        <translation>ブラウザーが WebRTC に対応していません。</translation>
+    </message>
+    <message>
+        <source>Connecting...</source>
+        <translation>接続しています...</translation>
+    </message>
+    <message>
+        <source>ms</source>
+        <translation>ms</translation>
+    </message>
+    <message>
+        <source>fps</source>
+        <translation>fps</translation>
+    </message>
+    <message>
+        <source>kbit/s</source>
+        <translation>kbit/s</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>接続</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>切断</translation>
+    </message>
+    <message>
+        <source>View only</source>
+        <translation>表示のみ</translation>
+    </message>
+    <message>
+        <source>Control</source>
+        <translation>操作</translation>
+    </message>
+    <message>
+        <source>Send the mouse and the keyboard to the remote computer</source>
+        <translation>マウスとキーボードをリモート コンピューターに送る</translation>
+    </message>
+    <message>
+        <source>Full screen: there Win, Alt+Tab and Esc go to the remote computer</source>
+        <translation>全画面: Win、Alt+Tab、Esc がリモート コンピューターに送られます</translation>
     </message>
 </context>
 <context>
