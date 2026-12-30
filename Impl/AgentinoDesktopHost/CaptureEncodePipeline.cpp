@@ -277,7 +277,7 @@ void CaptureEncodePipeline::Run()
 		nowMs = clock::TicksToMs(clock::TicksNow());
 		if (!dirty && nowMs >= nextEncodeMs && m_capture->HasFrame()){
 			const double frameBudgetBytes = static_cast<double>(m_appliedBitrate) / 8.0 / m_options.fps;
-			if (refinement.IsDue(nowMs, m_lastFrameBytes, m_lastFrameQp, frameBudgetBytes)){
+			if (refinement.IsDue(nowMs, m_lastFrameBytes, m_sliceQpVaries ? m_lastFrameQp.load() : -1, frameBudgetBytes)){
 				// Still screen: the same image again sharpens what the bitrate blurred.
 				if (m_encoder->Encode(*m_capture, clock::TicksNow(), false)){
 					++m_refinedFrames;
@@ -299,11 +299,11 @@ void CaptureEncodePipeline::Run()
 		StaticRefinement::Summary summary;
 		if (refinement.TakeSummary(summary) && m_refinementsLogged < 200){
 			++m_refinementsLogged;
-			Log("refinement: {} frames, {}, QP {} -> {}, {} -> {} bytes{}",
+			const std::string qp = summary.startQp >= 0 ? std::format(", QP {} -> {}", summary.startQp, summary.endQp) : std::string();
+			Log("refinement: {} frames, {}{}, {} -> {} bytes{}",
 						summary.frames,
 						summary.reason,
-						summary.startQp,
-						summary.endQp,
+						qp,
 						summary.startBytes,
 						summary.endBytes,
 						m_refinementsLogged == 200 ? " (no more refinement lines in this session)" : "");
@@ -324,7 +324,11 @@ void CaptureEncodePipeline::OnEncoded(EncodedFrame&& frame)
 	++m_encodedFrames;
 	m_encodedBytes += static_cast<int64_t>(frame.data.size());
 	m_lastFrameBytes = static_cast<int64_t>(frame.data.size());
-	m_lastFrameQp = m_qpReader.FrameQp(frame.data);
+	const int qp = m_qpReader.FrameQp(frame.data);
+	const int previousQp = m_lastFrameQp.exchange(qp);
+	if (qp >= 0 && previousQp >= 0 && qp != previousQp){
+		m_sliceQpVaries = true;
+	}
 	if (frame.keyFrame){
 		++m_keyFrames;
 	}

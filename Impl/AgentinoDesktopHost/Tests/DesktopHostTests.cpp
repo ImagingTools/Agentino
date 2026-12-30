@@ -498,20 +498,31 @@ void TestStaticRefinement()
 	CHECK(summary.frames == 2);
 	CHECK(std::string(summary.reason) == "converged");
 
-	// Unknown QP: the size alone ends it.
+	// Unknown QP: the size alone ends it. Small: under 1/16 of the budget (2.5 KB here).
 	refinement.Start(3500);
 	refinement.OnRefined();
 	refinement.OnRefined();
-	CHECK(!refinement.IsDue(3700, 500, -1, budget));
+	CHECK(refinement.IsDue(3700, 10'000, -1, budget)); // a quarter of the budget: Quick Sync still adds detail
+	CHECK(refinement.IsDue(3717, 3'000, -1, budget));
+	CHECK(!refinement.IsDue(3734, 2'400, -1, budget));
+	CHECK(refinement.TakeSummary(summary));
+	CHECK(std::string(summary.reason) == "converged");
+
+	// At a low bitrate MinSmallBytes is the limit: 1/16 of 12.5 KB would be under 800 bytes.
+	refinement.Start(3800);
+	refinement.OnRefined();
+	refinement.OnRefined();
+	CHECK(refinement.IsDue(3900, 1'600, -1, 12'500));
+	CHECK(!refinement.IsDue(3917, 1'400, -1, 12'500));
 	CHECK(refinement.TakeSummary(summary));
 
 	// A small output at a high QP goes on: the hardware encoder lowers the QP step by step.
 	refinement.Start(4000);
 	refinement.OnRefined();
 	refinement.OnRefined();
-	CHECK(refinement.IsDue(4200, 5'000, 36, budget));
-	// Output over a quarter of the budget goes on at any QP.
-	CHECK(refinement.IsDue(4217, 12'000, 25, budget));
+	CHECK(refinement.IsDue(4200, 500, 36, budget));
+	// Output over the small limit goes on at any QP.
+	CHECK(refinement.IsDue(4217, 5'000, 25, budget));
 
 	// A new image cancels it; the refinement that began is summarized.
 	refinement.Cancel();

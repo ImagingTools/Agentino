@@ -115,6 +115,8 @@ private:
 	/// Size and QP (-1: unknown) of the latest encoded frame, for StaticRefinement.
 	std::atomic<int64_t> m_lastFrameBytes{0};
 	std::atomic<int> m_lastFrameQp{-1};
+	/// The slice QP changed between frames: it tells something (Quick Sync keeps it at 26 and varies the QP of the macroblocks).
+	std::atomic<bool> m_sliceQpVaries{false};
 	H264SliceQp m_qpReader; // OnEncoded only
 	int m_refinementsLogged = 0;
 	std::atomic<int64_t> m_encodeUsSum{0};

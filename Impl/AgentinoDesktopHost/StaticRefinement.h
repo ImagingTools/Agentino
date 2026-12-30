@@ -14,8 +14,10 @@ namespace desktophost
 	viewer keeps the blurred picture. After the screen has been still for \p delayMs, the last image
 	is encoded again as P frames: each one spends its budget on the difference to the image, so the
 	picture becomes sharp in a few frames. Refinement ends after \p maxFrames frames, or as soon as
-	a frame needs a small part of the budget at a low QP (the picture is as good as it gets). A small
-	frame at a high QP does not end it: a hardware encoder lowers the QP by a few steps per frame.
+	a frame comes out nearly empty: under 1/16 of the budget and under MinSmallBytes at the least
+	(the picture is as good as it gets). Quick Sync still adds detail in frames of a quarter of the
+	budget (7-10 KB at 20 Mbit/s), so a larger share would end too early. A small frame at a high
+	QP does not end it either, where the QP is known: an encoder may lower it by a few steps per frame.
 
 	With a software encoder (\ref SetSkipAfterOvershoot), no refinement when the changed frame came
 	out over twice the budget: the Microsoft software encoder does so with a sharp picture, and its
@@ -67,6 +69,9 @@ public:
 	static constexpr int MinFrames = 2;
 	/// Software encoders: the changed frame larger than this many budgets means no refinement.
 	static constexpr double OvershootBudgets = 2.0;
+	/// A frame under 1/SmallBudgetShare of the budget, and under MinSmallBytes at the least, is small.
+	static constexpr double SmallBudgetShare = 16.0;
+	static constexpr int64_t MinSmallBytes = 1500;
 	/// A small frame ends refinement only at this QP or lower (when the QP is known).
 	static constexpr int SharpQp = 30;
 

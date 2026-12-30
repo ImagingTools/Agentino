@@ -46,8 +46,9 @@ bool StaticRefinement::IsDue(double nowMs, int64_t lastOutputBytes, int lastOutp
 		Finish("overshoot");
 		return false;
 	}
-	// A quarter of the budget left unused at a low QP: the encoder has nothing to add.
-	const bool small = frameBudgetBytes > 0 && static_cast<double>(lastOutputBytes) * 4.0 < frameBudgetBytes;
+	// A nearly empty frame at a low QP: the encoder has nothing to add.
+	const double smallLimit = frameBudgetBytes / SmallBudgetShare > static_cast<double>(MinSmallBytes) ? frameBudgetBytes / SmallBudgetShare : static_cast<double>(MinSmallBytes);
+	const bool small = static_cast<double>(lastOutputBytes) < smallLimit;
 	const bool sharp = lastOutputQp < 0 || lastOutputQp <= SharpQp;
 	if (m_sent >= MinFrames && small && sharp){
 		Finish("converged");
