@@ -89,12 +89,32 @@ Item {
 	property string currentLineHtml: "";
 	property string committedPlain: "";
 
+	// ── Selection of the scrollback view ────────────────────────────────────
+	// The engine of the web build does not select in rich text, so the scrollback view selects as a terminal does, on its own: a drag selects
+	// the cells along the rows (a double click a word), the highlight is drawn over the text, Ctrl+C (Ctrl+Shift+C, Ctrl+Insert) or the right
+	// button copies it. The plain text of the lines is kept beside the rich text: scrollbackLines for the lines of outputModel, primaryLines
+	// for the rows of the screen below them. A selection is {r1, c1, r2, c2} of the rows of the view as they are wrapped (see wrappedRows).
+	property var scrollbackLines: [];
+	property var primaryLines: [];
+	property var scrollbackSelection: null;
+	property bool scrollbackSelecting: false;
+	property bool scrollbackSelectionMoved: false;
+	// The pointer of a drag in the coordinates of the viewport of the scrollback (the view scrolls while it is above or below it).
+	property real scrollbackDragX: 0;
+	property real scrollbackDragViewY: 0;
+	readonly property var orderedScrollbackSelection: root.scrollbackSelection !== null
+				? Emulator.orderedSelection(root.scrollbackSelection)
+				: ({r1: 0, c1: 0, r2: 0, c2: 0});
+
 	// ── The colors of the terminal ──────────────────────────────────────────
 	// The terminal has its own scheme, Campbell of the Windows console, whatever the theme of the application is: the screen is dark as the window of a console.
 	// The 16 colors of the programs are in TerminalEmulator.js (ANSI16); these are the rest.
 	readonly property string terminalFg: "#cccccc";
 	readonly property string terminalBg: "#0c0c0c";
 	readonly property string terminalSelection: "#264f78";
+	// The selection of the scrollback view is a half transparent layer over the text (it has the colors of the shell under it).
+	readonly property string terminalSelectionOverlay: "#4a90e2";
+	readonly property real terminalSelectionOverlayOpacity: 0.4;
 	readonly property string terminalError: "#e74856";
 	readonly property string terminalSystem: "#767676";
 
@@ -284,6 +304,12 @@ Item {
 		if (replies.length > 0 && controller.running && !controller.connectionLost){
 			controller.sendRawInput(replies);
 		}
+		// What the program put on the clipboard (OSC 52: mc with clipboard_store, vim, tmux); the last text is what the clipboard holds.
+		let clips = Emulator.takeClipboard(root.emu);
+		if (clips.length > 0){
+			root.copyToClipboard(clips[clips.length - 1]);
+			root.showActionHint(qsTr("Copied by the program"));
+		}
 		root.syncEmulatorState();
 		if (!root.gridOwnsPane){
 			root.updatePrimaryScreen();
@@ -328,6 +354,12 @@ Item {
 
 		let data = root.vtInputForKey(event);
 		if (data.length > 0){
+			// A key that goes to the program takes the selection away. A modifier alone (Ctrl, Shift, Alt) sends nothing and keeps it:
+			// Ctrl is pressed before the C of Ctrl+C, and the selection must still be there for the copy.
+			if (root.selection !== null){
+				root.selection = null;
+				root.screenVersion++;
+			}
 			controller.sendRawInput(data);
 			event.accepted = true;
 		}
@@ -339,7 +371,8 @@ Item {
 		root.showCursorSolid();
 		let ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
 		let shift = (event.modifiers & Qt.ShiftModifier) !== 0;
-		if (ctrl && event.key === Qt.Key_C && (root.selection !== null || shift)){
+		// Ctrl+Insert without a selection of the terminal is the program's (the copy of a block in mcedit).
+		if (ctrl && ((event.key === Qt.Key_C && (root.selection !== null || shift)) || (event.key === Qt.Key_Insert && root.selection !== null))){
 			root.copyGridSelection();
 			event.accepted = true;
 			return;
@@ -349,7 +382,6 @@ Item {
 			event.accepted = true;
 			return;
 		}
-		root.selection = null;
 		root.sendAltScreenKey(event);
 	}
 
@@ -361,12 +393,126 @@ Item {
 		if (text.length === 0){
 			return;
 		}
+		root.copyToClipboard(text);
+		root.showActionHint(qsTr("Selection copied"));
+	}
+
+	function copyToClipboard(text){
 		root.pasteArmed = false;
 		clipboardProxy.text = text;
 		clipboardProxy.selectAll();
 		clipboardProxy.copy();
 		clipboardProxy.select(0, 0);
+	}
+
+	// ── Selection of the scrollback view ────────────────────────────────────
+
+	function scrollbackColumns(){
+		return root.charWidth > 0 ? Math.max(1, Math.floor(outputText.width / root.charWidth)) : 1;
+	}
+
+	function allScrollbackLines(){
+		return root.scrollbackLines.concat(root.primaryLines);
+	}
+
+	// The cell of the scrollback under a point of outputText (the coordinates of its content).
+	function scrollbackCell(x, y){
+		let rowCount = root.charHeight > 0 ? Math.max(1, Math.round(outputText.contentHeight / root.charHeight)) : 1;
+		let row = root.charHeight > 0 ? Math.floor(y / root.charHeight) : 0;
+		let col = root.charWidth > 0 ? Math.floor(x / root.charWidth) : 0;
+		return {row: Math.max(0, Math.min(rowCount - 1, row)), col: Math.max(0, Math.min(root.scrollbackColumns() - 1, col))};
+	}
+
+	function clearScrollbackSelection(){
+		root.scrollbackSelection = null;
+		root.scrollbackSelecting = false;
+		root.scrollbackSelectionMoved = false;
+	}
+
+	function scrollbackPressed(x, y){
+		let cell = root.scrollbackCell(x, y);
+		root.scrollbackSelection = {r1: cell.row, c1: cell.col, r2: cell.row, c2: cell.col};
+		root.scrollbackSelecting = true;
+		root.scrollbackSelectionMoved = false;
+		root.scrollbackDragX = x;
+		root.scrollbackDragViewY = y - outputFlickable.contentY;
+	}
+
+	function scrollbackMoved(x, y){
+		if (!root.scrollbackSelecting || root.scrollbackSelection === null){
+			return;
+		}
+		root.scrollbackDragX = x;
+		root.scrollbackDragViewY = y - outputFlickable.contentY;
+		let cell = root.scrollbackCell(x, y);
+		let s = root.scrollbackSelection;
+		if (cell.row === s.r2 && cell.col === s.c2){
+			return;
+		}
+		root.scrollbackSelectionMoved = true;
+		root.scrollbackSelection = {r1: s.r1, c1: s.c1, r2: cell.row, c2: cell.col};
+	}
+
+	function scrollbackReleased(){
+		root.scrollbackSelecting = false;
+		// A click without a drag selects nothing (and takes the selection away).
+		if (!root.scrollbackSelectionMoved){
+			root.scrollbackSelection = null;
+		}
+	}
+
+	function scrollbackDoubleClicked(x, y){
+		let cell = root.scrollbackCell(x, y);
+		let word = Emulator.wrappedWordSelection(root.allScrollbackLines(), root.scrollbackColumns(), cell.row, cell.col);
+		root.scrollbackSelecting = false;
+		root.scrollbackSelectionMoved = word !== null;
+		root.scrollbackSelection = word;
+	}
+
+	function scrollbackSelectionText(){
+		if (root.scrollbackSelection === null){
+			return "";
+		}
+		return Emulator.wrappedSelectionText(root.allScrollbackLines(), root.scrollbackColumns(), root.scrollbackSelection);
+	}
+
+	// Copies the selection of the scrollback and takes it away, as Windows Terminal does. False when there is nothing selected.
+	function copyScrollbackSelection(){
+		let text = root.scrollbackSelectionText();
+		if (text.length === 0){
+			return false;
+		}
+		root.copyToClipboard(text);
+		root.clearScrollbackSelection();
 		root.showActionHint(qsTr("Selection copied"));
+		return true;
+	}
+
+	// The right button: copies the selection, or pastes when there is none (the console of Windows).
+	function scrollbackRightClicked(){
+		if (!root.copyScrollbackSelection()){
+			root.pasteFromClipboard();
+		}
+	}
+
+	// The view scrolls by a row while a drag is above or below it, and the selection follows.
+	function scrollbackAutoScroll(){
+		let step = 0;
+		if (root.scrollbackDragViewY < 0){
+			step = -root.charHeight;
+		}
+		else if (root.scrollbackDragViewY > outputFlickable.height){
+			step = root.charHeight;
+		}
+		if (step === 0){
+			return;
+		}
+		let maxY = Math.max(0, outputFlickable.contentHeight - outputFlickable.height);
+		outputFlickable.contentY = Math.max(0, Math.min(maxY, outputFlickable.contentY + step));
+		let y = root.scrollbackDragViewY < 0 ? outputFlickable.contentY : outputFlickable.contentY + outputFlickable.height - 1;
+		let viewY = root.scrollbackDragViewY;
+		root.scrollbackMoved(root.scrollbackDragX, y);
+		root.scrollbackDragViewY = viewY;
 	}
 
 	// The cell of the screen under a point of the output panel. The screen of a program that has the alternate screen is the grid view;
@@ -418,9 +564,19 @@ Item {
 			root.selecting = true;
 			root.screenVersion++;
 		}
+		else if (mouse.button === Qt.LeftButton){
+			// Shift with a program that has the mouse on the scrollback view: the selection of the scrollback.
+			let point = terminalMouse.mapToItem(outputText, mouse.x, mouse.y);
+			root.scrollbackPressed(point.x, point.y);
+		}
 	}
 
 	function terminalMouseMoved(mouse){
+		if (root.scrollbackSelecting){
+			let point = terminalMouse.mapToItem(outputText, mouse.x, mouse.y);
+			root.scrollbackMoved(point.x, point.y);
+			return;
+		}
 		let cell = root.terminalCell(mouse.x, mouse.y);
 		let moved = cell.row !== root.lastMouseRow || cell.col !== root.lastMouseCol;
 		root.lastMouseRow = cell.row;
@@ -441,6 +597,10 @@ Item {
 	}
 
 	function terminalMouseReleased(mouse){
+		if (root.scrollbackSelecting){
+			root.scrollbackReleased();
+			return;
+		}
 		let cell = root.terminalCell(mouse.x, mouse.y);
 		if (root.selecting){
 			root.selecting = false;
@@ -495,6 +655,9 @@ Item {
 		root.richLog = "";
 		root.committedPlain = "";
 		root.currentLineHtml = "";
+		root.scrollbackLines = [];
+		root.primaryLines = [];
+		root.clearScrollbackSelection();
 		root.startupOutputPhase = true;
 		root.createEmulator(root.gridCols, root.gridRows);
 	}
@@ -556,6 +719,7 @@ Item {
 		let last = root.lastPrimaryRow();
 		let html = "";
 		let plain = "";
+		let lines = [];
 		for (let r = 0; r <= last; ++r){
 			let row = root.emu.grid[r];
 			if (r > 0){
@@ -563,12 +727,16 @@ Item {
 				plain += "\n";
 			}
 			html += root.primaryRowHtml(row, showCursor && r === root.cursorRow ? root.cursorCol : -1);
-			plain += root.primaryRowText(row);
+			let rowText = root.primaryRowText(row);
+			plain += rowText;
+			lines.push(rowText);
 		}
 		if (plain.trim().length === 0 && !showCursor){
 			html = "";
 			plain = "";
+			lines = [];
 		}
+		root.primaryLines = lines;
 		root.currentLineHtml = html;
 		root.plainLog = root.committedPlain + plain;
 		scrollToEndTimer.restart();
@@ -598,6 +766,8 @@ Item {
 
 	function appendScrollbackLine(html, plain){
 		outputModel.append({"html": html});
+		// One entry for each line of the model (the html of a line ends with its <br/>).
+		root.scrollbackLines.push(String(plain).replace(/\n$/, ""));
 		root.richLog += html;
 		root.committedPlain += plain;
 		if (root.committedPlain.length > root.maxOutputLength){
@@ -607,7 +777,10 @@ Item {
 		if (outputModel.count > root.maxOutputLines){
 			while (outputModel.count > root.maxOutputLines){
 				outputModel.remove(0);
+				root.scrollbackLines.shift();
 			}
+			// The rows of the view moved up under the selection.
+			root.clearScrollbackSelection();
 			root.richLog = "";
 			for (let index = 0; index < outputModel.count; ++index){
 				root.richLog += outputModel.get(index).html;
@@ -709,11 +882,7 @@ Item {
 			return;
 		}
 
-		root.pasteArmed = false;
-		clipboardProxy.text = root.plainLog;
-		clipboardProxy.selectAll();
-		clipboardProxy.copy();
-		clipboardProxy.select(0, 0);
+		root.copyToClipboard(root.plainLog);
 
 		// Anchor the toast under the Copy button (coordinates of this page).
 		let point = copyAllButton.mapToItem(root, 0, copyAllButton.height + Style.spacingS);
@@ -934,10 +1103,23 @@ Item {
 		interval: 0;
 		repeat: false;
 		onTriggered: {
+			// The view does not jump away from a selection that is being made.
+			if (root.scrollbackSelecting){
+				return;
+			}
 			if (outputFlickable.contentHeight > outputFlickable.height){
 				outputFlickable.contentY = outputFlickable.contentHeight - outputFlickable.height;
 			}
 		}
+	}
+
+	Timer {
+		id: selectionScrollTimer;
+		interval: 50;
+		repeat: true;
+		running: root.scrollbackSelecting
+				 && (root.scrollbackDragViewY < 0 || root.scrollbackDragViewY > outputFlickable.height);
+		onTriggered: root.scrollbackAutoScroll();
 	}
 
 	Timer {
@@ -1313,8 +1495,8 @@ Item {
 				width: outputFlickable.width;
 				height: contentHeight;
 				readOnly: true;
-				selectByMouse: true;
-				persistentSelection: true;
+				// The selection is the pane's own (scrollbackMouse below): the engine of the web build does not select in rich text.
+				selectByMouse: false;
 				textFormat: TextEdit.RichText;
 				wrapMode: TextEdit.WrapAnywhere;
 				font.family: root.terminalFontFamily;
@@ -1328,23 +1510,30 @@ Item {
 
 				onActiveFocusChanged: root.sendFocusEvent(activeFocus);
 
+				// The rows are wrapped again at another width: the selection does not cover the same text any more.
+				onWidthChanged: root.clearScrollbackSelection();
+
 				Keys.onReleased: {
 					root.keyModifiers = event.modifiers;
 				}
 
 				Keys.onPressed: {
 					root.keyModifiers = event.modifiers;
-					// Ctrl+C copies the selection when there is one (otherwise it falls
-					// through to the shell below as a real interrupt).
-					if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_C
-								&& outputText.selectedText.length > 0){
-						root.pasteArmed = false;
-						clipboardProxy.text = outputText.selectedText;
-						clipboardProxy.selectAll();
-						clipboardProxy.copy();
-						clipboardProxy.select(0, 0);
-						event.accepted = true;
-						return;
+					let ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
+					let shift = (event.modifiers & Qt.ShiftModifier) !== 0;
+					// Ctrl+C copies the selection when there is one (otherwise it falls through to the shell below as a real interrupt);
+					// Ctrl+Shift+C only copies; Ctrl+Insert copies the selection and goes to the program without one.
+					if (ctrl && (event.key === Qt.Key_C || event.key === Qt.Key_Insert)){
+						if (root.scrollbackSelection !== null){
+							root.copyScrollbackSelection();
+							root.clearScrollbackSelection();
+							event.accepted = true;
+							return;
+						}
+						if (shift && event.key === Qt.Key_C){
+							event.accepted = true;
+							return;
+						}
 					}
 
 					// Paste goes to the shell as typed input.
@@ -1361,10 +1550,101 @@ Item {
 					if (controller.running && !controller.connectionLost){
 						let data = root.vtInputForKey(event);
 						if (data.length > 0){
+							// Typing takes the selection away, as in the other terminals.
+							root.clearScrollbackSelection();
 							root.startupOutputPhase = false;
 							controller.sendRawInput(data);
 							event.accepted = true;
 						}
+					}
+				}
+			}
+
+			// The highlight of the selection: the first row from the start cell, the full rows between, the last row up to the end cell.
+			// It is drawn over the text, half transparent (as in Windows Terminal), so the colors of the text stay readable under it.
+			Item {
+				id: scrollbackSelectionHighlight;
+
+				readonly property var sel: root.orderedScrollbackSelection;
+				readonly property int cols: outputText.width > 0 ? root.scrollbackColumns() : 1;
+
+				x: 0;
+				y: 0;
+				width: outputText.width;
+				height: outputText.height;
+				visible: root.scrollbackSelection !== null;
+
+				Rectangle {
+					x: scrollbackSelectionHighlight.sel.c1 * root.charWidth;
+					y: scrollbackSelectionHighlight.sel.r1 * root.charHeight;
+					width: (scrollbackSelectionHighlight.sel.r1 === scrollbackSelectionHighlight.sel.r2
+							? scrollbackSelectionHighlight.sel.c2 + 1
+							: scrollbackSelectionHighlight.cols) * root.charWidth - x;
+					height: root.charHeight;
+					color: root.terminalSelectionOverlay;
+					opacity: root.terminalSelectionOverlayOpacity;
+				}
+
+				Rectangle {
+					x: 0;
+					y: (scrollbackSelectionHighlight.sel.r1 + 1) * root.charHeight;
+					width: scrollbackSelectionHighlight.cols * root.charWidth;
+					height: Math.max(0, scrollbackSelectionHighlight.sel.r2 - scrollbackSelectionHighlight.sel.r1 - 1) * root.charHeight;
+					visible: height > 0;
+					color: root.terminalSelectionOverlay;
+					opacity: root.terminalSelectionOverlayOpacity;
+				}
+
+				Rectangle {
+					x: 0;
+					y: scrollbackSelectionHighlight.sel.r2 * root.charHeight;
+					width: (scrollbackSelectionHighlight.sel.c2 + 1) * root.charWidth;
+					height: root.charHeight;
+					visible: scrollbackSelectionHighlight.sel.r2 > scrollbackSelectionHighlight.sel.r1;
+					color: root.terminalSelectionOverlay;
+					opacity: root.terminalSelectionOverlayOpacity;
+				}
+			}
+
+			// The mouse of the scrollback view: a drag selects, a double click selects a word, the right button copies (or pastes).
+			// preventStealing keeps the Flickable from taking a drag for a flick; the wheel is not handled here and goes on to the Flickable.
+			MouseArea {
+				id: scrollbackMouse;
+
+				x: 0;
+				y: 0;
+				width: outputText.width;
+				height: Math.max(outputText.height, outputFlickable.height);
+				acceptedButtons: Qt.LeftButton | Qt.RightButton;
+				preventStealing: true;
+				cursorShape: Qt.IBeamCursor;
+
+				onPressed: {
+					outputText.forceActiveFocus();
+					if (mouse.button === Qt.LeftButton){
+						root.scrollbackPressed(mouse.x, mouse.y);
+					}
+				}
+
+				onPositionChanged: {
+					root.scrollbackMoved(mouse.x, mouse.y);
+				}
+
+				onReleased: {
+					if (mouse.button === Qt.LeftButton){
+						root.scrollbackReleased();
+					}
+				}
+
+				onClicked: {
+					if (mouse.button === Qt.RightButton){
+						root.scrollbackRightClicked();
+					}
+				}
+
+				onDoubleClicked: {
+					if (mouse.button === Qt.LeftButton){
+						root.scrollbackDoubleClicked(mouse.x, mouse.y);
 					}
 				}
 			}
